@@ -50,12 +50,11 @@ export function Portrait({ worker, size = "card" }: { worker: DemoWorker; size?:
   const positions = ["0% 0%", "100% 0%", "0% 100%", "100% 100%"];
   return (
     <div
-      aria-label={`صورة توضيحية لملف ${worker.name}`}
+      aria-label={`صورة ${worker.name}`}
       role="img"
       className={`portrait portrait-${size} portrait-${worker.portraitIndex % 4}`}
       style={{ backgroundPosition: positions[worker.portraitIndex % 4] }}
     >
-      <span className="portrait-label">صورة توضيحية</span>
     </div>
   );
 }
@@ -129,7 +128,7 @@ export function WorkerEligibility({ result }: { result: EligibilityResult }) {
   return (
     <div className={`eligibility ${result.eligible ? "eligibility-good" : "eligibility-blocked"}`}>
       <span className="eligibility-dot" aria-hidden="true" />
-      <span>{result.eligible ? "مؤهلة للفترة المختارة تجريبيًا" : "غير مؤهلة لهذه الفترة"}</span>
+      <span>{result.eligible ? "لا يظهر تعارض لهذه الفترة" : "غير مؤهلة لهذه الفترة"}</span>
       <span className="eligibility-reason">{result.reason}</span>
     </div>
   );

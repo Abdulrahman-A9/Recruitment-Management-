@@ -7,7 +7,7 @@ import type {
   ReturnTask,
 } from "@/types/demo";
 
-export const DEMO_STORAGE_KEY = "an-sales-prototype-v1";
+export const DEMO_STORAGE_KEY = "an-local-prototype-v2";
 
 function intervalsOverlap(startA: string, endA: string, startB: string, endB: string) {
   return startA <= endB && startB <= endA;
@@ -67,8 +67,8 @@ export function checkWorkerEligibility(
   return {
     eligible: true,
     reason: worker.previouslyAssigned
-      ? "العودة الفعلية موثقة والجاهزية مكتملة؛ لا يظهر تعارض لهذه الفترة التجريبية."
-      : "لم يسبق تخصيصها؛ الجاهزية مكتملة ولا يظهر تعارض لهذه الفترة التجريبية.",
+      ? "العودة الفعلية موثقة والجاهزية مكتملة؛ لا يظهر تعارض لهذه الفترة."
+      : "لم يسبق تخصيصها؛ الجاهزية مكتملة ولا يظهر تعارض لهذه الفترة.",
   };
 }
 
@@ -95,7 +95,16 @@ export function readDemoState(): DemoState {
 
 export function submitDemoRequest(
   state: DemoState,
-  input: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string },
+  input: {
+    serviceId: string;
+    workerId?: string;
+    periodStart: string;
+    periodEnd: string;
+    note: string;
+    customerName: string;
+    customerContact: string;
+    paymentMethod?: "mada" | "visa" | "apple_pay";
+  },
 ): DemoState {
   const requestedWorker = input.workerId ? state.workers.find((worker) => worker.id === input.workerId) : undefined;
   if (requestedWorker) {
@@ -103,12 +112,12 @@ export function submitDemoRequest(
     if (!eligibility.eligible) return state;
   }
 
-  const nextNumber = 2600 + state.orders.filter((order) => order.id.startsWith("AN-DEMO-26")).length;
+  const nextNumber = 2600 + state.orders.filter((order) => order.id.startsWith("AN-26")).length;
   const service = state.services.find((item) => item.id === input.serviceId);
   const order: DemoOrder = {
-    id: `AN-DEMO-${nextNumber}`,
-    customerName: "عميلة تجريبية",
-    customerContact: "05X-XXX-0000 (بيانات وهمية)",
+    id: `AN-${nextNumber}`,
+    customerName: input.customerName.trim(),
+    customerContact: input.customerContact.trim(),
     serviceId: input.serviceId,
     requestedWorkerId: requestedWorker?.id,
     periodStart: input.periodStart,
@@ -116,14 +125,16 @@ export function submitDemoRequest(
     status: "submitted",
     contractStatus: "none",
     paymentStatus: "not_started",
+    paymentMethod: input.paymentMethod,
+    createdByCurrentCustomer: true,
     deliveryStatus: "not_scheduled",
     assignmentStatus: "not_assigned",
     actualReturnStatus: "not_assigned",
     readinessStatus: requestedWorker?.readiness ?? "pending_review",
     returnRequested: false,
-    totalLabel: service?.illustrativePrice ? `${service.illustrativePrice.toLocaleString("en-US")} ر.س — توضيحي` : "يحدد لاحقًا",
-    createdLabel: "الآن — داخل العرض التجريبي",
-    note: input.note || "طلب توضيحي ينتظر المراجعة؛ لم يُرسل إلى شركة فعلية.",
+    totalLabel: service?.illustrativePrice ? `${service.illustrativePrice.toLocaleString("en-US")} ر.س` : "يحدد لاحقًا",
+    createdLabel: "الآن",
+    note: input.note || "طلب بانتظار المراجعة.",
   };
 
   return { ...state, orders: [order, ...state.orders] };
@@ -138,7 +149,7 @@ export function requestReturnVerification(state: DemoState, orderId: string): De
     ? state.returnTasks
     : [
         {
-          id: `RT-DEMO-${String(state.returnTasks.length + 1).padStart(2, "0")}`,
+          id: `RT-${String(state.returnTasks.length + 1).padStart(2, "0")}`,
           orderId,
           workerId: order.requestedWorkerId,
           customerClaimed: true,
