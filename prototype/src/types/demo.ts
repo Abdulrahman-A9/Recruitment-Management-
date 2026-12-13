@@ -1,0 +1,119 @@
+export type DemoRole = "visitor" | "customer" | "operations" | "owner";
+
+export type RequestStatus =
+  | "submitted"
+  | "under_review"
+  | "approved"
+  | "active"
+  | "finished"
+  | "cancelled";
+
+export type ContractStatus = "draft" | "issued" | "approved" | "expired" | "none";
+export type PaymentStatus = "not_started" | "pending" | "paid" | "failed";
+export type DeliveryStatus = "not_scheduled" | "scheduled" | "handed_over";
+export type AssignmentStatus = "not_assigned" | "planned" | "active" | "ended";
+export type PhysicalStatus = "not_assigned" | "with_customer" | "returned_verified";
+export type ReadinessStatus = "ready" | "pending_review" | "blocked";
+
+export interface Reservation {
+  id: string;
+  start: string;
+  end: string;
+  status: "confirmed" | "requested";
+  label: string;
+  risk?: boolean;
+}
+
+export interface DemoWorker {
+  id: string;
+  reference: string;
+  name: string;
+  nationality: string;
+  languages: string[];
+  experienceYears: number;
+  skills: string[];
+  serviceIds: string[];
+  portraitIndex: number;
+  previouslyAssigned: boolean;
+  physicalStatus: PhysicalStatus;
+  readiness: ReadinessStatus;
+  activeAssignment?: { start: string; expectedReturn: string; overdue: boolean };
+  reservations: Reservation[];
+  bio: string;
+}
+
+export interface ServiceOffering {
+  id: string;
+  name: string;
+  category: "recruitment" | "hourly" | "daily" | "monthly";
+  duration: string;
+  description: string;
+  illustrativePrice: number;
+  visible: boolean;
+}
+
+export interface DemoOrder {
+  id: string;
+  customerName: string;
+  customerContact: string;
+  serviceId: string;
+  requestedWorkerId?: string;
+  periodStart: string;
+  periodEnd: string;
+  status: RequestStatus;
+  contractStatus: ContractStatus;
+  paymentStatus: PaymentStatus;
+  deliveryStatus: DeliveryStatus;
+  assignmentStatus: AssignmentStatus;
+  actualReturnStatus: PhysicalStatus;
+  readinessStatus: ReadinessStatus;
+  returnRequested: boolean;
+  totalLabel: string;
+  createdLabel: string;
+  note: string;
+}
+
+export interface ReturnTask {
+  id: string;
+  orderId: string;
+  workerId: string;
+  customerClaimed: boolean;
+  status: "pending" | "verified" | "rejected";
+  reason?: string;
+}
+
+export interface Promotion {
+  id: string;
+  title: string;
+  copy: string;
+  kind: "text" | "image" | "mixed";
+  enabled: boolean;
+  start: string;
+  end: string;
+  cta: string;
+}
+
+export interface SiteSettings {
+  displayName: string;
+  heroTitle: string;
+  heroCopy: string;
+  footerCopy: string;
+  primaryColor: string;
+}
+
+export interface DemoState {
+  role: DemoRole;
+  signedIn: boolean;
+  orders: DemoOrder[];
+  workers: DemoWorker[];
+  returnTasks: ReturnTask[];
+  services: ServiceOffering[];
+  promotions: Promotion[];
+  settings: SiteSettings;
+  chatMessages: string[];
+}
+
+export interface EligibilityResult {
+  eligible: boolean;
+  reason: string;
+}

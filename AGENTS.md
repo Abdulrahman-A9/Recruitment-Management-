@@ -25,4 +25,3 @@ Treat `design-references/` images as visual inspiration only. Do not infer requi
 ## Completion and scope control
 
 Use document 06 gates. A phase completes only when approved criteria pass, architecture/security review is recorded, documentation is synchronized and evidence is available. Do not invent government integrations, payment permissions, delivery or contract procedures, or expand scope without explicit approval. Stop on unresolved safety, legal or correctness decisions.
-
