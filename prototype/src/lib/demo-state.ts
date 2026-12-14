@@ -5,6 +5,8 @@ import type {
   DemoWorker,
   EligibilityResult,
   ReturnTask,
+  ServiceOffering,
+  Promotion,
 } from "@/types/demo";
 
 export const DEMO_STORAGE_KEY = "an-local-prototype-v2";
@@ -21,6 +23,10 @@ export function checkWorkerEligibility(
 ): EligibilityResult {
   if (!periodStart || !periodEnd || periodStart > periodEnd) {
     return { eligible: false, reason: "اختر فترة صحيحة قبل عرض النتيجة." };
+  }
+
+  if (worker.archived) {
+    return { eligible: false, reason: "هذا الملف غير متاح للطلبات الجديدة في المعاينة." };
   }
 
   if (!worker.serviceIds.includes(serviceId)) {
@@ -79,33 +85,61 @@ export function readDemoState(): DemoState {
     const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
     if (!raw) return baseline;
     const saved = JSON.parse(raw) as Partial<DemoState>;
+    const deletedWorkerIds = Array.isArray(saved.deletedWorkerIds) ? saved.deletedWorkerIds : [];
+    const rawOrders = Array.isArray(saved.orders) ? saved.orders : baseline.orders;
+    const customersById = new Map(baseline.customers.map((customer) => [customer.id, customer]));
+    for (const customer of Array.isArray(saved.customers) ? saved.customers : []) customersById.set(customer.id, customer);
+    const customersByName = new Map([...customersById.values()].map((customer) => [customer.name, customer]));
+    for (const order of rawOrders) {
+      if (customersByName.has(order.customerName)) continue;
+      const customer = {
+        id: nextSequence("customer-", [...customersById.values()]),
+        name: order.customerName,
+        contact: order.customerContact ?? "",
+        createdLabel: order.createdLabel ?? "سجل سابق",
+      };
+      customersById.set(customer.id, customer);
+      customersByName.set(customer.name, customer);
+    }
+    const customers = [...customersById.values()];
     const savedOrders = Array.isArray(saved.orders)
       ? saved.orders.map((order) => {
           const previousDelivery = order as unknown as { deliveryStatus: string; handoverStatus?: DemoOrder["handoverStatus"] };
           return {
             ...order,
+            customerId: customersById.has(order.customerId ?? "") ? order.customerId : customersByName.get(order.customerName)?.id,
             deliveryStatus: previousDelivery.deliveryStatus === "handed_over" ? "scheduled" : previousDelivery.deliveryStatus,
             handoverStatus: previousDelivery.handoverStatus ?? (previousDelivery.deliveryStatus === "handed_over" ? "handed_over" : "not_handed_over"),
           } as DemoOrder;
         })
       : baseline.orders;
-    return {
-      ...baseline,
-      ...saved,
-      workers: Array.isArray(saved.workers)
-        ? baseline.workers.map((worker) => {
+    const savedWorkers = Array.isArray(saved.workers)
+      ? [
+          ...baseline.workers.filter((worker) => !deletedWorkerIds.includes(worker.id)).map((worker) => {
             const savedWorker = saved.workers?.find((item) => item.id === worker.id);
             return savedWorker
               ? {
                   ...worker,
                   ...savedWorker,
-                  name: worker.name,
-                  nationality: worker.nationality,
-                  portraitIndex: worker.portraitIndex,
+                  name: savedWorker.name ?? worker.name,
+                  nationality: savedWorker.nationality ?? worker.nationality,
+                  portraitIndex: savedWorker.portraitIndex ?? worker.portraitIndex,
                 }
               : worker;
-          })
-        : baseline.workers,
+          }),
+          ...saved.workers.filter((worker) => !deletedWorkerIds.includes(worker.id) && !baseline.workers.some((baseWorker) => baseWorker.id === worker.id)),
+        ]
+      : baseline.workers.filter((worker) => !deletedWorkerIds.includes(worker.id));
+    return {
+      ...baseline,
+      ...saved,
+      currentCustomerId: customers.some((customer) => customer.id === saved.currentCustomerId)
+        ? saved.currentCustomerId
+        : customers.find((customer) => rawOrders.some((order) => order.createdByCurrentCustomer && order.customerName === customer.name))?.id ?? baseline.currentCustomerId,
+      customers,
+      staff: Array.isArray(saved.staff) ? saved.staff : baseline.staff,
+      deletedWorkerIds,
+      workers: savedWorkers,
       orders: savedOrders,
       returnTasks: Array.isArray(saved.returnTasks) ? saved.returnTasks : baseline.returnTasks,
       services: Array.isArray(saved.services) ? saved.services : baseline.services,
@@ -114,6 +148,189 @@ export function readDemoState(): DemoState {
   } catch {
     return baseline;
   }
+}
+
+function nextSequence(prefix: string, values: Array<{ id: string }>, initial = 1) {
+  const highest = values.reduce((max, value) => {
+    const match = value.id.match(new RegExp(`^${prefix}(\\d+)$`));
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, initial - 1);
+  return `${prefix}${String(highest + 1).padStart(3, "0")}`;
+}
+
+function nextOrderId(orders: DemoOrder[]) {
+  const highest = orders.reduce((max, order) => {
+    const match = order.id.match(/^AN-(\d+)$/);
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 2599);
+  return `AN-${highest + 1}`;
+}
+
+export function createDemoCustomerAccount(
+  state: DemoState,
+  input: { name: string; contact: string; email?: string },
+  makeCurrent = true,
+): DemoState {
+  const name = input.name.trim().slice(0, 80);
+  const contact = input.contact.trim().slice(0, 30);
+  if (!name || !contact) return state;
+  const duplicate = state.customers.find((customer) => !customer.archived && customer.contact === contact);
+  if (duplicate) return makeCurrent
+    ? { ...state, currentCustomerId: duplicate.id, role: "customer", signedIn: true }
+    : state;
+  const customer = {
+    id: nextSequence("customer-", state.customers),
+    name,
+    contact,
+    email: input.email?.trim().slice(0, 120) || undefined,
+    createdLabel: "الآن",
+  };
+  if (!makeCurrent) return { ...state, customers: [customer, ...state.customers] };
+  return {
+    ...state,
+    customers: [customer, ...state.customers],
+    currentCustomerId: customer.id,
+    role: "customer",
+    signedIn: true,
+  };
+}
+
+export function updateDemoCustomer(
+  state: DemoState,
+  customerId: string,
+  changes: { name?: string; contact?: string; email?: string; archived?: boolean },
+): DemoState {
+  const customer = state.customers.find((item) => item.id === customerId && (!item.archived || changes.archived === false));
+  if (!customer) return state;
+  const name = changes.name?.trim().slice(0, 80) || customer.name;
+  const contact = changes.contact?.trim().slice(0, 30) || customer.contact;
+  const email = changes.email === undefined ? customer.email : changes.email.trim().slice(0, 120) || undefined;
+  return {
+    ...state,
+    customers: state.customers.map((item) => item.id === customerId ? { ...item, name, contact, email, archived: changes.archived ?? item.archived } : item),
+    orders: state.orders.map((order) => order.customerId === customerId ? { ...order, customerName: name, customerContact: contact } : order),
+  };
+}
+
+export function deleteDemoCustomer(state: DemoState, customerId: string): DemoState {
+  const referenced = state.orders.some((order) => order.customerId === customerId);
+  const customers = referenced
+    ? state.customers.map((customer) => customer.id === customerId ? { ...customer, archived: true } : customer)
+    : state.customers.filter((customer) => customer.id !== customerId);
+  const nextCustomerId = state.currentCustomerId === customerId ? customers.find((customer) => !customer.archived)?.id : state.currentCustomerId;
+  return { ...state, customers, currentCustomerId: nextCustomerId };
+}
+
+export function createDemoStaffMember(
+  state: DemoState,
+  input: { name: string; department: string; role: string; scope?: string },
+): DemoState {
+  const name = input.name.trim().slice(0, 80);
+  const department = input.department.trim().slice(0, 60);
+  if (!name || !department) return state;
+  const member = {
+    id: nextSequence("staff-", state.staff),
+    name,
+    department,
+    role: input.role.trim().slice(0, 60) || "منسقة",
+    status: "active" as const,
+    scope: input.scope?.trim().slice(0, 120) || "نطاق تجريبي محدود",
+    permissions: [false, false, false, false],
+  };
+  return { ...state, staff: [member, ...state.staff] };
+}
+
+export function updateDemoStaffMember(
+  state: DemoState,
+  staffId: string,
+  changes: Partial<Pick<DemoState["staff"][number], "name" | "department" | "role" | "status" | "scope">>,
+): DemoState {
+  return {
+    ...state,
+    staff: state.staff.map((member) => member.id === staffId ? { ...member, ...changes } : member),
+  };
+}
+
+export function toggleDemoStaffPermission(state: DemoState, staffId: string, permissionIndex: number): DemoState {
+  return {
+    ...state,
+    staff: state.staff.map((member) => member.id === staffId && member.status === "active"
+      ? { ...member, permissions: member.permissions.map((enabled, index) => index === permissionIndex ? !enabled : enabled) }
+      : member),
+  };
+}
+
+export function deleteDemoStaffMember(state: DemoState, staffId: string): DemoState {
+  return { ...state, staff: state.staff.filter((member) => member.id !== staffId) };
+}
+
+export function createDemoWorker(
+  state: DemoState,
+  input: Pick<DemoWorker, "name" | "nationality" | "languages" | "experienceYears" | "skills" | "serviceIds" | "bio">,
+): DemoState {
+  const name = input.name.trim().slice(0, 80);
+  const serviceIds = input.serviceIds.filter((id) => state.services.some((service) => service.id === id));
+  if (!name || !serviceIds.length) return state;
+  const id = nextSequence("w-", [...state.workers, ...(state.deletedWorkerIds ?? []).map((deletedId) => ({ id: deletedId }))], 201);
+  const worker = {
+    id,
+    reference: `AN-W-${id.slice(2)}`,
+    name,
+    nationality: input.nationality.trim().slice(0, 60),
+    languages: input.languages.filter(Boolean).slice(0, 6),
+    experienceYears: Math.max(0, Math.min(60, input.experienceYears)),
+    skills: input.skills.filter(Boolean).slice(0, 8),
+    serviceIds,
+    portraitIndex: state.workers.length % 8,
+    previouslyAssigned: false,
+    physicalStatus: "not_assigned" as const,
+    readiness: "ready" as const,
+    reservations: [],
+    bio: input.bio.trim().slice(0, 300),
+  };
+  return { ...state, workers: [worker, ...state.workers] };
+}
+
+export function updateDemoWorkerProfile(
+  state: DemoState,
+  workerId: string,
+  changes: Partial<Pick<DemoWorker, "name" | "nationality" | "languages" | "experienceYears" | "skills" | "serviceIds" | "bio" | "archived">>,
+): DemoState {
+  return {
+    ...state,
+    workers: state.workers.map((worker) => worker.id === workerId ? {
+      ...worker,
+      ...changes,
+      name: changes.name?.trim().slice(0, 80) || worker.name,
+      nationality: changes.nationality?.trim().slice(0, 60) || worker.nationality,
+      languages: changes.languages?.filter(Boolean).slice(0, 6) ?? worker.languages,
+      skills: changes.skills?.filter(Boolean).slice(0, 8) ?? worker.skills,
+      serviceIds: changes.serviceIds?.filter((id) => state.services.some((service) => service.id === id)) ?? worker.serviceIds,
+      bio: changes.bio?.trim().slice(0, 300) ?? worker.bio,
+    } : worker),
+  };
+}
+
+export function deleteDemoWorker(state: DemoState, workerId: string): DemoState {
+  const worker = state.workers.find((item) => item.id === workerId);
+  if (!worker) return state;
+  const hasHistory = !canDeleteDemoWorker(worker, state);
+  return {
+    ...state,
+    workers: hasHistory
+      ? state.workers.map((worker) => worker.id === workerId ? { ...worker, archived: true } : worker)
+      : state.workers.filter((worker) => worker.id !== workerId),
+    deletedWorkerIds: hasHistory ? state.deletedWorkerIds ?? [] : [...new Set([...(state.deletedWorkerIds ?? []), workerId])],
+  };
+}
+
+export function canDeleteDemoWorker(worker: DemoWorker, state: DemoState) {
+  return !state.orders.some((order) => order.requestedWorkerId === worker.id)
+    && !state.returnTasks.some((task) => task.workerId === worker.id)
+    && !worker.activeAssignment
+    && !worker.previouslyAssigned
+    && worker.physicalStatus === "not_assigned"
+    && worker.reservations.length === 0;
 }
 
 export function submitDemoRequest(
@@ -135,12 +352,23 @@ export function submitDemoRequest(
     if (!eligibility.eligible) return state;
   }
 
-  const nextNumber = 2600 + state.orders.filter((order) => order.id.startsWith("AN-26")).length;
+  const orderId = nextOrderId(state.orders);
   const service = state.services.find((item) => item.id === input.serviceId);
+  let customer = state.customers.find((item) => item.id === state.currentCustomerId && !item.archived);
+  if (state.role !== "customer" || !state.signedIn) {
+    customer = state.customers.find((item) => !item.archived && item.contact === input.customerContact.trim());
+  }
+  const nextCustomer = customer ?? {
+    id: nextSequence("customer-", state.customers),
+    name: input.customerName.trim().slice(0, 80),
+    contact: input.customerContact.trim().slice(0, 30),
+    createdLabel: "الآن",
+  };
   const order: DemoOrder = {
-    id: `AN-${nextNumber}`,
-    customerName: input.customerName.trim(),
-    customerContact: input.customerContact.trim(),
+    id: orderId,
+    customerId: nextCustomer.id,
+    customerName: customer?.name ?? input.customerName.trim(),
+    customerContact: customer?.contact ?? input.customerContact.trim(),
     serviceId: input.serviceId,
     requestedWorkerId: requestedWorker?.id,
     periodStart: input.periodStart,
@@ -162,7 +390,90 @@ export function submitDemoRequest(
     note: input.note || "طلب بانتظار المراجعة.",
   };
 
+  return {
+    ...state,
+    currentCustomerId: state.role === "customer" && state.signedIn ? state.currentCustomerId : nextCustomer.id,
+    role: "customer",
+    signedIn: true,
+    customers: customer ? state.customers : [nextCustomer, ...state.customers],
+    orders: [order, ...state.orders],
+  };
+}
+
+export function createDemoOrderForCustomer(
+  state: DemoState,
+  input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string },
+): DemoState {
+  const customer = state.customers.find((item) => item.id === input.customerId && !item.archived);
+  const service = state.services.find((item) => item.id === input.serviceId && item.visible);
+  const worker = input.workerId ? state.workers.find((item) => item.id === input.workerId && !item.archived) : undefined;
+  if (!customer || !service || input.workerId && !worker) return state;
+  if (worker && !checkWorkerEligibility(worker, service.id, input.periodStart, input.periodEnd).eligible) return state;
+  const order: DemoOrder = {
+    id: nextOrderId(state.orders),
+    customerId: customer.id,
+    customerName: customer.name,
+    customerContact: customer.contact,
+    serviceId: service.id,
+    requestedWorkerId: worker?.id,
+    periodStart: input.periodStart,
+    periodEnd: input.periodEnd,
+    status: "submitted",
+    contractStatus: "none",
+    paymentStatus: "not_started",
+    paymentSimulationStatus: "not_started",
+    deliveryStatus: "not_scheduled",
+    handoverStatus: "not_handed_over",
+    assignmentStatus: "not_assigned",
+    actualReturnStatus: "not_assigned",
+    readinessStatus: worker?.readiness ?? "pending_review",
+    returnRequested: false,
+    totalLabel: service.illustrativePrice ? `${service.illustrativePrice.toLocaleString("en-US")} ر.س` : "يحدد بعد مراجعة الطلب",
+    createdLabel: "الآن",
+    note: input.note.trim().slice(0, 280) || "طلب أضافه الفريق بانتظار المراجعة.",
+  };
   return { ...state, orders: [order, ...state.orders] };
+}
+
+export function canDeleteDemoOrder(order: DemoOrder, state: DemoState) {
+  return order.assignmentStatus === "not_assigned"
+    && order.handoverStatus === "not_handed_over"
+    && order.contractStatus === "none"
+    && order.paymentStatus === "not_started"
+    && !state.returnTasks.some((task) => task.orderId === order.id);
+}
+
+export function updateDemoOrderRequest(
+  state: DemoState,
+  orderId: string,
+  changes: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string },
+): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  const service = state.services.find((item) => item.id === changes.serviceId && item.visible);
+  const worker = changes.workerId ? state.workers.find((item) => item.id === changes.workerId && !item.archived) : undefined;
+  if (!order || !service || !["submitted", "under_review"].includes(order.status)
+    || order.assignmentStatus !== "not_assigned" || order.contractStatus !== "none" || order.paymentStatus !== "not_started") return state;
+  if (changes.workerId && !worker) return state;
+  if (worker && !checkWorkerEligibility(worker, service.id, changes.periodStart, changes.periodEnd).eligible) return state;
+  return {
+    ...state,
+    orders: state.orders.map((item) => item.id === orderId ? {
+      ...item,
+      serviceId: service.id,
+      requestedWorkerId: worker?.id,
+      periodStart: changes.periodStart,
+      periodEnd: changes.periodEnd,
+      readinessStatus: worker?.readiness ?? item.readinessStatus,
+      totalLabel: service.illustrativePrice ? `${service.illustrativePrice.toLocaleString("en-US")} ر.س` : "يحدد بعد مراجعة الطلب",
+      note: changes.note.trim().slice(0, 280),
+    } : item),
+  };
+}
+
+export function deleteDemoOrder(state: DemoState, orderId: string): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order || !canDeleteDemoOrder(order, state)) return state;
+  return { ...state, orders: state.orders.filter((item) => item.id !== orderId) };
 }
 
 export function requestReturnVerification(state: DemoState, orderId: string): DemoState {
@@ -249,6 +560,93 @@ export function updateOrderStatus(state: DemoState, orderId: string, status: Dem
     ...state,
     orders: state.orders.map((order) => (order.id === orderId ? { ...order, status } : order)),
   };
+}
+
+export function updateDemoDraftContractNote(state: DemoState, orderId: string, note: string): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order || order.contractStatus !== "draft") return state;
+  return {
+    ...state,
+    orders: state.orders.map((item) => item.id === orderId ? { ...item, contractNote: note.trim().slice(0, 280) } : item),
+  };
+}
+
+export function deleteDemoContractDraft(state: DemoState, orderId: string): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order || order.contractStatus !== "draft" || order.handoverStatus === "handed_over") return state;
+  return {
+    ...state,
+    orders: state.orders.map((item) => item.id === orderId ? { ...item, contractStatus: "none", contractNote: undefined } : item),
+  };
+}
+
+export function createDemoService(
+  state: DemoState,
+  input: { name: string; category: ServiceOffering["category"]; duration: string; description: string },
+): DemoState {
+  const name = input.name.trim().slice(0, 80);
+  if (!name) return state;
+  const service: ServiceOffering = {
+    id: nextSequence("service-", state.services),
+    name,
+    category: input.category,
+    duration: input.duration.trim().slice(0, 80) || "تحدد بعد مراجعة الشركة",
+    description: input.description.trim().slice(0, 240),
+    illustrativePrice: 0,
+    visible: true,
+  };
+  return { ...state, services: [service, ...state.services] };
+}
+
+export function updateDemoService(
+  state: DemoState,
+  serviceId: string,
+  changes: Partial<Pick<ServiceOffering, "name" | "category" | "duration" | "description" | "illustrativePrice" | "visible">>,
+): DemoState {
+  return {
+    ...state,
+    services: state.services.map((service) => service.id === serviceId ? {
+      ...service,
+      ...changes,
+      name: changes.name?.trim().slice(0, 80) || service.name,
+      duration: changes.duration?.trim().slice(0, 80) || service.duration,
+      description: changes.description?.trim().slice(0, 240) ?? service.description,
+      illustrativePrice: changes.illustrativePrice === undefined ? service.illustrativePrice : Math.max(0, changes.illustrativePrice),
+    } : service),
+  };
+}
+
+export function canDeleteDemoService(state: DemoState, serviceId: string) {
+  return !state.orders.some((order) => order.serviceId === serviceId)
+    && !state.workers.some((worker) => worker.serviceIds.includes(serviceId));
+}
+
+export function deleteDemoService(state: DemoState, serviceId: string): DemoState {
+  if (!canDeleteDemoService(state, serviceId)) return state;
+  return { ...state, services: state.services.filter((service) => service.id !== serviceId) };
+}
+
+export function createDemoPromotion(
+  state: DemoState,
+  input: Pick<Promotion, "title" | "copy" | "kind" | "cta">,
+): DemoState {
+  const title = input.title.trim().slice(0, 64);
+  if (!title) return state;
+  const promotion: Promotion = {
+    id: nextSequence("promo-", state.promotions),
+    title,
+    copy: input.copy.trim().slice(0, 120),
+    kind: input.kind,
+    enabled: false,
+    start: DEMO_DATE,
+    end: DEMO_DATE,
+    cta: input.cta.trim().slice(0, 50) || "استكشاف الخدمات",
+  };
+  return { ...state, promotions: [promotion, ...state.promotions] };
+}
+
+export function deleteDemoPromotion(state: DemoState, promotionId: string): DemoState {
+  return { ...state, promotions: state.promotions.filter((promotion) => promotion.id !== promotionId) };
 }
 
 export function recordDemoContractDraft(state: DemoState, orderId: string): DemoState {

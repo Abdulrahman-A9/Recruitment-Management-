@@ -2,14 +2,19 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { checkWorkerEligibility, defaultPeriod, formatDemoDate } from "@/lib/demo-state";
-import type { DemoOrder, DemoState, Promotion, ReadinessStatus, RequestStatus, SiteSettings } from "@/types/demo";
+import type { ReactNode } from "react";
+import { checkWorkerEligibility, defaultPeriod, formatDemoDate, canDeleteDemoOrder, canDeleteDemoService, canDeleteDemoWorker } from "@/lib/demo-state";
+import { DEMO_DATE } from "@/fixtures/demo-data";
+import type { DemoCustomer, DemoOrder, DemoStaffMember, DemoState, DemoWorker, Promotion, ReadinessStatus, RequestStatus, ServiceOffering, SiteSettings } from "@/types/demo";
 import { Badge, EmptyState, Icon, MetricCard, Notice, PageIntro, Portrait, SectionHeading } from "@/components/ui";
 
 export interface AdminPageProps {
   path: string;
   state: DemoState;
   onUpdateOrderStatus: (orderId: string, status: RequestStatus) => void;
+  onCreateOrderForCustomer: (input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string }) => void;
+  onUpdateOrderRequest: (orderId: string, changes: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string }) => void;
+  onDeleteOrder: (orderId: string) => void;
   onRecordContractDraft: (orderId: string) => void;
   onScheduleDelivery: (orderId: string) => void;
   onConfirmHandover: (orderId: string) => void;
@@ -18,13 +23,34 @@ export interface AdminPageProps {
   onClearReadiness: (workerId: string) => void;
   onSettingsChange: (changes: Partial<SiteSettings>) => void;
   onToggleService: (serviceId: string, visible: boolean) => void;
+  onCreateService: (input: { name: string; category: ServiceOffering["category"]; duration: string; description: string }) => void;
+  onUpdateService: (serviceId: string, changes: Partial<Pick<ServiceOffering, "name" | "category" | "duration" | "description" | "illustrativePrice" | "visible">>) => void;
+  onDeleteService: (serviceId: string) => void;
   onUpdatePromotion: (promotionId: string, changes: Partial<Promotion>) => void;
+  onCreatePromotion: (input: Pick<Promotion, "title" | "copy" | "kind" | "cta">) => void;
+  onDeletePromotion: (promotionId: string) => void;
+  onUpdateContractNote: (orderId: string, note: string) => void;
+  onDeleteContractDraft: (orderId: string) => void;
+  onCreateCustomer: (input: { name: string; contact: string; email?: string }) => boolean;
+  onUpdateCustomer: (customerId: string, changes: { name?: string; contact?: string; email?: string; archived?: boolean }) => void;
+  onDeleteCustomer: (customerId: string) => void;
+  onCreateWorker: (input: Pick<DemoWorker, "name" | "nationality" | "languages" | "experienceYears" | "skills" | "serviceIds" | "bio">) => void;
+  onUpdateWorker: (workerId: string, changes: Partial<Pick<DemoWorker, "name" | "nationality" | "languages" | "experienceYears" | "skills" | "serviceIds" | "bio" | "archived">>) => void;
+  onDeleteWorker: (workerId: string) => void;
+  onCreateStaff: (input: { name: string; department: string; role: string; scope?: string }) => void;
+  onUpdateStaff: (staffId: string, changes: Partial<Pick<DemoStaffMember, "name" | "department" | "role" | "status" | "scope">>) => void;
+  onToggleStaffPermission: (staffId: string, permissionIndex: number) => void;
+  onDeleteStaff: (staffId: string) => void;
   onToast: (message: string) => void;
   onSendMessage: (message: string) => void;
 }
 
 function serviceName(state: DemoState, id: string) {
   return state.services.find((service) => service.id === id)?.name ?? "خدمة غير محددة";
+}
+
+function ManageModal({ title, description, children, onClose }: { title: string; description: string; children: ReactNode; onClose: () => void }) {
+  return <div className="manage-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="manage-dialog" role="dialog" aria-modal="true" aria-labelledby="manage-dialog-title"><header><div><span className="eyebrow">إدارة محلية للمعاينة</span><h2 id="manage-dialog-title">{title}</h2><p>{description}</p></div><button type="button" className="round-button" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></header>{children}</section></div>;
 }
 
 function requestText(status: RequestStatus) {
@@ -128,39 +154,115 @@ function OperationsHome({ state }: { state: DemoState }) {
     </main>
   );
 }
-function OrdersPage({ state }: { state: DemoState }) {
+function RequestEditorModal({ state, order, defaultCustomerId, onClose, onSave }: {
+  state: DemoState;
+  order?: DemoOrder;
+  defaultCustomerId?: string;
+  onClose: () => void;
+  onSave: (input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string }) => void;
+}) {
+  const defaultDates = defaultPeriod();
+  const availableCustomers = state.customers.filter((customer) => !customer.archived);
+  const visibleServices = state.services.filter((service) => service.visible);
+  const [customerId, setCustomerId] = useState(order?.customerId ?? defaultCustomerId ?? availableCustomers[0]?.id ?? "");
+  const [serviceId, setServiceId] = useState(order?.serviceId ?? visibleServices.find((service) => service.category !== "recruitment")?.id ?? visibleServices[0]?.id ?? "");
+  const [workerId, setWorkerId] = useState(order?.requestedWorkerId ?? "");
+  const [periodStart, setPeriodStart] = useState(order?.periodStart ?? defaultDates.start);
+  const [periodEnd, setPeriodEnd] = useState(order?.periodEnd ?? defaultDates.end);
+  const [note, setNote] = useState(order?.note ?? "");
+  const [error, setError] = useState("");
+  const service = state.services.find((item) => item.id === serviceId);
+  const selectedWorker = state.workers.find((worker) => worker.id === workerId);
+  const eligibleWorkers = state.workers.filter((worker) => !worker.archived && worker.serviceIds.includes(serviceId));
+  const result = selectedWorker && service?.category !== "recruitment"
+    ? checkWorkerEligibility(selectedWorker, serviceId, periodStart, periodEnd)
+    : null;
+  const save = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!customerId || !service) { setError("اختاري عميلة وخدمة ظاهرة."); return; }
+    if (service.category !== "recruitment" && (!periodStart || !periodEnd || periodStart > periodEnd)) { setError("تحققي من تاريخي بداية الخدمة ونهايتها."); return; }
+    if (result && !result.eligible) { setError(result.reason); return; }
+    onSave({ customerId, serviceId, workerId: workerId || undefined, periodStart: service.category === "recruitment" ? "" : periodStart, periodEnd: service.category === "recruitment" ? "" : periodEnd, note });
+  };
+  return <ManageModal title={order ? `تعديل الطلب ${order.id}` : "إضافة طلب لعميلة مسجلة"} description="يُحفظ كطلب للمراجعة فقط؛ لا ينشئ تخصيصًا أو عقدًا أو دفعة أو موعد تسليم." onClose={onClose}>
+    <form className="manage-form" onSubmit={save}>
+      <label className="field"><span>العميلة المسجلة</span><select disabled={Boolean(order)} value={customerId} onChange={(event) => setCustomerId(event.target.value)} required><option value="">اختاري عميلة</option>{availableCustomers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></label>
+      <label className="field"><span>الخدمة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); setWorkerId(""); }} required>{visibleServices.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      {service?.category !== "recruitment" ? <>
+        <label className="field"><span>ملف العاملة المطلوب، اختياري</span><select value={workerId} onChange={(event) => setWorkerId(event.target.value)}><option value="">دون اختيار ملف</option>{eligibleWorkers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name} · {worker.archived ? "مؤرشف" : readinessText(worker.readiness)}</option>)}</select></label>
+        <div className="form-grid-two"><label className="field"><span>بداية الفترة</span><input type="date" value={periodStart} min={DEMO_DATE} onChange={(event) => setPeriodStart(event.target.value)} required /></label><label className="field"><span>نهاية الفترة</span><input type="date" value={periodEnd} min={periodStart || DEMO_DATE} onChange={(event) => setPeriodEnd(event.target.value)} required /></label></div>
+        {result ? <Notice tone={result.eligible ? "success" : "warning"}>{result.reason} النتيجة مرتبطة بهذه الفترة فقط ولا تؤكد حجزًا.</Notice> : null}
+      </> : <Notice>يُسجل طلب الاستقدام دون تاريخ أو تعهد إجرائي؛ تراجع الشركة التفاصيل لاحقًا.</Notice>}
+      <label className="field"><span>ملاحظة الطلب</span><textarea rows={3} maxLength={280} value={note} onChange={(event) => setNote(event.target.value)} /></label>
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">{order ? "حفظ التعديل" : "إضافة طلب للمراجعة"}</button></div>
+    </form>
+  </ManageModal>;
+}
+
+function OrdersPage({ state, onCreateOrderForCustomer, onUpdateOrderRequest, onDeleteOrder, onToast }: Pick<AdminPageProps, "state" | "onCreateOrderForCustomer" | "onUpdateOrderRequest" | "onDeleteOrder" | "onToast">) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [editingOrder, setEditingOrder] = useState<DemoOrder | null>(null);
+  const [createCustomerId, setCreateCustomerId] = useState<string | undefined>();
   const orders = useMemo(() => state.orders.filter((order) => {
     const matchesText = `${order.id} ${order.customerName} ${serviceName(state, order.serviceId)}`.toLowerCase().includes(search.toLowerCase());
     return matchesText && (filter === "all" || order.status === filter);
   }), [state, search, filter]);
-  return <><PageIntro eyebrow="سجل الطلبات" title="الطلبات وطلبات الخدمة" description="كل سجل يعرض حالة الطلب منفصلة عن العقد والدفع والتسليم والتخصيص الفعلي." /><div className="list-toolbar"><label className="search-inline"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث بالرقم أو الاسم" /></label><label className="toolbar-select"><span className="sr-only">تصفية حسب الحالة</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">كل الحالات</option><option value="submitted">وارد</option><option value="under_review">قيد المراجعة</option><option value="approved">تمت الموافقة</option><option value="active">نشط</option><option value="finished">منتهٍ</option><option value="cancelled">ملغى</option></select></label></div><section className="panel-card table-panel"><div className="data-table-wrap"><table className="data-table"><thead><tr><th>رقم الطلب</th><th>العميلة</th><th>الخدمة والفترة</th><th>الطلب</th><th>العقد</th><th>الدفع</th><th>التخصيص / العودة</th><th></th></tr></thead><tbody>{orders.map((order) => { const worker = state.workers.find((item) => item.id === order.requestedWorkerId); return <tr key={order.id}><td><strong>{order.id}</strong><small>{order.createdLabel}</small></td><td>{order.customerName}<small>{order.customerContact}</small></td><td>{serviceName(state, order.serviceId)}<small>{formatDemoDate(order.periodStart)} — {formatDemoDate(order.periodEnd)}</small></td><td><Badge tone={order.status === "active" ? "warning" : order.status === "finished" ? "success" : "neutral"}>{requestText(order.status)}</Badge></td><td>{contractText(order.contractStatus)}</td><td>{paymentText(order.paymentStatus)}</td><td>{worker ? worker.name : "غير محدد"}<small>{order.actualReturnStatus === "with_customer" ? "الحيازة: مع العميلة" : order.actualReturnStatus === "returned_verified" ? "العودة موثقة" : "لا تخصيص فعلي"}</small></td><td><Link className="table-link" href={`/demo/orders/${order.id}`}>فتح <Icon name="arrow" size={14} /></Link></td></tr>; })}</tbody></table></div>{orders.length === 0 ? <EmptyState title="لا توجد نتائج" description="عدّل عوامل البحث أو التصفية." /> : null}<div className="table-footnote">{orders.length} طلب في هذه القائمة</div></section></>;
+  return <>
+    <PageIntro eyebrow="سجل الطلبات" title="الطلبات وطلبات الخدمة" description="أنشئي طلبًا لعميلة مسجلة، وعدلي الطلبات الأولية مع إبقاء حالات العقد والدفع والتسليم مستقلة." side={<button type="button" className="button button-primary" onClick={() => setCreateCustomerId(state.customers.find((customer) => !customer.archived)?.id)}>طلب جديد لعميلة مسجلة <Icon name="plus" size={15} /></button>} />
+    <div className="list-toolbar"><label className="search-inline"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث بالرقم أو الاسم" aria-label="البحث في الطلبات" /></label><label className="toolbar-select"><span className="sr-only">تصفية حسب الحالة</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">كل الحالات</option><option value="submitted">وارد</option><option value="under_review">قيد المراجعة</option><option value="approved">تمت الموافقة</option><option value="active">نشط</option><option value="finished">منتهٍ</option><option value="cancelled">ملغى</option></select></label></div>
+    <section className="panel-card table-panel"><div className="data-table-wrap"><table className="data-table"><thead><tr><th>رقم الطلب</th><th>العميلة</th><th>الخدمة والفترة</th><th>الطلب</th><th>العقد</th><th>الدفع</th><th>التخصيص / العودة</th><th>الإدارة</th></tr></thead><tbody>{orders.map((order) => { const worker = state.workers.find((item) => item.id === order.requestedWorkerId); const editable = ["submitted", "under_review"].includes(order.status) && order.assignmentStatus === "not_assigned" && order.contractStatus === "none" && order.paymentStatus === "not_started"; const deletable = canDeleteDemoOrder(order, state); return <tr key={order.id}><td><strong>{order.id}</strong><small>{order.createdLabel}</small></td><td>{order.customerName}<small>{order.customerContact}</small></td><td>{serviceName(state, order.serviceId)}<small>{order.periodStart ? `${formatDemoDate(order.periodStart)} — ${formatDemoDate(order.periodEnd)}` : "الفترة تحدد بعد المراجعة"}</small></td><td><Badge tone={order.status === "active" ? "warning" : order.status === "finished" ? "success" : "neutral"}>{requestText(order.status)}</Badge></td><td>{contractText(order.contractStatus)}</td><td>{paymentText(order.paymentStatus)}</td><td>{worker?.name ?? "غير محدد"}<small>{physicalReturnText(order.actualReturnStatus)}</small></td><td><div className="row-actions"><Link className="table-link" href={`/demo/orders/${order.id}`}>فتح</Link>{editable ? <button type="button" className="button button-outline button-compact" onClick={() => setEditingOrder(order)}>تعديل</button> : null}<button type="button" className="button button-danger button-compact" disabled={!deletable} title={deletable ? "حذف طلب أولي من المعاينة" : "لا يُحذف سجل مرتبط بتخصيص أو عقد أو دفع أو تحقق عودة"} onClick={() => { if (window.confirm(`حذف الطلب ${order.id} من بيانات هذا الجهاز؟`)) { onDeleteOrder(order.id); onToast("حُذف الطلب الأولي من المعاينة فقط."); } }}>حذف</button></div></td></tr>; })}</tbody></table></div>{orders.length === 0 ? <EmptyState title="لا توجد نتائج" description="عدّل عوامل البحث أو التصفية." /> : null}<div className="table-footnote">{orders.length} طلب في هذه القائمة · الحذف متاح فقط للسجلات الأولية غير المرتبطة بحقائق تشغيلية.</div></section>
+    {createCustomerId ? <RequestEditorModal state={state} defaultCustomerId={createCustomerId} onClose={() => setCreateCustomerId(undefined)} onSave={(input) => { onCreateOrderForCustomer(input); setCreateCustomerId(undefined); onToast("أُضيف طلب للمراجعة إلى سجل العميلة."); }} /> : null}
+    {editingOrder ? <RequestEditorModal state={state} order={editingOrder} onClose={() => setEditingOrder(null)} onSave={(input) => { onUpdateOrderRequest(editingOrder.id, input); setEditingOrder(null); onToast("حُفظ تعديل الطلب الأولي في المعاينة."); }} /> : null}
+  </>;
 }
 
-function CustomerDirectoryPage({ state }: { state: DemoState }) {
+function CustomerEditorModal({ customer, onClose, onSave }: {
+  customer?: DemoCustomer;
+  onClose: () => void;
+  onSave: (input: { name: string; contact: string; email?: string }) => boolean | void;
+}) {
+  const [name, setName] = useState(customer?.name ?? "");
+  const [contact, setContact] = useState(customer?.contact ?? "");
+  const [email, setEmail] = useState(customer?.email ?? "");
+  return <ManageModal title={customer ? "تعديل سجل العميلة" : "إضافة عميلة إلى المعاينة"} description="تُحفظ بيانات اصطناعية على هذا الجهاز فقط؛ لا يُنشأ حساب دخول أو سجل إنتاجي." onClose={onClose}>
+    <form className="manage-form" onSubmit={(event) => { event.preventDefault(); if (onSave({ name, contact, email: email || undefined }) !== false) onClose(); }}>
+      <label className="field"><span>الاسم</span><input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required /></label>
+      <label className="field"><span>رقم التواصل</span><input value={contact} maxLength={30} dir="ltr" onChange={(event) => setContact(event.target.value)} required /></label>
+      <label className="field"><span>البريد الإلكتروني، اختياري</span><input type="email" value={email} maxLength={120} dir="ltr" onChange={(event) => setEmail(event.target.value)} /></label>
+      <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">{customer ? "حفظ التعديل" : "إضافة عميلة"}</button></div>
+    </form>
+  </ManageModal>;
+}
+
+function CustomerDirectoryPage({ state, onCreateCustomer, onUpdateCustomer, onDeleteCustomer, onCreateOrderForCustomer, onToast }: Pick<AdminPageProps, "state" | "onCreateCustomer" | "onUpdateCustomer" | "onDeleteCustomer" | "onCreateOrderForCustomer" | "onToast">) {
   const [search, setSearch] = useState("");
-  const customers = Array.from(state.orders.reduce((records, order) => {
-    const record = records.get(order.customerName) ?? { name: order.customerName, orders: [] as DemoOrder[] };
-    record.orders.push(order);
-    records.set(order.customerName, record);
-    return records;
-  }, new Map<string, { name: string; orders: DemoOrder[] }>()).values());
-  const filtered = customers.filter((customer) => `${customer.name} ${customer.orders.map((order) => order.id).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()));
-  const activeCustomers = customers.filter((customer) => customer.orders.some((order) => order.assignmentStatus === "active")).length;
+  const [showArchived, setShowArchived] = useState(false);
+  const [editing, setEditing] = useState<DemoCustomer | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [orderCustomerId, setOrderCustomerId] = useState<string>();
+  const customers = state.customers.filter((customer) => showArchived || !customer.archived);
+  const ordersFor = (customer: DemoCustomer) => state.orders.filter((order) => order.customerId === customer.id || (!order.customerId && order.customerName === customer.name));
+  const filtered = customers.filter((customer) => `${customer.name} ${customer.contact} ${ordersFor(customer).map((order) => order.id).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const activeCustomers = customers.filter((customer) => ordersFor(customer).some((order) => order.assignmentStatus === "active")).length;
   const openTasks = state.returnTasks.filter((task) => task.status === "pending").length;
 
   return <>
-    <PageIntro eyebrow="إدارة العملاء" title="سجل العملاء" description="راجعي الطلبات والخدمات المرتبطة بكل عميل من السجلات المعروضة." side={<span className="badge badge-dark">{customers.length} سجلات عرض</span>} />
-    <Notice>أسماء وطلبات اصطناعية للمعاينة فقط. بيانات التواصل الخاصة غير معروضة، ولا توجد قاعدة عملاء أو رسائل خارجية.</Notice>
-    <div className="customer-directory-metrics"><MetricCard label="عملاء في بيانات العرض" value={customers.length} note="مستخرجون من سجلات الطلبات" icon="users" /><MetricCard label="لديهم خدمة جارية" value={activeCustomers} note="تخصيص فعلي مسجل في العرض" icon="check" tone="sand" /><MetricCard label="مهام عودة معلقة" value={openTasks} note="تحتاج تحقق الفريق" icon="shield" /></div>
-    <div className="list-toolbar"><label className="search-inline"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحثي باسم العميل أو رقم الطلب" aria-label="البحث في العملاء" /></label><span>{filtered.length} من {customers.length} عملاء</span></div>
-    <section className="panel-card table-panel"><div className="data-table-wrap"><table className="data-table"><thead><tr><th>العميل</th><th>السجل</th><th>طلبات</th><th>الخدمات الجارية</th><th>المتابعة</th><th></th></tr></thead><tbody>{filtered.map((customer) => {
-      const activeOrders = customer.orders.filter((order) => order.assignmentStatus === "active");
-      const latest = customer.orders[0];
-      const hasReturnTask = state.returnTasks.some((task) => task.status === "pending" && customer.orders.some((order) => order.id === task.orderId));
-      return <tr key={customer.name}><td><strong>{customer.name}</strong><small>بيانات التواصل غير معروضة</small></td><td>{latest?.createdLabel ?? "—"}<small>{latest?.id ?? "—"}</small></td><td>{customer.orders.length}</td><td>{activeOrders.length ? `${activeOrders.length} خدمة` : "لا توجد خدمة جارية"}</td><td><Badge tone={hasReturnTask ? "warning" : "neutral"}>{hasReturnTask ? "متابعة عودة" : "لا توجد مهمة معلقة"}</Badge></td><td>{latest ? <Link className="table-link" href={`/demo/orders/${latest.id}`}>فتح السجل <Icon name="arrow" size={14} /></Link> : null}</td></tr>;
-    })}</tbody></table></div>{filtered.length === 0 ? <EmptyState title="لا توجد نتائج" description="عدّلي الاسم أو رقم الطلب." action={<button type="button" className="button button-outline" onClick={() => setSearch("")}>مسح البحث</button>} /> : null}<div className="table-footnote">المعلومات مشتقة من الطلبات الاصطناعية المعروضة فقط.</div></section>
+    <PageIntro eyebrow="إدارة العملاء" title="سجل العملاء" description="إدارة سجلات العميلات ومراجعة طلباتهن وإضافة طلب جديد إلى عميلة مسجلة." side={<button type="button" className="button button-primary" onClick={() => setCreating(true)}>إضافة عميلة <Icon name="plus" size={15} /></button>} />
+    <Notice>بيانات اصطناعية للمعاينة المحلية فقط. لا يوجد تسجيل دخول فعلي أو تخزين خارج هذا المتصفح.</Notice>
+    <div className="customer-directory-metrics"><MetricCard label="سجلات العميلات" value={customers.length} note="محفوظة في المعاينة المحلية" icon="users" /><MetricCard label="لديهن خدمة جارية" value={activeCustomers} note="تخصيص فعلي مسجل في بيانات العرض" icon="check" tone="sand" /><MetricCard label="مهام عودة معلقة" value={openTasks} note="تحتاج تحقق الفريق" icon="shield" /></div>
+    <div className="list-toolbar"><label className="search-inline"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحثي بالاسم أو رقم التواصل أو الطلب" aria-label="البحث في العملاء" /></label><label className="toolbar-select"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} /> إظهار المؤرشفات</label><span>{filtered.length} من {customers.length} عميلات</span></div>
+    <section className="panel-card table-panel"><div className="data-table-wrap"><table className="data-table"><thead><tr><th>العميلة</th><th>التواصل</th><th>الطلبات</th><th>الخدمات الجارية</th><th>المتابعة</th><th>الإدارة</th></tr></thead><tbody>{filtered.map((customer) => {
+      const customerOrders = ordersFor(customer);
+      const activeOrders = customerOrders.filter((order) => order.assignmentStatus === "active");
+      const latest = customerOrders[0];
+      const hasReturnTask = state.returnTasks.some((task) => task.status === "pending" && customerOrders.some((order) => order.id === task.orderId));
+      return <tr key={customer.id}><td><strong>{customer.name}</strong><small>{customer.archived ? "مؤرشفة" : customer.id}</small></td><td dir="ltr">{customer.contact}<small>{customer.email || "لا يوجد بريد"}</small></td><td>{customerOrders.length}<small>{latest?.id ?? "لا توجد طلبات"}</small></td><td>{activeOrders.length ? `${activeOrders.length} خدمة` : "لا توجد خدمة جارية"}</td><td><Badge tone={customer.archived ? "neutral" : hasReturnTask ? "warning" : "neutral"}>{customer.archived ? "مؤرشفة" : hasReturnTask ? "متابعة عودة" : "لا توجد مهمة معلقة"}</Badge></td><td><div className="row-actions">{latest ? <Link className="table-link" href={`/demo/orders/${latest.id}`}>فتح الطلب</Link> : null}{!customer.archived ? <><button type="button" className="button button-outline button-compact" onClick={() => setOrderCustomerId(customer.id)}>طلب جديد</button><button type="button" className="button button-outline button-compact" onClick={() => setEditing(customer)}>تعديل</button><button type="button" className="button button-danger button-compact" onClick={() => { const verb = customerOrders.length ? "أرشفة" : "حذف"; if (window.confirm(`${verb} سجل ${customer.name} من المعاينة المحلية؟`)) { onDeleteCustomer(customer.id); onToast(customerOrders.length ? "أُرشف سجل العميلة مع الاحتفاظ بالطلبات المرتبطة." : "حُذف سجل العميلة غير المرتبط بطلبات."); } }}>{customerOrders.length ? "أرشفة" : "حذف"}</button></> : <button type="button" className="button button-outline button-compact" onClick={() => { onUpdateCustomer(customer.id, { archived: false }); onToast("أُعيد إدراج العميلة في سجلات المعاينة."); }}>استعادة</button>}</div></td></tr>;
+    })}</tbody></table></div>{filtered.length === 0 ? <EmptyState title="لا توجد نتائج" description="عدّلي عوامل البحث أو أضيفي سجلًا جديدًا." action={<button type="button" className="button button-outline" onClick={() => setSearch("")}>مسح البحث</button>} /> : null}<div className="table-footnote">تُحتفظ بسجلات العميلات المرتبطة بطلبات عبر الأرشفة، ولا تحذف الوقائع المرتبطة.</div></section>
+    {creating ? <CustomerEditorModal onClose={() => setCreating(false)} onSave={(input) => { const created = onCreateCustomer(input); if (created) { setCreating(false); onToast("أُضيفت عميلة إلى المعاينة المحلية."); } return created; }} /> : null}
+    {editing ? <CustomerEditorModal customer={editing} onClose={() => setEditing(null)} onSave={(input) => { onUpdateCustomer(editing.id, input); setEditing(null); onToast("حُفظ تعديل بيانات العميلة في المعاينة."); return true; }} /> : null}
+    {orderCustomerId ? <RequestEditorModal state={state} defaultCustomerId={orderCustomerId} onClose={() => setOrderCustomerId(undefined)} onSave={(input) => { onCreateOrderForCustomer(input); setOrderCustomerId(undefined); onToast("أُضيف طلب للمراجعة إلى سجل العميلة."); }} /> : null}
   </>;
 }
 
@@ -229,26 +331,69 @@ function StaffOrderDetail({ state, path, onUpdateOrderStatus, onRecordContractDr
   </div>;
 }
 
-function WorkforcePage({ state }: { state: DemoState }) {
+function WorkerEditorModal({ worker, services, onClose, onSave }: {
+  worker?: DemoWorker;
+  services: ServiceOffering[];
+  onClose: () => void;
+  onSave: (input: Pick<DemoWorker, "name" | "nationality" | "languages" | "experienceYears" | "skills" | "serviceIds" | "bio">) => void;
+}) {
+  const [name, setName] = useState(worker?.name ?? "");
+  const [nationality, setNationality] = useState(worker?.nationality ?? "");
+  const [languages, setLanguages] = useState(worker?.languages.join(", ") ?? "");
+  const [experienceYears, setExperienceYears] = useState(String(worker?.experienceYears ?? 0));
+  const [skills, setSkills] = useState(worker?.skills.join(", ") ?? "");
+  const [serviceIds, setServiceIds] = useState<string[]>(worker?.serviceIds ?? []);
+  const [bio, setBio] = useState(worker?.bio ?? "");
+  const [error, setError] = useState("");
+  const split = (value: string, limit: number) => value.split(",").map((item) => item.trim()).filter(Boolean).slice(0, limit);
+  return <ManageModal title={worker ? "تعديل ملف العاملة" : "إضافة ملف عاملة"} description="تعديل البيانات التعريفية لا يغيّر سجل التخصيص أو العودة الفعلية أو الجاهزية التشغيلية." onClose={onClose}>
+    <form className="manage-form" onSubmit={(event) => { event.preventDefault(); if (!serviceIds.length) { setError("اختاري خدمة واحدة على الأقل لهذا الملف."); return; } onSave({ name, nationality, languages: split(languages, 6), experienceYears: Math.max(0, Math.min(60, Number(experienceYears) || 0)), skills: split(skills, 8), serviceIds, bio }); }}>
+      <div className="form-grid-two"><label className="field"><span>الاسم</span><input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required /></label><label className="field"><span>الجنسية كما ستُعرض</span><input value={nationality} maxLength={60} onChange={(event) => setNationality(event.target.value)} required /></label></div>
+      <div className="form-grid-two"><label className="field"><span>سنوات الخبرة</span><input type="number" min="0" max="60" value={experienceYears} onChange={(event) => setExperienceYears(event.target.value)} /></label><label className="field"><span>اللغات، افصلي بينها بفاصلة</span><input value={languages} maxLength={120} onChange={(event) => setLanguages(event.target.value)} /></label></div>
+      <label className="field"><span>المهارات، افصلي بينها بفاصلة</span><input value={skills} maxLength={180} onChange={(event) => setSkills(event.target.value)} /></label>
+      <fieldset className="manage-checkbox-list"><legend>الخدمات المرتبطة</legend>{services.map((service) => <label key={service.id}><input type="checkbox" checked={serviceIds.includes(service.id)} onChange={(event) => setServiceIds((current) => event.target.checked ? [...current, service.id] : current.filter((id) => id !== service.id))} /><span>{service.name}</span></label>)}</fieldset>
+      <label className="field"><span>نبذة عامة</span><textarea rows={3} maxLength={300} value={bio} onChange={(event) => setBio(event.target.value)} /></label>
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">{worker ? "حفظ البيانات" : "إضافة الملف"}</button></div>
+    </form>
+  </ManageModal>;
+}
+
+function WorkforcePage({ state, onCreateWorker, onUpdateWorker, onDeleteWorker, onToast }: Pick<AdminPageProps, "state" | "onCreateWorker" | "onUpdateWorker" | "onDeleteWorker" | "onToast">) {
   const period = defaultPeriod();
   const [serviceId, setServiceId] = useState("monthly");
   const [search, setSearch] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const [editing, setEditing] = useState<DemoWorker | null>(null);
+  const [creating, setCreating] = useState(false);
   const query = search.trim().toLocaleLowerCase();
-  const filteredWorkers = state.workers.filter((worker) =>
+  const services = state.services.filter((service) => service.category !== "recruitment");
+  const selectedServiceId = services.some((service) => service.id === serviceId) ? serviceId : services[0]?.id ?? "";
+  const visibleWorkers = state.workers.filter((worker) => showArchived || !worker.archived);
+  const filteredWorkers = visibleWorkers.filter((worker) =>
     (worker.name + " " + worker.reference + " " + worker.nationality + " " + worker.skills.join(" ")).toLocaleLowerCase().includes(query),
   );
+  const saveWorker = (worker: DemoWorker | null, input: Pick<DemoWorker, "name" | "nationality" | "languages" | "experienceYears" | "skills" | "serviceIds" | "bio">) => {
+    if (worker) { onUpdateWorker(worker.id, input); onToast("حُفظت بيانات الملف في المعاينة."); }
+    else { onCreateWorker(input); onToast("أُضيف ملف عاملة إلى المعاينة."); }
+    setEditing(null); setCreating(false);
+  };
   return <>
-    <PageIntro eyebrow="ملفات الفريق" title="سجل القوى العاملة" description="ابحثي في الملفات وراجعي ملاءمة كل ملف للخدمة والفترة والجاهزية والتعارض." side={<Link href="/demo/import" className="button button-outline">معاينة الاستيراد</Link>} />
+    <PageIntro eyebrow="ملفات الفريق" title="سجل القوى العاملة" description="إدارة الملفات التعريفية ومراجعة ملاءمتها للخدمة والفترة والجاهزية والتعارض." side={<div className="row-actions"><Link href="/demo/import" className="button button-outline">معاينة الاستيراد</Link><button type="button" className="button button-primary" onClick={() => setCreating(true)}>إضافة عاملة <Icon name="plus" size={15} /></button></div>} />
+    <Notice>إدارة الملفات هنا محلية. لا تغيّر الأزرار حالة الحيازة أو العودة أو الجاهزية؛ ونتيجة الأهلية مرتبطة بالخدمة والفترة الظاهرة فقط.</Notice>
     <div className="filter-strip workforce-filters">
       <label className="search-inline"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="الاسم أو الرقم المرجعي أو المهارة" aria-label="البحث في ملفات القوى العاملة" /></label>
-      <label className="field field-inline"><span>الخدمة</span><select value={serviceId} onChange={(event) => setServiceId(event.target.value)}>{state.services.filter((service) => service.category !== "recruitment").map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
+      <label className="field field-inline"><span>الخدمة</span><select value={selectedServiceId} onChange={(event) => setServiceId(event.target.value)}>{services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
       <div className="filter-context"><Icon name="calendar" /> نتيجة الفترة {formatDemoDate(period.start)} — {formatDemoDate(period.end)}</div>
-      <span className="badge">{filteredWorkers.length} من {state.workers.length} ملفات</span>
+      <label className="toolbar-select"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} /> إظهار المؤرشفات</label>
+      <span className="badge">{filteredWorkers.length} من {visibleWorkers.length} ملفات</span>
     </div>
     <section className="panel-card table-panel">
-      {filteredWorkers.length ? <div className="data-table-wrap"><table className="data-table workforce-table"><thead><tr><th>الملف</th><th>الخدمات والمهارات</th><th>تخصيص سابق</th><th>العودة الفعلية</th><th>الجاهزية</th><th>نتيجة الفترة</th></tr></thead><tbody>{filteredWorkers.map((worker) => { const result = checkWorkerEligibility(worker, serviceId, period.start, period.end); return <tr key={worker.id}><td><div className="table-worker"><Portrait worker={worker} size="small" /><span><strong>{worker.name}</strong><small>{worker.reference} · {worker.nationality}</small></span></div></td><td>{worker.serviceIds.map((id) => serviceName(state, id)).slice(0, 2).join("، ")}<small>{worker.skills.slice(0, 2).join("، ")}</small></td><td>{worker.previouslyAssigned ? "سبق تخصيصها" : "لم يسبق تخصيصها"}</td><td>{worker.physicalStatus === "with_customer" ? <Badge tone="danger">مع العميلة</Badge> : worker.physicalStatus === "returned_verified" ? <Badge tone="success">موثقة</Badge> : <Badge>لا ينطبق</Badge>}</td><td><Badge tone={worker.readiness === "ready" ? "success" : worker.readiness === "pending_review" ? "warning" : "danger"}>{readinessText(worker.readiness)}</Badge></td><td><span className={result.eligible ? "table-result-good" : "table-result-blocked"}>{result.eligible ? "مؤهلة للفترة" : "موقوفة للفترة"}</span><small>{result.reason}</small></td></tr>; })}</tbody></table></div> : <EmptyState title="لا توجد ملفات مطابقة" description="جرّبي اسمًا أو مهارة أو رقمًا مرجعيًا آخر." action={<button type="button" className="button button-outline" onClick={() => setSearch("")}>مسح البحث</button>} />}
-      <div className="table-footnote">نتيجة مرتبطة بالخدمة والتواريخ المحددة أعلاه. الملفات غير قابلة للتخصيص من هذه الشاشة.</div>
+      {filteredWorkers.length ? <div className="data-table-wrap"><table className="data-table workforce-table"><thead><tr><th>الملف</th><th>الخدمات والمهارات</th><th>التخصيص والعودة</th><th>الجاهزية</th><th>نتيجة الفترة</th><th>الإدارة</th></tr></thead><tbody>{filteredWorkers.map((worker) => { const result = selectedServiceId ? checkWorkerEligibility(worker, selectedServiceId, period.start, period.end) : { eligible: false, reason: "لا توجد خدمة محددة." }; const deletable = canDeleteDemoWorker(worker, state); return <tr key={worker.id}><td><div className="table-worker"><Portrait worker={worker} size="small" /><span><strong>{worker.name}</strong><small>{worker.reference} · {worker.nationality}</small>{worker.archived ? <Badge>مؤرشفة</Badge> : null}</span></div></td><td>{worker.serviceIds.map((id) => serviceName(state, id)).slice(0, 2).join("، ")}<small>{worker.skills.slice(0, 2).join("، ")}</small></td><td>{worker.previouslyAssigned ? "سبق تخصيصها" : "لم يسبق تخصيصها"}<small>{worker.physicalStatus === "with_customer" ? "الحيازة مع العميلة" : worker.physicalStatus === "returned_verified" ? "العودة موثقة" : "لا يوجد تخصيص سابق"}</small></td><td><Badge tone={worker.readiness === "ready" ? "success" : worker.readiness === "pending_review" ? "warning" : "danger"}>{readinessText(worker.readiness)}</Badge></td><td><span className={result.eligible ? "table-result-good" : "table-result-blocked"}>{result.eligible ? "مؤهلة للفترة" : "غير مؤهلة للفترة"}</span><small>{result.reason}</small></td><td><div className="row-actions">{!worker.archived ? <><button type="button" className="button button-outline button-compact" onClick={() => setEditing(worker)}>تعديل</button><button type="button" className="button button-outline button-compact" onClick={() => { if (window.confirm(`أرشفة ملف ${worker.name} من خيارات الطلبات؟ تبقى حقائق التخصيص محفوظة.`)) { onUpdateWorker(worker.id, { archived: true }); onToast("أُرشف الملف مع إبقاء سجل التشغيل محفوظًا."); } }}>أرشفة</button><button type="button" className="button button-danger button-compact" disabled={!deletable} title={deletable ? "حذف ملف غير مرتبط" : "لا يحذف ملف له تاريخ تخصيص أو سجل تشغيلي؛ استخدمي الأرشفة"} onClick={() => { if (window.confirm(`حذف ملف ${worker.name} نهائيًا من المعاينة؟`)) { onDeleteWorker(worker.id); onToast("حُذف ملف غير مرتبط بسجل تشغيلي."); } }}>حذف</button></> : <button type="button" className="button button-outline button-compact" onClick={() => { onUpdateWorker(worker.id, { archived: false }); onToast("أُعيد إدراج الملف؛ وتظل الأهلية مرتبطة بفحص الخدمة والفترة."); }}>إعادة الإدراج</button>}</div></td></tr>; })}</tbody></table></div> : <EmptyState title="لا توجد ملفات مطابقة" description="جرّبي اسمًا أو مهارة أو رقمًا مرجعيًا آخر." action={<button type="button" className="button button-outline" onClick={() => setSearch("")}>مسح البحث</button>} />}
+      <div className="table-footnote">الأهلية مرتبطة بالخدمة والتاريخ المحددين أعلاه. تعديل الملف التعريفي لا ينشئ تخصيصًا.</div>
     </section>
+    {creating ? <WorkerEditorModal services={services} onClose={() => setCreating(false)} onSave={(input) => saveWorker(null, input)} /> : null}
+    {editing ? <WorkerEditorModal worker={editing} services={services} onClose={() => setEditing(null)} onSave={(input) => saveWorker(editing, input)} /> : null}
   </>;
 }
 function SchedulePage({ state }: { state: DemoState }) {
@@ -270,9 +415,17 @@ function ReturnsPage({ state, onConfirmReceipt, onRejectReturn, onClearReadiness
   return <><PageIntro eyebrow="التحقق من العودة" title="طلب العميل، ثم تحقق الفريق، ثم الجاهزية" description="الرمز أو الطلب وحده لا يثبت عودة مادية. هذا العرض يفصل ادعاء العميل عن إقرار الاستلام ومراجعة الجاهزية." /><div className="return-steps"><div className="return-step"><span>01</span><strong>طلب العميل</strong><small>يسجل مطالبة فقط</small></div><i /><div className="return-step"><span>02</span><strong>الاستلام الفعلي</strong><small>إقرار مستقل من الفريق</small></div><i /><div className="return-step"><span>03</span><strong>الجاهزية</strong><small>مراجعة تشغيلية منفصلة</small></div></div><div className="tabs" role="tablist" aria-label="حالات طلبات العودة">{(["pending", "verified", "rejected"] as const).map((status) => <button role="tab" aria-selected={tab === status} className={tab === status ? "tab-active" : ""} key={status} onClick={() => setTab(status)}>{status === "pending" ? "بانتظار التحقق" : status === "verified" ? "تم تسجيل الاستلام" : "مرفوض"}<span>{state.returnTasks.filter((task) => task.status === status).length}</span></button>)}</div>{tasks.length ? <div className="return-task-list">{tasks.map((task) => { const order = state.orders.find((item) => item.id === task.orderId); const worker = state.workers.find((item) => item.id === task.workerId); return <article className="return-task-card" key={task.id}><div className="task-card-header"><span className={`task-state-dot task-${task.status}`} /><div><span className="micro-label">{task.id} · {task.customerClaimed ? "طلب عميل" : "مراجعة داخلية"}</span><h2>{worker?.name ?? "ملف"} · {order?.customerName ?? "عميلة"}</h2><p>{order?.id} · {serviceName(state, order?.serviceId ?? "")}</p></div><Badge tone={task.status === "verified" ? "success" : task.status === "rejected" ? "danger" : "warning"}>{task.status === "verified" ? "تم تسجيل الاستلام" : task.status === "rejected" ? "لم يثبت الاستلام" : "بانتظار تحقق الفريق"}</Badge></div><div className="task-evidence-grid"><div><span>ادعاء العميل</span><strong>{task.customerClaimed ? "طلب تأكيد الإرجاع" : "لا يوجد"}</strong></div><div><span>الحيازة</span><strong>{worker?.physicalStatus === "returned_verified" ? "عودة موثقة" : "لم يثبت الاستلام المادي"}</strong></div><div><span>الجاهزية</span><strong>{worker ? readinessText(worker.readiness) : "—"}</strong></div></div>{task.reason ? <p className="task-reason">سبب المراجعة: {task.reason}</p> : null}{worker?.physicalStatus === "returned_verified" && worker.readiness === "pending_review" ? <div className="readiness-review"><div><strong>الاستلام موثق، لكن لا يوجد تصريح لإعادة التخصيص بعد.</strong><small>أكمل مراجعة الجاهزية التشغيلية كخطوة منفصلة في العرض.</small></div><button type="button" className="button button-outline" onClick={() => { onClearReadiness(worker.id); onToast("اكتملت مراجعة الجاهزية لهذا الملف."); }}>اعتماد الجاهزية</button></div> : null}{task.status === "pending" ? <div className="button-row task-actions"><button type="button" className="button button-outline" onClick={() => { onRejectReturn(task.id, "لم يتم تأكيد الاستلام الفعلي في هذا السيناريو."); onToast("حُفظ رفض المراجعة؛ ولم تتغير الحيازة أو الجاهزية."); }}>رفض لعدم تحقق الاستلام</button><button type="button" className="button button-primary" onClick={() => receive(task.id)}>تأكيد استلام مادي فعلي <Icon name="check" /></button></div> : null}<div className="task-note"><Icon name="shield" size={16} />{task.status === "verified" ? "العودة الفعلية والجاهزية حقيقتان منفصلتان." : "طلب العميل أو رمز التحقق لا يثبتان الاستلام المادي."}</div></article>; })}</div> : <EmptyState title="لا توجد مهام في هذه القائمة" description="لا توجد مهام ضمن الحالة المختارة." action={<Link href="/account" className="button button-outline">فتح حساب العرض</Link>} />}</>;
 }
 
-function ContractsPage({ state }: { state: DemoState }) {
-  const orders = state.orders.filter((order) => order.contractStatus !== "none");
-  return <><PageIntro eyebrow="مستندات الطلب" title="العقود وإصداراتها" description="المعاينات ليست عقودًا قانونية ولا تُوقّع أو تُرسل إلى أي طرف." /><Notice tone="warning">لا تمثل هذه الوثائق نموذجًا معتمدًا أو تكاملًا رسميًا. لا تستعملها في أي معاملة.</Notice><section className="panel-card table-panel"><div className="data-table-wrap"><table className="data-table"><thead><tr><th>رقم الطلب</th><th>العميلة</th><th>الخدمة</th><th>حالة المعاينة</th><th>الفترة</th><th></th></tr></thead><tbody>{orders.map((order) => <tr key={order.id}><td><strong>{order.id}</strong><small>حالة غير معتمدة</small></td><td>{order.customerName}</td><td>{serviceName(state, order.serviceId)}</td><td><Badge tone="neutral">{contractText(order.contractStatus)}</Badge></td><td>{formatDemoDate(order.periodStart)} — {formatDemoDate(order.periodEnd)}</td><td><Link href={`/account/contracts/${order.id}`} className="table-link">معاينة <Icon name="arrow" size={14} /></Link></td></tr>)}</tbody></table></div></section></>;
+function ContractDraftModal({ order, onClose, onSave }: { order: DemoOrder; onClose: () => void; onSave: (note: string) => void }) {
+  const [note, setNote] = useState(order.contractNote ?? "");
+  return <ManageModal title={`ملاحظة المسودة · ${order.id}`} description="ملاحظة داخلية تجريبية فقط؛ ليست بندًا تعاقديًا ولا تُوقّع أو تُرسل." onClose={onClose}>
+    <form className="manage-form" onSubmit={(event) => { event.preventDefault(); onSave(note); }}><label className="field"><span>ملاحظة للمعاينة</span><textarea rows={5} maxLength={280} value={note} onChange={(event) => setNote(event.target.value)} /></label><div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">حفظ الملاحظة</button></div></form>
+  </ManageModal>;
+}
+
+function ContractsPage({ state, onRecordContractDraft, onUpdateContractNote, onDeleteContractDraft, onToast }: Pick<AdminPageProps, "state" | "onRecordContractDraft" | "onUpdateContractNote" | "onDeleteContractDraft" | "onToast">) {
+  const [editing, setEditing] = useState<DemoOrder | null>(null);
+  const orders = state.orders.filter((order) => order.contractStatus !== "none" || order.status === "approved");
+  return <><PageIntro eyebrow="مستندات الطلب" title="العقود وإصداراتها" description="أنشئي مسودة داخلية للطلبات المعتمدة، وراجعي حالة السجل وملاحظته." /><Notice tone="warning">المسودة وملاحظتها للمعاينة فقط؛ ليست عقدًا أو مشورة أو سياسة معتمدة، ولا تُوقّع أو تُرسل.</Notice><section className="panel-card table-panel"><div className="data-table-wrap"><table className="data-table"><thead><tr><th>رقم الطلب</th><th>العميلة</th><th>الخدمة والفترة</th><th>الحالة</th><th>ملاحظة المعاينة</th><th>الإدارة</th></tr></thead><tbody>{orders.map((order) => <tr key={order.id}><td><strong>{order.id}</strong><small>سجل عرض محلي</small></td><td>{order.customerName}</td><td>{serviceName(state, order.serviceId)}<small>{order.periodStart ? `${formatDemoDate(order.periodStart)} — ${formatDemoDate(order.periodEnd)}` : "الفترة تحدد بعد مراجعة الطلب"}</small></td><td><Badge tone="neutral">{contractText(order.contractStatus)}</Badge></td><td>{order.contractNote || "لا توجد ملاحظة"}</td><td><div className="row-actions">{order.contractStatus === "none" && order.status === "approved" ? <button type="button" className="button button-primary button-compact" onClick={() => { onRecordContractDraft(order.id); onToast("أُنشئت مسودة غير قانونية للمعاينة."); }}>إنشاء مسودة</button> : null}{order.contractStatus === "draft" ? <><button type="button" className="button button-outline button-compact" onClick={() => setEditing(order)}>تعديل الملاحظة</button><button type="button" className="button button-danger button-compact" disabled={order.handoverStatus === "handed_over"} onClick={() => { if (window.confirm(`إزالة مسودة المعاينة للطلب ${order.id}؟`)) { onDeleteContractDraft(order.id); onToast("أُزيلت حالة مسودة المعاينة."); } }}>حذف المسودة</button></> : null}<Link href={`/account/contracts/${order.id}`} className="table-link">فتح المعاينة</Link></div></td></tr>)}</tbody></table></div>{orders.length === 0 ? <EmptyState title="لا توجد سجلات عقود" description="تظهر هنا الطلبات المعتمدة أو التي لها مسودة في المعاينة." /> : null}<div className="table-footnote">إنشاء المسودة يغيّر حالة العقد فقط؛ ولا يغيّر الطلب أو الدفع أو التسليم أو التخصيص.</div></section>{editing ? <ContractDraftModal order={editing} onClose={() => setEditing(null)} onSave={(note) => { onUpdateContractNote(editing.id, note); setEditing(null); onToast("حُفظت ملاحظة المسودة محليًا."); }} /> : null}</>;
 }
 
 function FinancePage({ state }: { state: DemoState }) {
@@ -286,14 +439,79 @@ function SupportOpsPage({ state, onToast, onSendMessage }: { state: DemoState; o
   return <><PageIntro eyebrow="مركز التواصل" title="رسائل العملاء" description="تُحفظ الرسائل على هذا الجهاز ولا تُرسل إلى أي جهة." /><section className="panel-card support-ops-panel"><div className="support-list"><div className="support-thread selected"><span className="chat-avatar">س</span><span><strong>استفسار عن حالة طلب</strong><small>طلب #AN-2501</small></span><Badge>اليوم</Badge></div><div className="support-thread"><span className="chat-avatar">ن</span><span><strong>سؤال عن حالة الخدمة</strong><small>رسالة سابقة</small></span></div></div><div className="support-ops-chat"><div className="chat-heading"><span className="chat-avatar">س</span><div><strong>فريق العناية</strong><small>لا يوجد عميل متصل فعليًا</small></div></div><div className="chat-messages">{state.chatMessages.map((message, index) => <div className={`chat-message ${index === 0 ? "chat-message-staff" : "chat-message-customer"}`} key={`${message}-${index}`}><p>{message}</p><small>{index === 0 ? "فريق العناية" : "رسالة محلية"}</small></div>)}</div><form className="chat-form" onSubmit={(event) => { event.preventDefault(); if (!reply.trim()) return; onSendMessage(reply); setReply(""); onToast("أُضيف الرد إلى المحادثة المحلية فقط."); }}><input value={reply} onChange={(event) => setReply(event.target.value)} placeholder="اكتب ردك" /><button type="submit" className="button button-outline" disabled={!reply.trim()}>إرسال</button></form></div></section></>;
 }
 
-function CmsPage({ state, onSettingsChange, onToggleService, onUpdatePromotion, onToast }: Pick<AdminPageProps, "state" | "onSettingsChange" | "onToggleService" | "onUpdatePromotion" | "onToast">) {
+function ServiceEditorModal({ service, onClose, onSave }: {
+  service?: ServiceOffering;
+  onClose: () => void;
+  onSave: (input: { name: string; category: ServiceOffering["category"]; duration: string; description: string; illustrativePrice?: number }) => void;
+}) {
+  const [name, setName] = useState(service?.name ?? "");
+  const [category, setCategory] = useState<ServiceOffering["category"]>(service?.category ?? "monthly");
+  const [duration, setDuration] = useState(service?.duration ?? "");
+  const [description, setDescription] = useState(service?.description ?? "");
+  const [illustrativePrice, setIllustrativePrice] = useState(String(service?.illustrativePrice ?? 0));
+  return <ManageModal title={service ? "تعديل الخدمة" : "إضافة خدمة للمعاينة"} description="الخدمة وسعرها التوضيحي بيانات محلية؛ لا تمثل عرضًا تجاريًا معتمدًا." onClose={onClose}>
+    <form className="manage-form" onSubmit={(event) => { event.preventDefault(); onSave({ name, category, duration, description, ...(service ? { illustrativePrice: Math.max(0, Number(illustrativePrice) || 0) } : {}) }); }}>
+      <label className="field"><span>اسم الخدمة</span><input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required /></label>
+      <div className="form-grid-two"><label className="field"><span>الفئة</span><select value={category} onChange={(event) => setCategory(event.target.value as ServiceOffering["category"])}><option value="recruitment">استقدام</option><option value="monthly">تأجير شهري</option><option value="daily">تأجير يومي</option><option value="hourly">تأجير بالساعة</option></select></label><label className="field"><span>المدة المعروضة</span><input value={duration} maxLength={80} onChange={(event) => setDuration(event.target.value)} required /></label></div>
+      <label className="field"><span>وصف عام</span><textarea rows={3} maxLength={240} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+      {service ? <label className="field"><span>قيمة توضيحية فقط، ليست مبلغًا مستحقًا</span><input type="number" min="0" step="1" value={illustrativePrice} onChange={(event) => setIllustrativePrice(event.target.value)} /></label> : <Notice>تُضاف الخدمة الجديدة بسعر توضيحي قدره صفر حتى يُراجع محتواها؛ لن تُعرض كرسوم مؤكدة.</Notice>}
+      <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">{service ? "حفظ الخدمة" : "إضافة الخدمة"}</button></div>
+    </form>
+  </ManageModal>;
+}
+
+function PromotionEditorModal({ onClose, onSave }: {
+  onClose: () => void;
+  onSave: (input: Pick<Promotion, "title" | "copy" | "kind" | "cta">) => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [copy, setCopy] = useState("");
+  const [kind, setKind] = useState<Promotion["kind"]>("text");
+  const [cta, setCta] = useState("استكشاف الخدمات");
+  return <ManageModal title="إضافة محتوى ترويجي" description="شريحة محلية غير منشورة؛ لا يوجد رفع صورة أو نشر خارجي في هذه المعاينة." onClose={onClose}>
+    <form className="manage-form" onSubmit={(event) => { event.preventDefault(); onSave({ title, copy, kind, cta }); }}>
+      <label className="field"><span>العنوان</span><input value={title} maxLength={64} onChange={(event) => setTitle(event.target.value)} required /></label>
+      <label className="field"><span>النص</span><textarea rows={3} maxLength={120} value={copy} onChange={(event) => setCopy(event.target.value)} /></label>
+      <div className="form-grid-two"><label className="field"><span>نوع الشريحة المعروض</span><select value={kind} onChange={(event) => setKind(event.target.value as Promotion["kind"])}><option value="text">نصية</option><option value="image">صورة، دون رفع ملف</option><option value="mixed">نص وصورة، دون رفع ملف</option></select></label><label className="field"><span>نص الزر</span><input value={cta} maxLength={50} onChange={(event) => setCta(event.target.value)} /></label></div>
+      <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">إضافة الشريحة</button></div>
+    </form>
+  </ManageModal>;
+}
+
+function CmsPage({ state, onSettingsChange, onToggleService, onCreateService, onUpdateService, onDeleteService, onUpdatePromotion, onCreatePromotion, onDeletePromotion, onToast }: Pick<AdminPageProps, "state" | "onSettingsChange" | "onToggleService" | "onCreateService" | "onUpdateService" | "onDeleteService" | "onUpdatePromotion" | "onCreatePromotion" | "onDeletePromotion" | "onToast">) {
   const palette = ["#67442E", "#496052", "#75513E"];
   const [saved, setSaved] = useState(false);
-  return <><PageIntro eyebrow="إدارة محتوى الموقع" title="الموقع والعروض الترويجية" description="تغييرات المحتوى تظهر محليًا على الصفحة الرئيسية، ولا تُنشر إلى موقع شركة." side={<button type="button" className="button button-outline" onClick={() => { setSaved(true); onToast("تم تحديث معاينة المحتوى محليًا فقط."); }}>تحديث المعاينة</button>} />{saved ? <Notice tone="success">المعاينة محدّثة على هذا الجهاز فقط. لم يتم النشر إلى موقع حقيقي.</Notice> : null}<div className="cms-layout"><section className="panel-card cms-editor"><div className="eyebrow">الهوية ومقدمة الصفحة</div><label className="field"><span>اسم العرض</span><input value={state.settings.displayName} maxLength={24} onChange={(event) => onSettingsChange({ displayName: event.target.value.slice(0, 24) })} /></label><label className="field"><span>عنوان الواجهة</span><input value={state.settings.heroTitle} maxLength={90} onChange={(event) => onSettingsChange({ heroTitle: event.target.value.slice(0, 90) })} /></label><label className="field"><span>النص المساند</span><textarea rows={3} maxLength={180} value={state.settings.heroCopy} onChange={(event) => onSettingsChange({ heroCopy: event.target.value.slice(0, 180) })} /></label><label className="field"><span>تذييل الموقع</span><textarea rows={2} maxLength={180} value={state.settings.footerCopy} onChange={(event) => onSettingsChange({ footerCopy: event.target.value.slice(0, 180) })} /></label><div className="field"><span>لون أساسي من لوحة محدودة</span><div className="palette-list">{palette.map((color) => <button key={color} aria-label={`اختيار لون ${color}`} type="button" aria-pressed={state.settings.primaryColor === color} className={`palette-swatch ${state.settings.primaryColor === color ? "palette-selected" : ""}`} style={{ backgroundColor: color }} onClick={() => onSettingsChange({ primaryColor: color })} />)}</div></div><div className="cms-section-divider" /><div className="eyebrow">ظهور الخدمات</div>{state.services.map((service) => <label className="toggle-row" key={service.id}><span><strong>{service.name}</strong><small>يتغير العرض في صفحات الكتالوج والمعاينة مباشرة.</small></span><input type="checkbox" checked={service.visible} onChange={(event) => onToggleService(service.id, event.target.checked)} /></label>)}</section><section className="cms-right"><div className="panel-card"><SectionHeading eyebrow="العروض" title="محتوى الترويج" description="تتغير حالة الشرائح ونصوصها محليًا في هذا النموذج." />{state.promotions.map((promotion) => <PromotionEditor promotion={promotion} key={promotion.id} onUpdate={onUpdatePromotion} />)}<p className="cms-local-hint">لا تُنشأ شرائح جديدة ولا يُرسل محتوى إلى خدمة خارجية.</p></div><div className="live-preview"><div className="preview-topline"><span>معاينة مباشرة من بيانات العرض</span><span className="live-preview-dot">● غير منشور</span></div><div className="preview-brand"><span className="brand-mark">{state.settings.displayName || "AN"}</span><span>الرئيسية　 الخدمات　 العاملات</span></div><div className="preview-copy"><small>مقدمة الموقع</small><strong>{state.settings.heroTitle || "عنوان الصفحة"}</strong><p>{state.settings.heroCopy || "نص مساند"}</p><button type="button" style={{ backgroundColor: state.settings.primaryColor }}>استعرض الخدمات</button></div><div className="preview-service-list">{state.services.filter((service) => service.visible).slice(0, 3).map((service) => <span key={service.id}>{service.name}</span>)}{!state.services.some((service) => service.visible) ? <span>لا توجد خدمات ظاهرة</span> : null}</div><div className="preview-promotion">{state.promotions.find((promotion) => promotion.enabled) ? <><small>شريحة مفعّلة في المعاينة</small><strong>{state.promotions.find((promotion) => promotion.enabled)?.title}</strong><span>{state.promotions.find((promotion) => promotion.enabled)?.copy}</span></> : <span>لا توجد شريحة ترويجية مفعّلة.</span>}</div><div className="preview-footer">{state.settings.footerCopy}</div></div></section></div></>;
+  const [editingService, setEditingService] = useState<ServiceOffering | null>(null);
+  const [creatingService, setCreatingService] = useState(false);
+  const [creatingPromotion, setCreatingPromotion] = useState(false);
+  return <>
+    <PageIntro eyebrow="إدارة محتوى الموقع" title="الموقع والعروض الترويجية" description="تغييرات المحتوى تظهر محليًا على الصفحة الرئيسية، ولا تُنشر إلى موقع شركة." side={<button type="button" className="button button-outline" onClick={() => { setSaved(true); onToast("تم تحديث معاينة المحتوى محليًا فقط."); }}>تحديث المعاينة</button>} />
+    {saved ? <Notice tone="success">المعاينة محدّثة على هذا الجهاز فقط. لم يتم النشر إلى موقع حقيقي.</Notice> : null}
+    <div className="cms-layout">
+      <section className="panel-card cms-editor">
+        <div className="eyebrow">الهوية ومقدمة الصفحة</div>
+        <label className="field"><span>اسم العرض</span><input value={state.settings.displayName} maxLength={24} onChange={(event) => onSettingsChange({ displayName: event.target.value.slice(0, 24) })} /></label>
+        <label className="field"><span>عنوان الواجهة</span><input value={state.settings.heroTitle} maxLength={90} onChange={(event) => onSettingsChange({ heroTitle: event.target.value.slice(0, 90) })} /></label>
+        <label className="field"><span>النص المساند</span><textarea rows={3} maxLength={180} value={state.settings.heroCopy} onChange={(event) => onSettingsChange({ heroCopy: event.target.value.slice(0, 180) })} /></label>
+        <label className="field"><span>تذييل الموقع</span><textarea rows={2} maxLength={180} value={state.settings.footerCopy} onChange={(event) => onSettingsChange({ footerCopy: event.target.value.slice(0, 180) })} /></label>
+        <div className="field"><span>لون أساسي من لوحة محدودة</span><div className="palette-list">{palette.map((color) => <button key={color} aria-label={`اختيار لون ${color}`} type="button" aria-pressed={state.settings.primaryColor === color} className={`palette-swatch ${state.settings.primaryColor === color ? "palette-selected" : ""}`} style={{ backgroundColor: color }} onClick={() => onSettingsChange({ primaryColor: color })} />)}</div></div>
+        <div className="cms-section-divider" />
+        <div className="cms-section-title"><div><div className="eyebrow">إدارة الخدمات</div><p>الإخفاء يحافظ على السجلات المرتبطة بالخدمة.</p></div><button type="button" className="button button-outline button-compact" onClick={() => setCreatingService(true)}>إضافة خدمة</button></div>
+        {state.services.map((service) => <div className="cms-managed-row" key={service.id}><label className="toggle-row"><span><strong>{service.name}</strong><small>{service.category} · {service.visible ? "ظاهرة" : "مخفية"}</small></span><input type="checkbox" checked={service.visible} onChange={(event) => onToggleService(service.id, event.target.checked)} /></label><div className="row-actions"><button type="button" className="button button-outline button-compact" onClick={() => setEditingService(service)}>تعديل</button><button type="button" className="button button-danger button-compact" disabled={!canDeleteDemoService(state, service.id)} title={canDeleteDemoService(state, service.id) ? "حذف خدمة غير مرتبطة" : "تُخفى الخدمة بدل حذفها لوجود طلبات أو ملفات عاملة مرتبطة"} onClick={() => { if (window.confirm(`حذف الخدمة ${service.name} من المعاينة؟`)) { onDeleteService(service.id); onToast("حُذفت خدمة غير مرتبطة بسجلات."); } }}>حذف</button></div></div>)}
+      </section>
+      <section className="cms-right">
+        <div className="panel-card"><div className="cms-section-title"><SectionHeading eyebrow="العروض" title="محتوى الترويج" description="تتغير حالة الشرائح ونصوصها محليًا في هذا النموذج." /><button type="button" className="button button-outline button-compact" onClick={() => setCreatingPromotion(true)}>إضافة شريحة</button></div>{state.promotions.map((promotion) => <div className="cms-promotion-row" key={promotion.id}><PromotionEditor promotion={promotion} onUpdate={onUpdatePromotion} /><button type="button" className="button button-danger button-compact" onClick={() => { if (window.confirm(`حذف الشريحة ${promotion.title} من المعاينة؟`)) { onDeletePromotion(promotion.id); onToast("حُذفت الشريحة من المعاينة المحلية."); } }}>حذف الشريحة</button></div>)}<p className="cms-local-hint">لا يُنشر محتوى إلى أي خدمة خارجية، وحقول الصور لا ترفع ملفات.</p></div>
+        <div className="live-preview"><div className="preview-topline"><span>معاينة مباشرة من بيانات العرض</span><span className="live-preview-dot">● غير منشور</span></div><div className="preview-brand"><span className="brand-mark">{state.settings.displayName || "AN"}</span><span>الرئيسية　 الخدمات　 العاملات</span></div><div className="preview-copy"><small>مقدمة الموقع</small><strong>{state.settings.heroTitle || "عنوان الصفحة"}</strong><p>{state.settings.heroCopy || "نص مساند"}</p><button type="button" style={{ backgroundColor: state.settings.primaryColor }}>استعرض الخدمات</button></div><div className="preview-service-list">{state.services.filter((service) => service.visible).slice(0, 3).map((service) => <span key={service.id}>{service.name}</span>)}{!state.services.some((service) => service.visible) ? <span>لا توجد خدمات ظاهرة</span> : null}</div><div className="preview-promotion">{state.promotions.find((promotion) => promotion.enabled) ? <><small>شريحة مفعّلة في المعاينة</small><strong>{state.promotions.find((promotion) => promotion.enabled)?.title}</strong><span>{state.promotions.find((promotion) => promotion.enabled)?.copy}</span></> : <span>لا توجد شريحة ترويجية مفعّلة.</span>}</div><div className="preview-footer">{state.settings.footerCopy}</div></div>
+      </section>
+    </div>
+    {creatingService ? <ServiceEditorModal onClose={() => setCreatingService(false)} onSave={(input) => { onCreateService(input); setCreatingService(false); onToast("أُضيفت خدمة إلى المعاينة المحلية."); }} /> : null}
+    {editingService ? <ServiceEditorModal service={editingService} onClose={() => setEditingService(null)} onSave={(input) => { onUpdateService(editingService.id, input); setEditingService(null); onToast("حُفظت تغييرات الخدمة محليًا."); }} /> : null}
+    {creatingPromotion ? <PromotionEditorModal onClose={() => setCreatingPromotion(false)} onSave={(input) => { onCreatePromotion(input); setCreatingPromotion(false); onToast("أُضيفت شريحة غير منشورة إلى المعاينة."); }} /> : null}
+  </>;
 }
 
 function PromotionEditor({ promotion, onUpdate }: { promotion: Promotion; onUpdate: (id: string, changes: Partial<Promotion>) => void }) {
-  return <article className="promotion-editor"><div className="promotion-editor-head"><div><span className="micro-label">{promotion.kind === "text" ? "نصي" : promotion.kind === "image" ? "صورة" : "نص وصورة"} · {promotion.start} — {promotion.end}</span><strong>{promotion.title}</strong></div><input aria-label={`تفعيل ${promotion.title} في المعاينة`} type="checkbox" checked={promotion.enabled} onChange={(event) => onUpdate(promotion.id, { enabled: event.target.checked })} /></div><label className="field"><span>العنوان</span><input value={promotion.title} maxLength={64} onChange={(event) => onUpdate(promotion.id, { title: event.target.value })} /></label><label className="field"><span>النص</span><input value={promotion.copy} maxLength={120} onChange={(event) => onUpdate(promotion.id, { copy: event.target.value })} /></label></article>;
+  return <article className="promotion-editor"><div className="promotion-editor-head"><div><span className="micro-label">{promotion.kind === "text" ? "نصي" : promotion.kind === "image" ? "صورة" : "نص وصورة"} · {promotion.start} — {promotion.end}</span><strong>{promotion.title}</strong></div><input aria-label={`تفعيل ${promotion.title} في المعاينة`} type="checkbox" checked={promotion.enabled} onChange={(event) => onUpdate(promotion.id, { enabled: event.target.checked })} /></div><label className="field"><span>العنوان</span><input value={promotion.title} maxLength={64} onChange={(event) => onUpdate(promotion.id, { title: event.target.value })} /></label><label className="field"><span>النص</span><input value={promotion.copy} maxLength={120} onChange={(event) => onUpdate(promotion.id, { copy: event.target.value })} /></label><label className="field"><span>نص الزر</span><input value={promotion.cta} maxLength={50} onChange={(event) => onUpdate(promotion.id, { cta: event.target.value })} /></label></article>;
 }
 
 function OwnerPage({ state }: { state: DemoState }) {
@@ -337,47 +555,51 @@ function OwnerPage({ state }: { state: DemoState }) {
     </main>
   );
 }
-function StaffPage() {
+function StaffEditorModal({ staff, onClose, onSave }: {
+  staff?: DemoStaffMember;
+  onClose: () => void;
+  onSave: (input: { name: string; department: string; role: string; scope?: string }) => void;
+}) {
+  const [name, setName] = useState(staff?.name ?? "");
+  const [department, setDepartment] = useState(staff?.department ?? "");
+  const [role, setRole] = useState(staff?.role ?? "منسقة");
+  const [scope, setScope] = useState(staff?.scope ?? "");
+  return <ManageModal title={staff ? "تعديل بيانات الموظف" : "إضافة موظف للمعاينة"} description="هذه السجلات لا تنشئ حسابات دخول أو صلاحيات فعلية." onClose={onClose}>
+    <form className="manage-form" onSubmit={(event) => { event.preventDefault(); onSave({ name, department, role, scope }); }}>
+      <label className="field"><span>الاسم</span><input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required /></label>
+      <div className="form-grid-two"><label className="field"><span>القسم</span><input value={department} maxLength={60} onChange={(event) => setDepartment(event.target.value)} required /></label><label className="field"><span>الدور المعروض</span><input value={role} maxLength={60} onChange={(event) => setRole(event.target.value)} required /></label></div>
+      <label className="field"><span>نطاق العمل المعروض</span><textarea rows={2} maxLength={120} value={scope} onChange={(event) => setScope(event.target.value)} /></label>
+      <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">{staff ? "حفظ التعديل" : "إضافة موظف"}</button></div>
+    </form>
+  </ManageModal>;
+}
+
+function StaffPage({ state, onCreateStaff, onUpdateStaff, onToggleStaffPermission, onDeleteStaff, onToast }: Pick<AdminPageProps, "state" | "onCreateStaff" | "onUpdateStaff" | "onToggleStaffPermission" | "onDeleteStaff" | "onToast">) {
   const permissionLabels = ["عرض السجلات", "تعديل الطلب", "اعتماد الإجراء", "مراجعة الدفع"];
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [employees, setEmployees] = useState([
-    { id: "staff-01", name: "نورة السالم", department: "الإدارة التنفيذية", role: "مالكة الشركة", status: "active", scope: "الإشراف وقراءة ملخصات الشركة", permissions: [true, true, true, true] },
-    { id: "staff-02", name: "سارة العتيبي", department: "العمليات", role: "مشرفة عمليات", status: "active", scope: "متابعة الطلبات والتسليمات والعودة", permissions: [true, true, true, false] },
-    { id: "staff-03", name: "ريم الحربي", department: "العمليات", role: "منسقة", status: "active", scope: "متابعة الملفات والمهام المسندة", permissions: [true, true, false, false] },
-    { id: "staff-04", name: "فهد القحطاني", department: "المالية", role: "مالية", status: "suspended", scope: "مراجعة السجلات المالية المعروضة", permissions: [true, false, false, true] },
-  ]);
+  const [editing, setEditing] = useState<DemoStaffMember | null>(null);
+  const [creating, setCreating] = useState(false);
+  const employees = state.staff;
   const filteredEmployees = employees.filter((employee) =>
-    `${employee.name} ${employee.role} ${employee.department} ${employee.id}`.includes(search.trim()) &&
+    `${employee.name} ${employee.role} ${employee.department} ${employee.id}`.toLowerCase().includes(search.trim().toLowerCase()) &&
     (statusFilter === "all" || employee.status === statusFilter),
   );
   const activeEmployees = employees.filter((employee) => employee.status === "active").length;
-  const updatePermission = (employeeId: string, permissionIndex: number) => {
-    setEmployees((current) => current.map((employee) => employee.id === employeeId
-      ? { ...employee, permissions: employee.permissions.map((enabled, index) => index === permissionIndex ? !enabled : enabled) }
-      : employee));
-  };
-  const updateRole = (employeeId: string, role: string) => {
-    setEmployees((current) => current.map((employee) => employee.id === employeeId ? { ...employee, role } : employee));
-  };
-  const toggleAccount = (employeeId: string) => {
-    setEmployees((current) => current.map((employee) => employee.id === employeeId
-      ? { ...employee, status: employee.status === "active" ? "suspended" : "active" }
-      : employee));
-  };
   return <>
-    <PageIntro eyebrow="إدارة الفريق" title="دليل الموظفين والصلاحيات" description="راجعي حالة الحساب والدور ونطاق الوصول لكل موظف في مساحة واحدة." side={<span className="badge badge-dark">{employees.length} حسابات عرض</span>} />
+    <PageIntro eyebrow="إدارة الفريق" title="دليل الموظفين والصلاحيات" description="إدارة سجلات الفريق الظاهرة محليًا ومراجعة الدور والنطاق والصلاحيات المعروضة." side={<button type="button" className="button button-primary" onClick={() => setCreating(true)}>إضافة موظف <Icon name="plus" size={15} /></button>} />
     <Notice>هذه معاينة محلية فقط. تغيير الدور أو الحالة أو الصلاحية لا ينشئ حسابًا ولا يطبق وصولًا حقيقيًا على أي مساحة.</Notice>
-    <div className="staff-summary-grid"><MetricCard label="حسابات العرض" value={employees.length} note="سجلات اصطناعية" icon="users" /><MetricCard label="نشطة في المعاينة" value={activeEmployees} note="حالة عرض فقط" icon="check" tone="sand" /><MetricCard label="موقوفة في المعاينة" value={employees.length - activeEmployees} note="لا تمثل تعطيلًا حقيقيًا" icon="shield" /></div>
+    <div className="staff-summary-grid"><MetricCard label="حسابات العرض" value={employees.length} note="سجلات اصطناعية محفوظة محليًا" icon="users" /><MetricCard label="نشطة في المعاينة" value={activeEmployees} note="حالة عرض فقط" icon="check" tone="sand" /><MetricCard label="موقوفة في المعاينة" value={employees.length - activeEmployees} note="لا تمثل تعطيلًا حقيقيًا" icon="shield" /></div>
     <div className="staff-toolbar"><label className="search-inline"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="الاسم أو الدور أو القسم" aria-label="البحث في الموظفين" /></label><label className="toolbar-select"><span className="sr-only">تصفية حسب حالة الحساب</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">كل الحالات</option><option value="active">نشط في المعاينة</option><option value="suspended">موقوف في المعاينة</option></select></label><span>{filteredEmployees.length} من {employees.length} حسابات</span></div>
     {filteredEmployees.length ? <section className="staff-directory-grid" aria-label="دليل الموظفين وصلاحياتهم">{filteredEmployees.map((employee) => <article className="staff-permission-card" key={employee.id}>
       <header className="staff-card-header"><span className="staff-initial">{employee.name.slice(0, 1)}</span><div><strong>{employee.name}</strong><small>{employee.department} · {employee.id}</small></div><Badge tone={employee.status === "active" ? "success" : "danger"}>{employee.status === "active" ? "نشط في العرض" : "موقوف في العرض"}</Badge></header>
       <div className="staff-identity-meta"><span>الدور</span><strong>{employee.role}</strong><span>القسم</span><strong>{employee.department}</strong></div>
-      <label className="field staff-role-field"><span>الدور المعروض</span><select disabled={employee.status !== "active"} value={employee.role} onChange={(event) => updateRole(employee.id, event.target.value)}><option>مالكة الشركة</option><option>مشرفة عمليات</option><option>منسقة</option><option>مالية</option><option>دعم العملاء</option><option>مديرة التوظيف</option></select></label>
-      <fieldset className="permission-controls"><legend>مصفوفة الوصول المعروضة</legend>{permissionLabels.map((label, index) => <label className="permission-control" key={label}><span>{label}</span><button type="button" role="switch" disabled={employee.status !== "active"} aria-checked={employee.permissions[index]} aria-label={`${employee.permissions[index] ? "تعطيل" : "تفعيل"} ${label} لدى ${employee.name}`} className={`permission-switch ${employee.permissions[index] ? "permission-switch-on" : ""}`} onClick={() => updatePermission(employee.id, index)}><span /></button></label>)}</fieldset>
+      <fieldset className="permission-controls"><legend>مصفوفة الوصول المعروضة</legend>{permissionLabels.map((label, index) => <label className="permission-control" key={label}><span>{label}</span><button type="button" role="switch" disabled={employee.status !== "active"} aria-checked={employee.permissions[index] ?? false} aria-label={`${employee.permissions[index] ? "تعطيل" : "تفعيل"} ${label} لدى ${employee.name}`} className={`permission-switch ${employee.permissions[index] ? "permission-switch-on" : ""}`} onClick={() => onToggleStaffPermission(employee.id, index)}><span /></button></label>)}</fieldset>
       <details className="staff-employee-details"><summary>تفاصيل الحساب</summary><div><span>معرّف العرض</span><strong>{employee.id}</strong><span>نطاق العمل</span><strong>{employee.scope}</strong><span>الحالة</span><strong>{employee.status === "active" ? "نشط في هذه المعاينة" : "موقوف في هذه المعاينة"}</strong></div></details>
-      <div className="staff-admin-actions"><span>{employee.status === "active" ? "الحساب ظاهر كنشط" : "الوصول موقوف في المعاينة"}</span><button type="button" className={employee.status === "active" ? "button button-outline" : "button button-primary"} onClick={() => toggleAccount(employee.id)}>{employee.status === "active" ? "إيقاف في المعاينة" : "إعادة التفعيل في المعاينة"}</button></div>
+      <div className="staff-admin-actions"><span>{employee.status === "active" ? "الحساب ظاهر كنشط" : "الوصول موقوف في المعاينة"}</span><div className="row-actions"><button type="button" className="button button-outline button-compact" onClick={() => setEditing(employee)}>تعديل</button><button type="button" className={employee.status === "active" ? "button button-outline button-compact" : "button button-primary button-compact"} onClick={() => { onUpdateStaff(employee.id, { status: employee.status === "active" ? "suspended" : "active" }); onToast(employee.status === "active" ? "أُوقف السجل في المعاينة." : "أُعيد تفعيل السجل في المعاينة."); }}>{employee.status === "active" ? "إيقاف" : "تفعيل"}</button><button type="button" className="button button-danger button-compact" onClick={() => { if (window.confirm(`حذف سجل الموظف ${employee.name} من المعاينة؟`)) { onDeleteStaff(employee.id); onToast("حُذف سجل الموظف من المعاينة المحلية."); } }}>حذف</button></div></div>
     </article>)}</section> : <EmptyState title="لا يوجد موظفون مطابقون" description="جرّبي اسمًا أو دورًا آخر." action={<button type="button" className="button button-outline" onClick={() => { setSearch(""); setStatusFilter("all"); }}>مسح عوامل التصفية</button>} />}
+    {creating ? <StaffEditorModal onClose={() => setCreating(false)} onSave={(input) => { onCreateStaff(input); setCreating(false); onToast("أُضيف سجل موظف محلي."); }} /> : null}
+    {editing ? <StaffEditorModal staff={editing} onClose={() => setEditing(null)} onSave={(input) => { onUpdateStaff(editing.id, input); setEditing(null); onToast("حُفظت بيانات الموظف في المعاينة."); }} /> : null}
   </>;
 }
 
@@ -393,18 +615,18 @@ function AdminNotFound() {
 export function AdminRoute(props: AdminPageProps) {
   const { path } = props;
   if (path === "/demo" || path === "/demo/operations") return <OperationsHome state={props.state} />;
-  if (path === "/demo/orders") return <OrdersPage state={props.state} />;
-  if (path === "/demo/customers") return <CustomerDirectoryPage state={props.state} />;
+  if (path === "/demo/orders") return <OrdersPage {...props} />;
+  if (path === "/demo/customers") return <CustomerDirectoryPage {...props} />;
   if (path.startsWith("/demo/orders/")) return <StaffOrderDetail {...props} />;
-  if (path === "/demo/workforce") return <WorkforcePage state={props.state} />;
+  if (path === "/demo/workforce") return <WorkforcePage {...props} />;
   if (path === "/demo/schedule") return <SchedulePage state={props.state} />;
   if (path === "/demo/returns") return <ReturnsPage {...props} />;
-  if (path === "/demo/contracts") return <ContractsPage state={props.state} />;
+  if (path === "/demo/contracts") return <ContractsPage {...props} />;
   if (path === "/demo/finance") return <FinancePage state={props.state} />;
   if (path === "/demo/support") return <SupportOpsPage state={props.state} onToast={props.onToast} onSendMessage={props.onSendMessage} />;
   if (path === "/demo/cms") return <CmsPage {...props} />;
   if (path === "/demo/owner") return <OwnerPage state={props.state} />;
-  if (path === "/demo/staff") return <StaffPage />;
+  if (path === "/demo/staff") return <StaffPage {...props} />;
   if (path === "/demo/import") return <ImportPage onToast={props.onToast} />;
   return <AdminNotFound />;
 }

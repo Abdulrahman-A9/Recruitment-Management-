@@ -43,6 +43,26 @@ export interface DemoWorker {
   activeAssignment?: { start: string; expectedReturn: string; overdue: boolean };
   reservations: Reservation[];
   bio: string;
+  archived?: boolean;
+}
+
+export interface DemoCustomer {
+  id: string;
+  name: string;
+  contact: string;
+  email?: string;
+  createdLabel: string;
+  archived?: boolean;
+}
+
+export interface DemoStaffMember {
+  id: string;
+  name: string;
+  department: string;
+  role: string;
+  status: "active" | "suspended";
+  scope: string;
+  permissions: boolean[];
 }
 
 export interface ServiceOffering {
@@ -57,6 +77,7 @@ export interface ServiceOffering {
 
 export interface DemoOrder {
   id: string;
+  customerId?: string;
   customerName: string;
   customerContact: string;
   serviceId: string;
@@ -78,6 +99,7 @@ export interface DemoOrder {
   totalLabel: string;
   createdLabel: string;
   note: string;
+  contractNote?: string;
 }
 
 export interface ReturnTask {
@@ -111,6 +133,10 @@ export interface SiteSettings {
 export interface DemoState {
   role: DemoRole;
   signedIn: boolean;
+  currentCustomerId?: string;
+  customers: DemoCustomer[];
+  staff: DemoStaffMember[];
+  deletedWorkerIds?: string[];
   orders: DemoOrder[];
   workers: DemoWorker[];
   returnTasks: ReturnTask[];

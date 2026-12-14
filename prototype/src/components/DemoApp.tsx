@@ -8,7 +8,20 @@ import { PublicRoute } from "@/components/PublicPages";
 import { createInitialState } from "@/fixtures/demo-data";
 import {
   appendDemoMessage,
+  createDemoCustomerAccount,
+  createDemoOrderForCustomer,
+  createDemoPromotion,
+  createDemoService,
+  createDemoStaffMember,
+  createDemoWorker,
   checkWorkerEligibility,
+  deleteDemoContractDraft,
+  deleteDemoCustomer,
+  deleteDemoOrder,
+  deleteDemoPromotion,
+  deleteDemoService,
+  deleteDemoStaffMember,
+  deleteDemoWorker,
   clearOperationalReadiness,
   confirmDemoHandover,
   confirmDemoReceipt,
@@ -21,6 +34,13 @@ import {
   scheduleDemoDelivery,
   submitDemoRequest,
   updateOrderStatus,
+  updateDemoCustomer,
+  updateDemoDraftContractNote,
+  updateDemoOrderRequest,
+  updateDemoService,
+  updateDemoStaffMember,
+  updateDemoWorkerProfile,
+  toggleDemoStaffPermission,
 } from "@/lib/demo-state";
 import type { DemoRole, DemoState, PaymentMethod, Promotion, SiteSettings } from "@/types/demo";
 import { Icon, Notice } from "@/components/ui";
@@ -113,8 +133,11 @@ export function DemoApp() {
         return null;
       }
     }
-    const nextNumber = 2600 + state.orders.filter((order) => order.id.startsWith("AN-26")).length;
-    const orderId = `AN-${nextNumber}`;
+    const highestNumber = state.orders.reduce((max, order) => {
+      const match = order.id.match(/^AN-(\d+)$/);
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 2599);
+    const orderId = `AN-${highestNumber + 1}`;
     setState((current) => submitDemoRequest({ ...current, role: "customer", signedIn: true }, input));
     showToast("حُفظ طلبك في هذا المتصفح.");
     return orderId;
@@ -137,6 +160,29 @@ export function DemoApp() {
     setState((current) => ({ ...current, promotions: current.promotions.map((promotion) => promotion.id === promotionId ? { ...promotion, ...changes } : promotion) }));
   };
 
+  const createCustomer = (input: { name: string; contact: string; email?: string }) => {
+    if (state.customers.some((customer) => !customer.archived && customer.contact === input.contact.trim())) {
+      showToast("يوجد سجل عميلة بهذا الرقم بالفعل.");
+      return false;
+    }
+    setState((current) => createDemoCustomerAccount(current, input, false));
+    return true;
+  };
+
+  const createStaff = (input: { name: string; department: string; role: string; scope?: string }) => setState((current) => createDemoStaffMember(current, input));
+  const createWorker = (input: Parameters<typeof createDemoWorker>[1]) => setState((current) => createDemoWorker(current, input));
+
+  const createAccount = (input: { name: string; contact: string; email?: string }) => {
+    const duplicate = state.customers.find((customer) => !customer.archived && customer.contact === input.contact.trim());
+    if (duplicate) {
+      setState((current) => ({ ...current, currentCustomerId: duplicate.id, role: "customer", signedIn: true }));
+      showToast("عُثر على سجل محلي بهذا الرقم وتم فتحه.");
+      return;
+    }
+    setState((current) => createDemoCustomerAccount(current, input));
+    showToast("أُنشئ حساب المعاينة المحلي.");
+  };
+
   const reset = () => {
     setState(createInitialState());
     try {
@@ -148,7 +194,11 @@ export function DemoApp() {
     router.push("/");
   };
 
-  const publicContent = <PublicRoute path={pathname} state={state} onRoleChange={setRole} onSubmitRequest={handleSubmitRequest} onRequestReturn={requestReturn} onPreviewPayment={(orderId) => { setState((current) => previewDemoPayment(current, orderId)); showToast("تم استعراض خيارات الدفع محليًا؛ لم تتم أي معالجة أو عملية خصم."); }} onSendMessage={(message) => setState((current) => appendDemoMessage(current, message))} onToast={showToast} />;
+  const publicContent = <PublicRoute path={pathname} state={state} onRoleChange={setRole} onCreateAccount={createAccount} onSubmitRequest={handleSubmitRequest} onRequestReturn={requestReturn} onPreviewPayment={(orderId) => { setState((current) => previewDemoPayment(current, orderId)); showToast("تم استعراض خيارات الدفع محليًا؛ لم تتم أي معالجة أو عملية خصم."); }} onSendMessage={(message) => setState((current) => appendDemoMessage(current, message))} onToast={showToast} />;
+
+  if (!hydrated) {
+    return <main className="demo-hydration" aria-live="polite"><span className="brand-mark">AN</span><p>جارٍ تحميل بيانات المعاينة المحلية…</p></main>;
+  }
 
   return (
     <div className={`app-root ${isAdmin ? "app-root-admin" : "app-root-public"}`} style={{ "--brown-700": state.settings.primaryColor } as React.CSSProperties}>
@@ -165,7 +215,42 @@ export function DemoApp() {
         <div className="admin-layout page-container">
           {mobileNavOpen ? <button type="button" className="admin-sidebar-backdrop" aria-label="إغلاق قائمة التنقل" onClick={() => setMobileNavState({ path: pathname, open: false })} /> : null}
           <aside id="admin-navigation" className={`admin-sidebar ${mobileNavOpen ? "admin-sidebar-open" : ""}`} aria-label="التنقل في مساحة الشركة"><div className="sidebar-company"><span className="brand-mark">{state.settings.displayName || "AN"}</span><div><strong>إدارة الشركة</strong><small>مساحة العمل</small></div><button type="button" className="sidebar-menu-close" onClick={() => setMobileNavState({ path: pathname, open: false })} aria-label="إغلاق القائمة"><Icon name="close" /></button></div><div className="sidebar-label">العمليات</div><nav className="sidebar-links">{sideLinks.slice(0, 5).map((item) => <Link href={item.href} className={pathname === item.href || item.href === "/demo/orders" && pathname.startsWith("/demo/orders/") ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span>{item.href === "/demo/returns" && state.returnTasks.some((task) => task.status === "pending") ? <small>{state.returnTasks.filter((task) => task.status === "pending").length}</small> : null}</Link>)}<span className="sidebar-label sidebar-label-spaced">الإدارة</span>{sideLinks.slice(5).map((item) => <Link href={item.href} className={pathname === item.href ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span></Link>)}</nav><div className="sidebar-bottom"><div className="sidebar-avatar">{state.role === "owner" ? "م" : "ع"}</div><div><strong>{state.role === "owner" ? "مالك الشركة" : "فريق العمليات"}</strong><small>{roleName}</small></div></div></aside>
-          <main className="admin-main"><div className="admin-topline"><div className="admin-topline-left"><button type="button" className="admin-mobile-menu" aria-expanded={mobileNavOpen} aria-controls="admin-navigation" onClick={toggleMobileNav} aria-label={mobileNavOpen ? "إغلاق قائمة الشركة" : "فتح قائمة الشركة"}><Icon name="menu" /></button><div><span className="admin-breadcrumb">{state.settings.displayName || "AN"} <Icon name="chevron" size={12} /> مساحة العمل</span><strong>{pathname === "/demo/owner" ? "لوحة المالك" : pathname === "/demo/operations" || pathname === "/demo" ? "مركز العمليات" : pathname === "/demo/customers" ? "العملاء" : pathname === "/demo/staff" ? "إدارة الموظفين" : "مساحة العمل"}</strong></div></div><div className="admin-topline-actions"><label className="admin-role-switch"><span className="sr-only">التنقل بين معاينات مساحة العمل</span><select value={state.role === "owner" ? "owner" : "operations"} onChange={(event) => changeRoleFromHeader(event.target.value as DemoRole)} aria-label="التنقل بين معاينات مساحة العمل"><option value="operations">فريق العمليات</option><option value="owner">إدارة الشركة</option></select></label><span className="saved-indicator"><i /> محفوظ على هذا الجهاز</span><button type="button" className="reset-demo-button" onClick={reset}><Icon name="reset" size={14} /> إعادة تعيين</button><Link href="/" className="view-site-link"><Icon name="home" size={15} /> الموقع</Link></div></div><div className="admin-page-content"><AdminRoute path={pathname} state={state} onUpdateOrderStatus={(orderId, status) => setState((current) => updateOrderStatus(current, orderId, status))} onRecordContractDraft={(orderId) => setState((current) => recordDemoContractDraft(current, orderId))} onScheduleDelivery={(orderId) => setState((current) => scheduleDemoDelivery(current, orderId))} onConfirmHandover={(orderId) => setState((current) => confirmDemoHandover(current, orderId))} onConfirmReceipt={(taskId) => setState((current) => confirmDemoReceipt(current, taskId))} onRejectReturn={(taskId, reason) => setState((current) => rejectDemoReturn(current, taskId, reason))} onClearReadiness={(workerId) => setState((current) => clearOperationalReadiness(current, workerId))} onSettingsChange={updateSettings} onToggleService={toggleService} onUpdatePromotion={updatePromotion} onToast={showToast} onSendMessage={(message) => setState((current) => appendDemoMessage(current, message))} /></div></main>
+          <main className="admin-main"><div className="admin-topline"><div className="admin-topline-left"><button type="button" className="admin-mobile-menu" aria-expanded={mobileNavOpen} aria-controls="admin-navigation" onClick={toggleMobileNav} aria-label={mobileNavOpen ? "إغلاق قائمة الشركة" : "فتح قائمة الشركة"}><Icon name="menu" /></button><div><span className="admin-breadcrumb">{state.settings.displayName || "AN"} <Icon name="chevron" size={12} /> مساحة العمل</span><strong>{pathname === "/demo/owner" ? "لوحة المالك" : pathname === "/demo/operations" || pathname === "/demo" ? "مركز العمليات" : pathname === "/demo/customers" ? "العملاء" : pathname === "/demo/staff" ? "إدارة الموظفين" : "مساحة العمل"}</strong></div></div><div className="admin-topline-actions"><label className="admin-role-switch"><span className="sr-only">التنقل بين معاينات مساحة العمل</span><select value={state.role === "owner" ? "owner" : "operations"} onChange={(event) => changeRoleFromHeader(event.target.value as DemoRole)} aria-label="التنقل بين معاينات مساحة العمل"><option value="operations">فريق العمليات</option><option value="owner">إدارة الشركة</option></select></label><span className="saved-indicator"><i /> محفوظ على هذا الجهاز</span><button type="button" className="reset-demo-button" onClick={reset}><Icon name="reset" size={14} /> إعادة تعيين</button><Link href="/" className="view-site-link"><Icon name="home" size={15} /> الموقع</Link></div></div><div className="admin-page-content"><AdminRoute
+            path={pathname}
+            state={state}
+            onUpdateOrderStatus={(orderId, status) => setState((current) => updateOrderStatus(current, orderId, status))}
+            onCreateOrderForCustomer={(input) => setState((current) => createDemoOrderForCustomer(current, input))}
+            onUpdateOrderRequest={(orderId, changes) => setState((current) => updateDemoOrderRequest(current, orderId, changes))}
+            onDeleteOrder={(orderId) => setState((current) => deleteDemoOrder(current, orderId))}
+            onRecordContractDraft={(orderId) => setState((current) => recordDemoContractDraft(current, orderId))}
+            onUpdateContractNote={(orderId, note) => setState((current) => updateDemoDraftContractNote(current, orderId, note))}
+            onDeleteContractDraft={(orderId) => setState((current) => deleteDemoContractDraft(current, orderId))}
+            onScheduleDelivery={(orderId) => setState((current) => scheduleDemoDelivery(current, orderId))}
+            onConfirmHandover={(orderId) => setState((current) => confirmDemoHandover(current, orderId))}
+            onConfirmReceipt={(taskId) => setState((current) => confirmDemoReceipt(current, taskId))}
+            onRejectReturn={(taskId, reason) => setState((current) => rejectDemoReturn(current, taskId, reason))}
+            onClearReadiness={(workerId) => setState((current) => clearOperationalReadiness(current, workerId))}
+            onSettingsChange={updateSettings}
+            onToggleService={toggleService}
+            onCreateService={(input) => setState((current) => createDemoService(current, input))}
+            onUpdateService={(serviceId, changes) => setState((current) => updateDemoService(current, serviceId, changes))}
+            onDeleteService={(serviceId) => setState((current) => deleteDemoService(current, serviceId))}
+            onUpdatePromotion={updatePromotion}
+            onCreatePromotion={(input) => setState((current) => createDemoPromotion(current, input))}
+            onDeletePromotion={(promotionId) => setState((current) => deleteDemoPromotion(current, promotionId))}
+            onCreateCustomer={createCustomer}
+            onUpdateCustomer={(customerId, changes) => setState((current) => updateDemoCustomer(current, customerId, changes))}
+            onDeleteCustomer={(customerId) => setState((current) => deleteDemoCustomer(current, customerId))}
+            onCreateWorker={createWorker}
+            onUpdateWorker={(workerId, changes) => setState((current) => updateDemoWorkerProfile(current, workerId, changes))}
+            onDeleteWorker={(workerId) => setState((current) => deleteDemoWorker(current, workerId))}
+            onCreateStaff={createStaff}
+            onUpdateStaff={(staffId, changes) => setState((current) => updateDemoStaffMember(current, staffId, changes))}
+            onToggleStaffPermission={(staffId, permissionIndex) => setState((current) => toggleDemoStaffPermission(current, staffId, permissionIndex))}
+            onDeleteStaff={(staffId) => setState((current) => deleteDemoStaffMember(current, staffId))}
+            onToast={showToast}
+            onSendMessage={(message) => setState((current) => appendDemoMessage(current, message))}
+          /></div></main>
         </div>
       ) : isCustomerWorkspace ? (
         <div className="customer-workspace">

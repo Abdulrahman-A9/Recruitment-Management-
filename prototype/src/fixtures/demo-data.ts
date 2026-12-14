@@ -1,6 +1,8 @@
 import type {
   DemoOrder,
   DemoState,
+  DemoCustomer,
+  DemoStaffMember,
   DemoWorker,
   Promotion,
   ServiceOffering,
@@ -362,6 +364,27 @@ export const initialOrders: DemoOrder[] = [
   },
 ];
 
+const customerOrderByName = new Map<string, DemoOrder>();
+for (const order of initialOrders) {
+  if (!customerOrderByName.has(order.customerName)) customerOrderByName.set(order.customerName, order);
+}
+
+export const initialCustomers: DemoCustomer[] = Array.from(customerOrderByName.entries()).map(([name, order], index) => ({
+  id: `customer-${String(index + 1).padStart(3, "0")}`,
+  name,
+  contact: order.customerContact,
+  createdLabel: order.createdLabel,
+}));
+
+const customerIdByName = new Map(initialCustomers.map((customer) => [customer.name, customer.id]));
+
+export const initialStaff: DemoStaffMember[] = [
+  { id: "staff-01", name: "نورة السالم", department: "الإدارة التنفيذية", role: "مالكة الشركة", status: "active", scope: "الإشراف وقراءة ملخصات الشركة", permissions: [true, true, true, true] },
+  { id: "staff-02", name: "سارة العتيبي", department: "العمليات", role: "مشرفة عمليات", status: "active", scope: "متابعة الطلبات والتسليمات والعودة", permissions: [true, true, true, false] },
+  { id: "staff-03", name: "ريم الحربي", department: "العمليات", role: "منسقة", status: "active", scope: "متابعة الملفات والمهام المسندة", permissions: [true, true, false, false] },
+  { id: "staff-04", name: "فهد القحطاني", department: "المالية", role: "مالية", status: "suspended", scope: "مراجعة السجلات المالية المعروضة", permissions: [true, false, false, true] },
+];
+
 export const initialPromotions: Promotion[] = [
   {
     id: "promo-text",
@@ -399,8 +422,12 @@ export function createInitialState(): DemoState {
   return {
     role: "visitor",
     signedIn: false,
+    currentCustomerId: customerIdByName.get(initialOrders.find((order) => order.id === "AN-2504")?.customerName ?? ""),
+    customers: structuredClone(initialCustomers),
+    staff: structuredClone(initialStaff),
+    deletedWorkerIds: [],
     workers: structuredClone(initialWorkers),
-    orders: structuredClone(initialOrders),
+    orders: structuredClone(initialOrders).map((order) => ({ ...order, customerId: customerIdByName.get(order.customerName) })),
     returnTasks: [
       { id: "RT-01", orderId: "AN-2504", workerId: "w-201", customerClaimed: true, status: "pending" },
       { id: "RT-02", orderId: "AN-2502", workerId: "w-202", customerClaimed: true, status: "verified" },

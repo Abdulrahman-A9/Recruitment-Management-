@@ -17,6 +17,7 @@ export interface PublicPageProps {
   path: string;
   state: DemoState;
   onRoleChange: (role: DemoRole) => void;
+  onCreateAccount: (input: { name: string; contact: string; email?: string }) => void;
   onSubmitRequest: (input: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string; customerName: string; customerContact: string; paymentMethod?: PaymentMethod }) => string | null;
   onRequestReturn: (orderId: string) => void;
   onPreviewPayment: (orderId: string) => void;
@@ -55,26 +56,28 @@ function PublicServiceCard({ service }: { service: ServiceOffering }) {
   );
 }
 
-function WorkerCard({ worker, state, periodStart, periodEnd, serviceId }: {
+function WorkerCard({ worker, state, periodStart, periodEnd, serviceId, viewMode }: {
   worker: DemoWorker;
   state: DemoState;
   periodStart: string;
   periodEnd: string;
   serviceId: string;
+  viewMode: "grid" | "list";
 }) {
   const result = checkWorkerEligibility(worker, serviceId, periodStart, periodEnd);
   const profileHref = `/workers/${worker.id}?service=${encodeURIComponent(serviceId)}`;
   return (
-    <article className="worker-card">
+    <article className={`worker-card ${viewMode === "list" ? "worker-card-list" : ""}`}>
       <Link href={profileHref} className="worker-card-image-link" aria-label={`عرض ملف ${worker.name}`}>
         <Portrait worker={worker} />
+        <span className={`worker-photo-status ${result.eligible ? "worker-photo-status-good" : ""}`}>{result.eligible ? "ملائمة مبدئيًا" : "تحتاج مراجعة"}</span>
       </Link>
       <div className="worker-card-body">
-        <div className="worker-card-heading"><div><span className="micro-label">{worker.reference}</span><h3>{worker.name}</h3></div><span className="worker-arrow"><Icon name="chevron" /></span></div>
-        <p className="worker-meta">{worker.nationality} <span>·</span> خبرة {worker.experienceYears} سنوات</p>
-        <div className="tag-row">{worker.skills.slice(0, 2).map((skill) => <span className="skill-tag" key={skill}>{skill}</span>)}</div>
+        <div className="worker-card-heading"><div><h3 dir="auto">{worker.name}</h3></div></div>
+        <p className="worker-meta">{worker.nationality} <span>·</span> خبرة {worker.experienceYears} {worker.experienceYears === 1 ? "سنة" : "سنوات"}</p>
+        <div className="tag-row">{worker.skills.slice(0, 3).map((skill) => <span className="skill-tag" key={skill}>{skill}</span>)}</div>
         <WorkerEligibility result={result} />
-        <div className="worker-card-footer"><span>{serviceById(state.services, serviceId)?.name ?? "الخدمة"} · {formatDemoDate(periodStart)} – {formatDemoDate(periodEnd)}</span><Link className="worker-profile-cta" href={profileHref}>عرض الملف</Link></div>
+        <div className="worker-card-footer"><span>{serviceById(state.services, serviceId)?.name ?? "الخدمة"} · {formatDemoDate(periodStart)} – {formatDemoDate(periodEnd)}<small>التكلفة والتفاصيل تُراجع مع الطلب</small></span><Link className="worker-profile-cta" href={profileHref}>عرض الملف <Icon name="chevron" size={14} /></Link></div>
       </div>
     </article>
   );
@@ -84,7 +87,7 @@ function HomePage({ state }: { state: DemoState }) {
   const [activePromotion, setActivePromotion] = useState(0);
   const promotions = state.promotions.filter((promotion) => promotion.enabled);
   const visibleServices = state.services.filter((service) => service.visible).slice(0, 4);
-  const featuredWorkers = state.workers.slice(0, 3);
+  const featuredWorkers = state.workers.filter((worker) => !worker.archived).slice(0, 3);
   const active = promotions.length ? promotions[activePromotion % promotions.length] : undefined;
 
   return (
@@ -161,11 +164,17 @@ function ServicesPage({ state }: { state: DemoState }) {
 function WorkersPage({ state }: { state: DemoState }) {
   const initial = defaultPeriod();
   const visibleServices = state.services.filter((service) => service.visible && service.category !== "recruitment");
+  const catalogWorkers = state.workers.filter((worker) => !worker.archived);
   const [search, setSearch] = useState("");
   const [serviceId, setServiceId] = useState(visibleServices.find((service) => service.id === "monthly")?.id ?? visibleServices[0]?.id ?? "");
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
-  const [onlyEligible, setOnlyEligible] = useState(true);
+  const [nationalities, setNationalities] = useState<string[]>([]);
+  const [experience, setExperience] = useState("all");
+  const [eligibilityFilter, setEligibilityFilter] = useState<"all" | "eligible" | "review">("all");
+  const [sort, setSort] = useState("experience-desc");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   useEffect(() => {
     const requestedService = new URLSearchParams(window.location.search).get("service");
     if (requestedService && state.services.some((service) => service.id === requestedService && service.visible && service.category !== "recruitment")) {
@@ -174,25 +183,57 @@ function WorkersPage({ state }: { state: DemoState }) {
     }
   }, [state.services]);
   const currentServiceId = visibleServices.some((service) => service.id === serviceId) ? serviceId : visibleServices[0]?.id ?? "";
-  const workers = state.workers.filter((worker) => {
-    const searchMatch = `${worker.name} ${worker.nationality} ${worker.skills.join(" ")} ${worker.reference}`.toLowerCase().includes(search.toLowerCase());
+  const nationalityOptions = Array.from(new Set(catalogWorkers.map((worker) => worker.nationality))).sort((a, b) => a.localeCompare(b, "ar"));
+  const workers = catalogWorkers.filter((worker) => {
+    const searchMatch = `${worker.name} ${worker.nationality} ${worker.skills.join(" ")} ${worker.reference}`.toLocaleLowerCase("ar").includes(search.trim().toLocaleLowerCase("ar"));
+    const nationalityMatch = nationalities.length === 0 || nationalities.includes(worker.nationality);
+    const experienceMatch = experience === "all" || (experience === "under-3" ? worker.experienceYears < 3 : experience === "3-to-5" ? worker.experienceYears >= 3 && worker.experienceYears <= 5 : worker.experienceYears > 5);
     const result = checkWorkerEligibility(worker, currentServiceId, start, end);
-    return searchMatch && (!onlyEligible || result.eligible);
-  });
+    const eligibilityMatch = eligibilityFilter === "all" || (eligibilityFilter === "eligible" ? result.eligible : !result.eligible);
+    return searchMatch && nationalityMatch && experienceMatch && eligibilityMatch;
+  }).sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "ar") : sort === "experience-asc" ? a.experienceYears - b.experienceYears : b.experienceYears - a.experienceYears);
+  const resetFilters = () => {
+    setSearch("");
+    setNationalities([]);
+    setExperience("all");
+    setEligibilityFilter("all");
+    setServiceId(visibleServices.find((service) => service.id === "monthly")?.id ?? visibleServices[0]?.id ?? "");
+    setStart(initial.start);
+    setEnd(initial.end);
+  };
 
   return (
     <main className="page-container page-content workers-page">
-      <div className="workers-page-head"><div><span className="eyebrow">اختاري من ملفات العاملات</span><h1>عاملة تناسب إيقاع منزلك</h1><p>قارني الخبرات والمهارات، ثم حددي الخدمة والفترة لمعرفة نتيجة الأهلية الخاصة باختيارك.</p></div><Link href="/services" className="text-link">استكشاف الخدمات <Icon name="arrow" size={16} /></Link></div>
-      <section className="filter-panel worker-filter-panel" aria-label="بحث وتصفية العاملات"><label className="field search-field"><span>بحث</span><div><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="الاسم أو المهارة" /></div></label><label className="field"><span>الخدمة المطلوبة</span><select value={currentServiceId} onChange={(event) => setServiceId(event.target.value)}>{visibleServices.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label><label className="field"><span>من تاريخ</span><input type="date" value={start} min={DEMO_DATE} onChange={(event) => setStart(event.target.value)} /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || DEMO_DATE} onChange={(event) => setEnd(event.target.value)} /></label><label className="checkbox-field worker-filter-check"><input type="checkbox" checked={onlyEligible} onChange={(event) => setOnlyEligible(event.target.checked)} /><span>إظهار المؤهلات لهذه الفترة</span></label></section>
-      <div className="catalog-summary"><span><strong>{workers.length}</strong> من {state.workers.length} ملفات العاملات</span><span>نتيجة مرتبطة بـ {serviceById(state.services, currentServiceId)?.name ?? "لا توجد خدمة ظاهرة"} · {formatDemoDate(start)} – {formatDemoDate(end)}</span></div>
-      {workers.length ? <div className="worker-grid">{workers.map((worker) => <WorkerCard key={worker.id} worker={worker} state={state} periodStart={start} periodEnd={end} serviceId={currentServiceId} />)}</div> : <EmptyState title="ما لقينا ملفات مطابقة" description={visibleServices.length ? "جرّب إزالة بعض عوامل التصفية أو توسيع الفترة." : "لا توجد خدمة ظاهرة للاختيار حاليًا."} action={<button type="button" className="button button-outline" onClick={() => { setSearch(""); setOnlyEligible(false); }}>مسح عوامل التصفية</button>} />}
+      <div className="workers-page-head"><div><span className="eyebrow">ملفات العاملات</span><h1>العاملة المنزلية</h1><p>استعرضي الملفات والمهارات، ثم اختاري الخدمة والفترة لمراجعة نتيجة الأهلية الأولية.</p></div><Link href="/services" className="text-link">استعراض الخدمات <Icon name="arrow" size={16} /></Link></div>
+      <div className="worker-catalog-layout">
+        <aside className={`worker-filters ${mobileFiltersOpen ? "worker-filters-open" : ""}`} aria-label="تصفية نتائج العاملات">
+          <div className="worker-filter-heading"><div><Icon name="grid" size={18} /><h2>تصفية النتائج</h2></div><div className="worker-filter-heading-actions"><button type="button" className="worker-filter-mobile-toggle" aria-expanded={mobileFiltersOpen} aria-controls="worker-filter-body" onClick={() => setMobileFiltersOpen((open) => !open)}>{mobileFiltersOpen ? "إخفاء" : "فتح التصفية"}</button><button type="button" onClick={resetFilters}>إعادة الضبط</button></div></div>
+          <div className="worker-filter-body" id="worker-filter-body">
+          <div className="worker-filter-section"><label className="field"><span>الخدمة</span><select value={currentServiceId} onChange={(event) => setServiceId(event.target.value)}>{visibleServices.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label></div>
+          <div className="worker-filter-section"><h3>الفترة المطلوبة</h3><label className="field"><span>من تاريخ</span><input type="date" value={start} min={DEMO_DATE} onChange={(event) => { setStart(event.target.value); if (event.target.value > end) setEnd(event.target.value); }} /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || DEMO_DATE} onChange={(event) => setEnd(event.target.value)} /></label></div>
+          <fieldset className="worker-filter-section worker-filter-choice"><legend>الجنسية</legend>{nationalityOptions.length ? nationalityOptions.map((nationality) => <label className="worker-check-option" key={nationality}><input type="checkbox" checked={nationalities.includes(nationality)} onChange={(event) => setNationalities((selected) => event.target.checked ? [...selected, nationality] : selected.filter((item) => item !== nationality))} /><span>{nationality}</span><small>{catalogWorkers.filter((worker) => worker.nationality === nationality).length}</small></label>) : <p className="worker-filter-empty">لا توجد ملفات متاحة.</p>}</fieldset>
+          <div className="worker-filter-section"><label className="field"><span>سنوات الخبرة</span><select value={experience} onChange={(event) => setExperience(event.target.value)}><option value="all">كل الخبرات</option><option value="under-3">أقل من 3 سنوات</option><option value="3-to-5">من 3 إلى 5 سنوات</option><option value="over-5">أكثر من 5 سنوات</option></select></label></div>
+          <fieldset className="worker-filter-section worker-filter-choice"><legend>نتيجة الأهلية الأولية</legend>{([ ["all", "كل النتائج"], ["eligible", "لا يظهر تعارض للفترة"], ["review", "تحتاج مراجعة"] ] as const).map(([value, label]) => <label className="worker-check-option" key={value}><input type="radio" name="worker-eligibility" checked={eligibilityFilter === value} onChange={() => setEligibilityFilter(value)} /><span>{label}</span></label>)}</fieldset>
+          <p className="worker-filter-note">تتغير النتيجة حسب الخدمة والتواريخ المختارة، ولا تؤكد توفرًا نهائيًا أو حجزًا.</p>
+          </div>
+        </aside>
+        <section className="worker-catalog-results" aria-label="ملفات العاملات">
+          <div className="worker-toolbar">
+            <label className="worker-search"><Icon name="search" size={20} /><span className="sr-only">ابحثي بالاسم أو الجنسية أو المهارة أو رقم الملف</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحثي بالاسم أو الجنسية أو المهارة..." /></label>
+            <div className="worker-toolbar-actions"><label className="worker-sort"><span>ترتيب حسب</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="experience-desc">الأكثر خبرة</option><option value="experience-asc">الأقل خبرة</option><option value="name">الاسم</option></select></label><div className="worker-view-switch" role="group" aria-label="طريقة عرض النتائج"><button type="button" className={viewMode === "grid" ? "is-active" : ""} aria-label="عرض شبكي" aria-pressed={viewMode === "grid"} onClick={() => setViewMode("grid")}><Icon name="grid" size={17} /></button><button type="button" className={viewMode === "list" ? "is-active" : ""} aria-label="عرض قائمة" aria-pressed={viewMode === "list"} onClick={() => setViewMode("list")}><Icon name="menu" size={18} /></button></div></div>
+          </div>
+          <div className="catalog-summary"><span>عرض <strong>{workers.length}</strong> من {catalogWorkers.length} ملفًا</span><span>{serviceById(state.services, currentServiceId)?.name ?? "لا توجد خدمة ظاهرة"} · {formatDemoDate(start)} – {formatDemoDate(end)}</span></div>
+          <div className="catalog-result-note"><Icon name="shield" size={16} /><span>نتيجة الأهلية أولية للفترة والخدمة المختارتين، ولا تعني تأكيد الحجز أو تخصيص العاملة.</span></div>
+          {workers.length ? <div className={`worker-grid ${viewMode === "list" ? "worker-grid-list" : ""}`}>{workers.map((worker) => <WorkerCard key={worker.id} worker={worker} state={state} periodStart={start} periodEnd={end} serviceId={currentServiceId} viewMode={viewMode} />)}</div> : <EmptyState title="لا توجد ملفات مطابقة" description={visibleServices.length ? "أزيلي بعض عوامل التصفية أو اختاري فترة أخرى." : "لا توجد خدمة ظاهرة للاختيار حاليًا."} action={<button type="button" className="button button-outline" onClick={resetFilters}>مسح عوامل التصفية</button>} />}
+        </section>
+      </div>
     </main>
   );
 }
 
 function WorkerProfilePage({ path, state }: { path: string; state: DemoState }) {
   const workerId = path.split("/").filter(Boolean).at(-1);
-  const worker = state.workers.find((item) => item.id === workerId);
+  const worker = state.workers.find((item) => item.id === workerId && !item.archived);
   const initial = defaultPeriod();
   const [serviceId, setServiceId] = useState(worker?.serviceIds.find((id) => id === "monthly") ?? worker?.serviceIds[0] ?? "monthly");
   const [start, setStart] = useState(initial.start);
@@ -254,13 +295,14 @@ function BookingPage({ state, path, onSubmitRequest }: Pick<PublicPageProps, "st
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
   const [recruitmentNote, setRecruitmentNote] = useState("");
-  const [customerName, setCustomerName] = useState("");
-  const [customerContact, setCustomerContact] = useState("");
+  const currentCustomer = state.customers.find((customer) => customer.id === state.currentCustomerId && !customer.archived);
+  const [customerName, setCustomerName] = useState(currentCustomer?.name ?? "");
+  const [customerContact, setCustomerContact] = useState(currentCustomer?.contact ?? "");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("mada");
   const [step, setStep] = useState(1);
   const [error, setError] = useState("");
   const service = state.services.find((item) => item.id === serviceId);
-  const selectedWorker = state.workers.find((worker) => worker.id === workerId);
+  const selectedWorker = state.workers.find((worker) => worker.id === workerId && !worker.archived);
   const eligibility = selectedWorker ? checkWorkerEligibility(selectedWorker, serviceId, start, end) : undefined;
   const isRecruitment = service?.category === "recruitment";
   const price = service?.illustrativePrice ?? 0;
@@ -346,10 +388,10 @@ function BookingPage({ state, path, onSubmitRequest }: Pick<PublicPageProps, "st
   const stepNames = ["الخدمة والعاملة", "الفترة", "بيانات التواصل", "المراجعة والدفع"];
   return (
     <main className="page-container page-content booking-content">
-      <div className="booking-heading"><div><div className="eyebrow">ابدئي من هنا</div><h1>طلب الخدمة</h1><p>اختاري الخدمة، راجعي تفاصيلها، ثم أرسلي طلبك.</p></div><span className="step-counter">{String(step).padStart(2, "0")} / 04</span></div>
-      <nav className="booking-steps" aria-label="خطوات الطلب">{stepNames.map((name, index) => <span key={name} className={step === index + 1 ? "step-active" : step > index + 1 ? "step-complete" : ""}><i>{step > index + 1 ? "✓" : String(index + 1).padStart(2, "0")}</i>{name}</span>)}</nav>
+      <div className="booking-heading"><div><div className="eyebrow">ابدئي من هنا</div><h1>طلب الخدمة</h1><p>اختاري الخدمة، راجعي تفاصيلها، ثم أرسلي طلبك.</p></div><span className="step-counter" dir="ltr">{String(step).padStart(2, "0")} / 04</span></div>
+      <nav className="booking-steps" aria-label="خطوات الطلب">{stepNames.map((name, index) => <span key={name} className={step === index + 1 ? "step-active" : step > index + 1 ? "step-complete" : ""} aria-current={step === index + 1 ? "step" : undefined}><i>{step > index + 1 ? "✓" : String(index + 1).padStart(2, "0")}</i><b>{name}</b></span>)}</nav>
       <div className="booking-layout"><section className="booking-form-card">
-        {step === 1 ? <><div className="eyebrow">01 · اختيار الخدمة</div><h2>ما الخدمة التي تناسبك؟</h2><label className="field"><span>نوع الخدمة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); setWorkerId(""); setError(""); }}>{state.services.filter((item) => item.visible).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>{isRecruitment ? <p className="form-intro">خدمات الاستقدام تسير كطلب مستقل عن جدولة التأجير.</p> : <><label className="field"><span>اختاري العاملة</span><select value={workerId} onChange={(event) => { setWorkerId(event.target.value); setError(""); }}><option value="">اختيار عاملة</option>{state.workers.filter((worker) => worker.serviceIds.includes(serviceId)).map((worker) => { const result = checkWorkerEligibility(worker, serviceId, start, end); return <option key={worker.id} value={worker.id}>{worker.name} · {result.eligible ? "مؤهلة للفترة" : "تحتاج مراجعة"}</option>; })}</select></label>{eligibility ? <WorkerEligibility result={eligibility} /> : <p className="field-hint">تتحدد الأهلية بعد فحص الخدمة والفترة والجاهزية والتعارضات.</p>}</>}<button type="button" className="button button-primary button-wide" onClick={goToPeriod}>متابعة <Icon name="arrow" /></button></> : null}
+        {step === 1 ? <><div className="eyebrow">01 · اختيار الخدمة</div><h2>ما الخدمة التي تناسبك؟</h2><label className="field"><span>نوع الخدمة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); setWorkerId(""); setError(""); }}>{state.services.filter((item) => item.visible).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>{isRecruitment ? <p className="form-intro">خدمات الاستقدام تسير كطلب مستقل عن جدولة التأجير.</p> : <><label className="field"><span>اختاري العاملة</span><select value={workerId} onChange={(event) => { setWorkerId(event.target.value); setError(""); }}><option value="">اختيار عاملة</option>{state.workers.filter((worker) => !worker.archived && worker.serviceIds.includes(serviceId)).map((worker) => { const result = checkWorkerEligibility(worker, serviceId, start, end); return <option key={worker.id} value={worker.id}>{worker.name} · {result.eligible ? "تظهر ملائمة مبدئيًا" : "تحتاج مراجعة"}</option>; })}</select></label>{eligibility ? <WorkerEligibility result={eligibility} /> : <p className="field-hint">تتحدد الأهلية بعد فحص الخدمة والفترة والجاهزية والتعارضات.</p>}</>}<button type="button" className="button button-primary button-wide" onClick={goToPeriod}>متابعة <Icon name="arrow" /></button></> : null}
         {step === 2 ? <><div className="eyebrow">02 · الفترة المطلوبة</div><h2>{isRecruitment ? "صفي احتياج الاستقدام" : "حددي فترة الخدمة"}</h2>{isRecruitment ? <><p className="form-intro">تراجع الشركة الطلب وتحدد الإجراءات والتكلفة بعد استلام التفاصيل.</p><label className="field"><span>نبذة عن احتياجك</span><textarea rows={5} maxLength={280} value={recruitmentNote} onChange={(event) => setRecruitmentNote(event.target.value)} placeholder="اكتبي وصفًا مختصرًا" /></label></> : <><p className="form-intro">نتيجة الأهلية مرتبطة بهذه الخدمة والتواريخ، وقد تتغير بعد المراجعة.</p><div className="form-grid-two"><label className="field"><span>من تاريخ</span><input type="date" value={start} min={DEMO_DATE} onChange={(event) => setStart(event.target.value)} required /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || DEMO_DATE} onChange={(event) => setEnd(event.target.value)} required /></label></div>{selectedWorker ? <WorkerEligibility result={checkWorkerEligibility(selectedWorker, serviceId, start, end)} /> : null}</>}<div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(1); }}>رجوع</button><button type="button" className="button button-primary" onClick={goToCustomer}>متابعة <Icon name="arrow" /></button></div></> : null}
         {step === 3 ? <><div className="eyebrow">03 · بيانات التواصل</div><h2>كيف يمكننا التواصل معك؟</h2><p className="form-intro">تبقى هذه البيانات في هذا المتصفح ولا تُرسل إلى جهة خارجية.</p><div className="form-grid-two"><label className="field"><span>الاسم الكامل</span><input value={customerName} maxLength={80} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" placeholder="الاسم" /></label><label className="field"><span>رقم التواصل</span><input type="tel" value={customerContact} maxLength={30} onChange={(event) => setCustomerContact(event.target.value)} autoComplete="tel" dir="ltr" placeholder="05X XXX XXXX" /></label></div><div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(2); }}>رجوع</button><button type="button" className="button button-primary" onClick={goToReview}>مراجعة الطلب <Icon name="arrow" /></button></div></> : null}
         {step === 4 ? <><div className="eyebrow">04 · مراجعة الطلب</div><h2>راجعي تفاصيلك قبل الإرسال</h2><div className="review-list"><div><span>الخدمة</span><strong>{service?.name}</strong></div>{selectedWorker ? <div><span>العاملة</span><strong>{selectedWorker.name} · {selectedWorker.nationality}</strong></div> : null}{!isRecruitment ? <div><span>الفترة المطلوبة</span><strong>{formatDemoDate(start)} – {formatDemoDate(end)}</strong></div> : <div><span>احتياجك</span><strong>{recruitmentNote}</strong></div>}<div><span>الاسم</span><strong>{customerName}</strong></div><div><span>رقم التواصل</span><strong dir="ltr">{customerContact}</strong></div>{!isRecruitment ? <div><span>التكلفة التقديرية</span><strong>{price ? price.toLocaleString("en-US") + " ر.س" : "تحدد بعد مراجعة الطلب"}</strong></div> : null}</div>{isRecruitment ? <Notice>تُحدد التكلفة وطريقة السداد بعد مراجعة طلب الاستقدام.</Notice> : <><fieldset className="payment-choice"><legend>طريقة الدفع</legend><div className="payment-method-grid">{options.map((option) => <label className={paymentMethod === option.id ? "payment-method payment-method-selected" : "payment-method"} key={option.id}><input type="radio" name="payment-method" value={option.id} checked={paymentMethod === option.id} onChange={() => setPaymentMethod(option.id)} /><span className="payment-method-check">{paymentMethod === option.id ? "✓" : ""}</span><strong>{option.label}</strong><small>{option.detail}</small></label>)}</div></fieldset><Notice tone="warning">لن يتم خصم أي مبلغ. بوابة الدفع غير متصلة.</Notice></>}<p className="local-data-note">إرسال الطلب يحفظه في هذا المتصفح فقط؛ لا ينشئ حجزًا مؤكدًا أو عقدًا أو دفعة.</p>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(3); }}>تعديل البيانات</button><button type="button" className="button button-primary" onClick={submit}>إرسال الطلب للمراجعة <Icon name="arrow" /></button></div></> : null}
@@ -364,7 +406,16 @@ function LoginPage({ onRoleChange }: Pick<PublicPageProps, "onRoleChange">) {
     onRoleChange(role);
     router.push(role === "customer" ? "/account" : role === "operations" ? "/demo/operations" : "/demo/owner");
   };
-  return <main className="page-container page-content login-content"><div className="login-card"><div className="login-symbol"><span>AN</span></div><div className="eyebrow">مرحبًا بك</div><h1>اختاري مساحة العمل</h1><p>انتقلي إلى حساب العميل أو أدوات إدارة الشركة.</p><div className="login-options"><button type="button" onClick={() => continueAs("customer")}><span className="option-icon"><Icon name="home" /></span><span><strong>حساب العميل</strong><small>الطلبات والمتابعة والدعم</small></span><Icon name="arrow" /></button><button type="button" onClick={() => continueAs("operations")}><span className="option-icon"><Icon name="grid" /></span><span><strong>فريق العمليات</strong><small>الطلبات والجدولة والعودة</small></span><Icon name="arrow" /></button><button type="button" onClick={() => continueAs("owner")}><span className="option-icon"><Icon name="sparkle" /></span><span><strong>إدارة الشركة</strong><small>المؤشرات والخدمات والمحتوى</small></span><Icon name="arrow" /></button></div><Notice>هذه الجلسة محلية؛ لا يتم التحقق من حساب أو صلاحيات.</Notice><Link href="/" className="text-link">العودة إلى الموقع</Link></div></main>;
+  return <main className="page-container page-content login-content"><div className="login-card"><div className="login-symbol"><span>AN</span></div><div className="eyebrow">مرحبًا بك</div><h1>اختاري مساحة العمل</h1><p>انتقلي إلى حساب العميل أو أدوات إدارة الشركة.</p><div className="login-options"><button type="button" onClick={() => continueAs("customer")}><span className="option-icon"><Icon name="home" /></span><span><strong>حساب العميل</strong><small>الطلبات والمتابعة والدعم</small></span><Icon name="arrow" /></button><button type="button" onClick={() => continueAs("operations")}><span className="option-icon"><Icon name="grid" /></span><span><strong>فريق العمليات</strong><small>الطلبات والجدولة والعودة</small></span><Icon name="arrow" /></button><button type="button" onClick={() => continueAs("owner")}><span className="option-icon"><Icon name="sparkle" /></span><span><strong>إدارة الشركة</strong><small>المؤشرات والخدمات والمحتوى</small></span><Icon name="arrow" /></button></div><Link href="/register" className="button button-outline button-wide">إنشاء حساب معاينة جديد</Link><Notice>هذه الجلسة محلية؛ لا يتم التحقق من حساب أو صلاحيات.</Notice><Link href="/" className="text-link">العودة إلى الموقع</Link></div></main>;
+}
+
+function RegisterPage({ onCreateAccount }: Pick<PublicPageProps, "onCreateAccount">) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [contact, setContact] = useState("");
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState("");
+  return <main className="page-container page-content login-content"><section className="login-card"><div className="login-symbol"><span>AN</span></div><div className="eyebrow">حساب محلي</div><h1>إنشاء حساب معاينة</h1><p>أدخلي بيانات اصطناعية لتجربة حفظ الطلبات ومتابعتها على هذا الجهاز.</p><form className="manage-form" onSubmit={(event) => { event.preventDefault(); if (!name.trim() || !contact.trim()) { setError("أدخلي الاسم ورقم التواصل."); return; } onCreateAccount({ name, contact, email: email || undefined }); router.push("/account"); }}><label className="field"><span>الاسم الكامل</span><input value={name} maxLength={80} autoComplete="name" onChange={(event) => setName(event.target.value)} required /></label><label className="field"><span>رقم التواصل</span><input type="tel" value={contact} maxLength={30} dir="ltr" autoComplete="tel" onChange={(event) => setContact(event.target.value)} required /></label><label className="field"><span>البريد الإلكتروني، اختياري</span><input type="email" value={email} maxLength={120} dir="ltr" autoComplete="email" onChange={(event) => setEmail(event.target.value)} /></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<button type="submit" className="button button-primary button-wide">إنشاء الحساب المحلي ومتابعة الطلبات</button></form><Notice tone="warning">هذا نموذج محلي بلا كلمة مرور أو مصادقة حقيقية؛ لا تدخلي بيانات شخصية فعلية.</Notice><Link href="/login" className="text-link">العودة لتسجيل الدخول التجريبي</Link></section></main>;
 }
 
 function customerOrderGroup(order: DemoState["orders"][number]) {
@@ -376,8 +427,11 @@ function customerOrderGroup(order: DemoState["orders"][number]) {
 function AccountPage({ state, onRequestReturn }: Pick<PublicPageProps, "state" | "onRequestReturn">) {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
-  const sampleCustomerName = state.orders.find((order) => order.id === "AN-2504")?.customerName;
-  const customerOrders = state.orders.filter((order) => order.createdByCurrentCustomer || order.customerName === sampleCustomerName);
+  const currentCustomer = state.customers.find((customer) => customer.id === state.currentCustomerId && !customer.archived);
+  const sampleCustomerName = currentCustomer?.name ?? state.orders.find((order) => order.id === "AN-2504")?.customerName;
+  const customerOrders = state.currentCustomerId
+    ? state.orders.filter((order) => order.customerId === state.currentCustomerId || (!order.customerId && order.customerName === sampleCustomerName))
+    : state.orders.filter((order) => order.createdByCurrentCustomer || order.customerName === sampleCustomerName);
   const awaitingReview = customerOrders.filter((order) => order.status === "submitted" || order.status === "under_review").length;
   const activeOrders = customerOrders.filter((order) => customerOrderGroup(order) === "active").length;
   const pendingReturns = state.returnTasks.filter((task) => task.status === "pending" && customerOrders.some((order) => order.id === task.orderId)).length;
@@ -393,7 +447,7 @@ function AccountPage({ state, onRequestReturn }: Pick<PublicPageProps, "state" |
   const orderCount = customerOrders.length;
   return (
     <main className="page-container page-content customer-account-v2">
-      <header className="customer-dashboard-hero"><div><span className="eyebrow">مساحة العميل</span><h1>أهلًا بك، {customerOrders.find((order) => order.createdByCurrentCustomer)?.customerName?.split(" ")[0] ?? "عميلتنا"}</h1><p>راجعي طلباتك وخطوتها التالية من مساحة واحدة.</p><div className="customer-dashboard-hero-note"><Icon name="shield" size={16} /><span>حالات الطلب والعقد والدفع والتسليم معروضة كلٌ على حدة.</span></div></div><Link href="/services" className="button button-primary">اختيار خدمة <Icon name="arrow" /></Link></header>
+      <header className="customer-dashboard-hero"><div><span className="eyebrow">مساحة العميل</span><h1>أهلًا بك، {currentCustomer?.name.split(" ")[0] ?? customerOrders[0]?.customerName.split(" ")[0] ?? "عميلتنا"}</h1><p>راجعي طلباتك وخطوتها التالية من مساحة واحدة.</p><div className="customer-dashboard-hero-note"><Icon name="shield" size={16} /><span>حالات الطلب والعقد والدفع والتسليم معروضة كلٌ على حدة.</span></div></div><Link href="/services" className="button button-primary">اختيار خدمة <Icon name="arrow" /></Link></header>
       <section className="customer-dashboard-stats" aria-label="ملخص الحساب"><article className="customer-dashboard-stat customer-stat-total"><span>كل الطلبات</span><strong>{orderCount}</strong><small>سجل هذه المساحة</small></article><article className="customer-dashboard-stat"><span>بانتظار المراجعة</span><strong>{awaitingReview}</strong><small>تحديث حالة الطلب فقط</small></article><article className="customer-dashboard-stat"><span>خدمات جارية</span><strong>{activeOrders}</strong><small>لها تخصيص فعلي قائم</small></article><article className="customer-dashboard-stat"><span>طلبات عودة معلّقة</span><strong>{pendingReturns}</strong><small>تنتظر تحقق الفريق</small></article></section>
       <div className="customer-account-work-grid">
          <section id="requests" className="customer-history-section">
@@ -532,6 +586,7 @@ export function PublicRoute(props: PublicPageProps) {
   if (path.startsWith("/workers/")) return <WorkerProfilePage path={path} state={props.state} />;
   if (path === "/book" || path.startsWith("/book/")) return <BookingPage path={path} state={props.state} onSubmitRequest={props.onSubmitRequest} />;
   if (path === "/login") return <LoginPage onRoleChange={props.onRoleChange} />;
+  if (path === "/register") return <RegisterPage onCreateAccount={props.onCreateAccount} />;
   if (path === "/account") return <AccountPage state={props.state} onRequestReturn={props.onRequestReturn} />;
   if (path.startsWith("/account/orders/")) return <CustomerOrderPage path={path} state={props.state} onRequestReturn={props.onRequestReturn} onPreviewPayment={props.onPreviewPayment} />;
   if (path === "/account/contracts") return <CustomerContractsPage state={props.state} />;
