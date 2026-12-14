@@ -79,6 +79,16 @@ export function readDemoState(): DemoState {
     const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
     if (!raw) return baseline;
     const saved = JSON.parse(raw) as Partial<DemoState>;
+    const savedOrders = Array.isArray(saved.orders)
+      ? saved.orders.map((order) => {
+          const previousDelivery = order as unknown as { deliveryStatus: string; handoverStatus?: DemoOrder["handoverStatus"] };
+          return {
+            ...order,
+            deliveryStatus: previousDelivery.deliveryStatus === "handed_over" ? "scheduled" : previousDelivery.deliveryStatus,
+            handoverStatus: previousDelivery.handoverStatus ?? (previousDelivery.deliveryStatus === "handed_over" ? "handed_over" : "not_handed_over"),
+          } as DemoOrder;
+        })
+      : baseline.orders;
     return {
       ...baseline,
       ...saved,
@@ -96,7 +106,7 @@ export function readDemoState(): DemoState {
               : worker;
           })
         : baseline.workers,
-      orders: Array.isArray(saved.orders) ? saved.orders : baseline.orders,
+      orders: savedOrders,
       returnTasks: Array.isArray(saved.returnTasks) ? saved.returnTasks : baseline.returnTasks,
       services: Array.isArray(saved.services) ? saved.services : baseline.services,
       promotions: Array.isArray(saved.promotions) ? saved.promotions : baseline.promotions,
@@ -138,9 +148,11 @@ export function submitDemoRequest(
     status: "submitted",
     contractStatus: "none",
     paymentStatus: "not_started",
+    paymentSimulationStatus: "not_started",
     paymentMethod: input.paymentMethod,
     createdByCurrentCustomer: true,
     deliveryStatus: "not_scheduled",
+    handoverStatus: "not_handed_over",
     assignmentStatus: "not_assigned",
     actualReturnStatus: "not_assigned",
     readinessStatus: requestedWorker?.readiness ?? "pending_review",
@@ -236,6 +248,56 @@ export function updateOrderStatus(state: DemoState, orderId: string, status: Dem
   return {
     ...state,
     orders: state.orders.map((order) => (order.id === orderId ? { ...order, status } : order)),
+  };
+}
+
+export function recordDemoContractDraft(state: DemoState, orderId: string): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order || order.status !== "approved" || order.contractStatus !== "none") return state;
+  return {
+    ...state,
+    orders: state.orders.map((item) => item.id === orderId ? { ...item, contractStatus: "draft" } : item),
+  };
+}
+
+export function previewDemoPayment(state: DemoState, orderId: string): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order || order.paymentSimulationStatus === "previewed") return state;
+  return {
+    ...state,
+    orders: state.orders.map((item) => item.id === orderId ? { ...item, paymentSimulationStatus: "previewed" } : item),
+  };
+}
+
+export function scheduleDemoDelivery(state: DemoState, orderId: string): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  const worker = order?.requestedWorkerId ? state.workers.find((item) => item.id === order.requestedWorkerId) : undefined;
+  if (!order || order.status !== "approved" || order.deliveryStatus !== "not_scheduled" || !worker) return state;
+  if (!checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd).eligible) return state;
+  return {
+    ...state,
+    orders: state.orders.map((item) => item.id === orderId ? { ...item, deliveryStatus: "scheduled" } : item),
+  };
+}
+
+export function confirmDemoHandover(state: DemoState, orderId: string): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  const worker = order?.requestedWorkerId ? state.workers.find((item) => item.id === order.requestedWorkerId) : undefined;
+  if (!order || order.status !== "approved" || order.deliveryStatus !== "scheduled" || order.handoverStatus !== "not_handed_over" || !worker) return state;
+  if (!checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd).eligible) return state;
+  const activeAssignment = {
+    start: order.periodStart,
+    expectedReturn: order.periodEnd,
+    overdue: order.periodEnd < DEMO_DATE,
+  };
+  return {
+    ...state,
+    orders: state.orders.map((item) => item.id === orderId
+      ? { ...item, status: "active", handoverStatus: "handed_over", assignmentStatus: "active", actualReturnStatus: "with_customer" }
+      : item),
+    workers: state.workers.map((item) => item.id === worker.id
+      ? { ...item, previouslyAssigned: true, physicalStatus: "with_customer", activeAssignment }
+      : item),
   };
 }
 

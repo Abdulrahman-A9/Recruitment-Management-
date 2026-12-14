@@ -10,11 +10,15 @@ import {
   appendDemoMessage,
   checkWorkerEligibility,
   clearOperationalReadiness,
+  confirmDemoHandover,
   confirmDemoReceipt,
   DEMO_STORAGE_KEY,
   readDemoState,
   rejectDemoReturn,
+  previewDemoPayment,
+  recordDemoContractDraft,
   requestReturnVerification,
+  scheduleDemoDelivery,
   submitDemoRequest,
   updateOrderStatus,
 } from "@/lib/demo-state";
@@ -34,6 +38,7 @@ const sideLinks = [
   { href: "/demo/schedule", label: "الجدولة", icon: "calendar" },
   { href: "/demo/workforce", label: "القوى العاملة", icon: "users" },
   { href: "/demo/returns", label: "العودة والتحقق", icon: "shield" },
+  { href: "/demo/customers", label: "العملاء", icon: "users" },
   { href: "/demo/contracts", label: "العقود", icon: "file" },
   { href: "/demo/finance", label: "المالية", icon: "wallet" },
   { href: "/demo/support", label: "الرسائل", icon: "message" },
@@ -51,6 +56,7 @@ export function DemoApp() {
   const [mobileNavState, setMobileNavState] = useState({ path: "/", open: false });
   const mobileNavOpen = mobileNavState.path === pathname && mobileNavState.open;
   const isAdmin = pathname === "/demo" || pathname.startsWith("/demo/");
+  const isCustomerWorkspace = pathname === "/account" || pathname.startsWith("/account/");
   const roleName = useMemo(() => roleOptions.find((role) => role.value === state.role)?.label ?? "تصفح عام", [state.role]);
 
   useEffect(() => {
@@ -142,9 +148,11 @@ export function DemoApp() {
     router.push("/");
   };
 
+  const publicContent = <PublicRoute path={pathname} state={state} onRoleChange={setRole} onSubmitRequest={handleSubmitRequest} onRequestReturn={requestReturn} onPreviewPayment={(orderId) => { setState((current) => previewDemoPayment(current, orderId)); showToast("تم استعراض خيارات الدفع محليًا؛ لم تتم أي معالجة أو عملية خصم."); }} onSendMessage={(message) => setState((current) => appendDemoMessage(current, message))} onToast={showToast} />;
+
   return (
     <div className={`app-root ${isAdmin ? "app-root-admin" : "app-root-public"}`} style={{ "--brown-700": state.settings.primaryColor } as React.CSSProperties}>
-      {!isAdmin ? <header className="site-header">
+      {!isAdmin && !isCustomerWorkspace ? <header className="site-header">
         <div className="site-header-inner page-container">
           <Link className="brand-lockup" href="/" aria-label="العودة للرئيسية"><span className="brand-mark">{state.settings.displayName || "AN"}</span><span className="brand-name">خدمات منزلية<span>استقدام وتأجير</span></span></Link>
           <nav className={`main-nav ${mobileNavOpen ? "main-nav-open" : ""}`} aria-label="التنقل الرئيسي"><Link className={pathname === "/" ? "nav-active" : ""} href="/">الرئيسية</Link><Link className={pathname === "/services" ? "nav-active" : ""} href="/services">الخدمات</Link><Link className={pathname.startsWith("/workers") ? "nav-active" : ""} href="/workers">العاملات</Link><Link href="/#how-it-works">عن المنصة</Link><Link href="/demo/operations" className="nav-operations"><Icon name="grid" size={15} /> إدارة الشركة</Link></nav>
@@ -157,13 +165,29 @@ export function DemoApp() {
         <div className="admin-layout page-container">
           {mobileNavOpen ? <button type="button" className="admin-sidebar-backdrop" aria-label="إغلاق قائمة التنقل" onClick={() => setMobileNavState({ path: pathname, open: false })} /> : null}
           <aside id="admin-navigation" className={`admin-sidebar ${mobileNavOpen ? "admin-sidebar-open" : ""}`} aria-label="التنقل في مساحة الشركة"><div className="sidebar-company"><span className="brand-mark">{state.settings.displayName || "AN"}</span><div><strong>إدارة الشركة</strong><small>مساحة العمل</small></div><button type="button" className="sidebar-menu-close" onClick={() => setMobileNavState({ path: pathname, open: false })} aria-label="إغلاق القائمة"><Icon name="close" /></button></div><div className="sidebar-label">العمليات</div><nav className="sidebar-links">{sideLinks.slice(0, 5).map((item) => <Link href={item.href} className={pathname === item.href || item.href === "/demo/orders" && pathname.startsWith("/demo/orders/") ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span>{item.href === "/demo/returns" && state.returnTasks.some((task) => task.status === "pending") ? <small>{state.returnTasks.filter((task) => task.status === "pending").length}</small> : null}</Link>)}<span className="sidebar-label sidebar-label-spaced">الإدارة</span>{sideLinks.slice(5).map((item) => <Link href={item.href} className={pathname === item.href ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span></Link>)}</nav><div className="sidebar-bottom"><div className="sidebar-avatar">{state.role === "owner" ? "م" : "ع"}</div><div><strong>{state.role === "owner" ? "مالك الشركة" : "فريق العمليات"}</strong><small>{roleName}</small></div></div></aside>
-          <main className="admin-main"><div className="admin-topline"><div className="admin-topline-left"><button type="button" className="admin-mobile-menu" aria-expanded={mobileNavOpen} aria-controls="admin-navigation" onClick={toggleMobileNav} aria-label={mobileNavOpen ? "إغلاق قائمة الشركة" : "فتح قائمة الشركة"}><Icon name="menu" /></button><div><span className="admin-breadcrumb">{state.settings.displayName || "AN"} <Icon name="chevron" size={12} /> مساحة العمل</span><strong>{pathname === "/demo/owner" ? "لوحة المالك" : pathname === "/demo/operations" || pathname === "/demo" ? "مركز العمليات" : "مساحة العمل"}</strong></div></div><div className="admin-topline-actions"><label className="admin-role-switch"><span className="sr-only">التنقل بين معاينات مساحة العمل</span><select value={state.role === "owner" ? "owner" : "operations"} onChange={(event) => changeRoleFromHeader(event.target.value as DemoRole)} aria-label="التنقل بين معاينات مساحة العمل"><option value="operations">فريق العمليات</option><option value="owner">إدارة الشركة</option></select></label><span className="saved-indicator"><i /> محفوظ على هذا الجهاز</span><button type="button" className="reset-demo-button" onClick={reset}><Icon name="reset" size={14} /> إعادة تعيين</button><Link href="/" className="view-site-link"><Icon name="home" size={15} /> الموقع</Link></div></div><div className="admin-page-content"><AdminRoute path={pathname} state={state} onUpdateOrderStatus={(orderId, status) => setState((current) => updateOrderStatus(current, orderId, status))} onConfirmReceipt={(taskId) => setState((current) => confirmDemoReceipt(current, taskId))} onRejectReturn={(taskId, reason) => setState((current) => rejectDemoReturn(current, taskId, reason))} onClearReadiness={(workerId) => setState((current) => clearOperationalReadiness(current, workerId))} onSettingsChange={updateSettings} onToggleService={toggleService} onUpdatePromotion={updatePromotion} onToast={showToast} onSendMessage={(message) => setState((current) => appendDemoMessage(current, message))} /></div></main>
+          <main className="admin-main"><div className="admin-topline"><div className="admin-topline-left"><button type="button" className="admin-mobile-menu" aria-expanded={mobileNavOpen} aria-controls="admin-navigation" onClick={toggleMobileNav} aria-label={mobileNavOpen ? "إغلاق قائمة الشركة" : "فتح قائمة الشركة"}><Icon name="menu" /></button><div><span className="admin-breadcrumb">{state.settings.displayName || "AN"} <Icon name="chevron" size={12} /> مساحة العمل</span><strong>{pathname === "/demo/owner" ? "لوحة المالك" : pathname === "/demo/operations" || pathname === "/demo" ? "مركز العمليات" : pathname === "/demo/customers" ? "العملاء" : pathname === "/demo/staff" ? "إدارة الموظفين" : "مساحة العمل"}</strong></div></div><div className="admin-topline-actions"><label className="admin-role-switch"><span className="sr-only">التنقل بين معاينات مساحة العمل</span><select value={state.role === "owner" ? "owner" : "operations"} onChange={(event) => changeRoleFromHeader(event.target.value as DemoRole)} aria-label="التنقل بين معاينات مساحة العمل"><option value="operations">فريق العمليات</option><option value="owner">إدارة الشركة</option></select></label><span className="saved-indicator"><i /> محفوظ على هذا الجهاز</span><button type="button" className="reset-demo-button" onClick={reset}><Icon name="reset" size={14} /> إعادة تعيين</button><Link href="/" className="view-site-link"><Icon name="home" size={15} /> الموقع</Link></div></div><div className="admin-page-content"><AdminRoute path={pathname} state={state} onUpdateOrderStatus={(orderId, status) => setState((current) => updateOrderStatus(current, orderId, status))} onRecordContractDraft={(orderId) => setState((current) => recordDemoContractDraft(current, orderId))} onScheduleDelivery={(orderId) => setState((current) => scheduleDemoDelivery(current, orderId))} onConfirmHandover={(orderId) => setState((current) => confirmDemoHandover(current, orderId))} onConfirmReceipt={(taskId) => setState((current) => confirmDemoReceipt(current, taskId))} onRejectReturn={(taskId, reason) => setState((current) => rejectDemoReturn(current, taskId, reason))} onClearReadiness={(workerId) => setState((current) => clearOperationalReadiness(current, workerId))} onSettingsChange={updateSettings} onToggleService={toggleService} onUpdatePromotion={updatePromotion} onToast={showToast} onSendMessage={(message) => setState((current) => appendDemoMessage(current, message))} /></div></main>
         </div>
-      ) : (
-        <PublicRoute path={pathname} state={state} onRoleChange={setRole} onSubmitRequest={handleSubmitRequest} onRequestReturn={requestReturn} onSendMessage={(message) => setState((current) => appendDemoMessage(current, message))} onToast={showToast} />
-      )}
+      ) : isCustomerWorkspace ? (
+        <div className="customer-workspace">
+          <aside className="customer-workspace-sidebar" aria-label="مساحة العميل">
+            <Link href="/account" className="customer-workspace-brand"><span className="brand-mark">{state.settings.displayName || "AN"}</span><span><strong>مساحة العميل</strong><small>طلباتك ومتابعتك</small></span></Link>
+            <nav className="customer-workspace-nav" aria-label="تنقل حساب العميل">
+              <Link href="/account" aria-current={pathname === "/account" ? "page" : undefined} className={pathname === "/account" ? "customer-nav-active" : ""}><Icon name="grid" size={18} /><span>نظرة عامة</span></Link>
+              <Link href="/account#requests"><Icon name="file" size={18} /><span>طلباتي</span></Link>
+              <Link href="/account/contracts" aria-current={pathname.startsWith("/account/contracts") ? "page" : undefined} className={pathname.startsWith("/account/contracts") ? "customer-nav-active" : ""}><Icon name="file" size={18} /><span>العقود</span></Link>
+              <Link href="/account/support" aria-current={pathname === "/account/support" ? "page" : undefined} className={pathname === "/account/support" ? "customer-nav-active" : ""}><Icon name="message" size={18} /><span>الدعم</span></Link>
+            </nav>
+            <div className="customer-sidebar-bottom"><span className="customer-sidebar-avatar">ع</span><span><strong>حساب العميل</strong><small>محفوظ على هذا الجهاز</small></span></div>
+          </aside>
+          <div className="customer-workspace-main">
+            <header className="customer-workspace-topbar"><div><span className="customer-topbar-kicker">{state.settings.displayName || "AN"} <Icon name="chevron" size={13} /> مساحة العميل</span><strong>{pathname === "/account" ? "نظرة عامة" : pathname.startsWith("/account/orders/") ? "تفاصيل الطلب" : pathname.startsWith("/account/contracts/") ? "المستندات" : "مركز المساعدة"}</strong></div><div className="customer-topbar-actions"><Link href="/services" className="customer-topbar-link">استكشاف الخدمات <Icon name="arrow" size={15} /></Link><Link href="/" className="customer-topbar-site">العودة للموقع</Link></div></header>
+            <div id="customer-main" className="customer-workspace-content">{publicContent}</div>
+            <footer className="customer-workspace-footer"><span>تُحفظ تغييرات العرض في هذا المتصفح فقط.</span><div><Link href="/demo/operations">معاينة مساحة الفريق <Icon name="grid" size={14} /></Link><Link href="/account/support">مركز المساعدة <Icon name="arrow" size={14} /></Link></div></footer>
+          </div>
+        </div>
+      ) : publicContent}
 
-      {!isAdmin ? <footer className="site-footer"><div className="page-container footer-main"><div className="footer-brand"><Link className="brand-lockup" href="/"><span className="brand-mark">{state.settings.displayName || "AN"}</span><span className="brand-name">خدمات منزلية<span>استقدام وتأجير</span></span></Link><p>{state.settings.footerCopy}</p></div><div className="footer-column"><strong>استكشفي</strong><Link href="/services">الخدمات</Link><Link href="/workers">العاملات</Link><Link href="/book">ابدئي طلبًا</Link></div><div className="footer-column"><strong>مساحة الشركة</strong><Link href="/account">حسابي</Link><Link href="/demo/operations">العمليات</Link><Link href="/demo/owner">الإدارة</Link></div><div className="footer-demo-note"><span className="footer-note-icon"><Icon name="shield" /></span><p>تُحفظ اختياراتك في هذا المتصفح فقط.</p></div></div><div className="page-container footer-bottom"><span>© {state.settings.displayName || "AN"}</span><span>خدمات منزلية بتفاصيل أوضح</span></div></footer> : <div className="admin-disclaimer page-container"><Notice>التغييرات هنا محفوظة على هذا الجهاز فقط.</Notice></div>}
+      {!isAdmin && !isCustomerWorkspace ? <footer className="site-footer"><div className="page-container footer-main"><div className="footer-brand"><Link className="brand-lockup" href="/"><span className="brand-mark">{state.settings.displayName || "AN"}</span><span className="brand-name">خدمات منزلية<span>استقدام وتأجير</span></span></Link><p>{state.settings.footerCopy}</p></div><div className="footer-column"><strong>استكشفي</strong><Link href="/services">الخدمات</Link><Link href="/workers">العاملات</Link><Link href="/book">ابدئي طلبًا</Link></div><div className="footer-column"><strong>مساحة الشركة</strong><Link href="/account">حسابي</Link><Link href="/demo/operations">العمليات</Link><Link href="/demo/owner">الإدارة</Link></div><div className="footer-demo-note"><span className="footer-note-icon"><Icon name="shield" /></span><p>تُحفظ اختياراتك في هذا المتصفح فقط.</p></div></div><div className="page-container footer-bottom"><span>© {state.settings.displayName || "AN"}</span><span>خدمات منزلية بتفاصيل أوضح</span></div></footer> : isAdmin ? <div className="admin-disclaimer page-container"><Notice>التغييرات هنا محفوظة على هذا الجهاز فقط.</Notice></div> : null}
 
       {toast ? <div className="toast-message" role="status"><span><Icon name="check" size={16} /></span>{toast}<button type="button" aria-label="إغلاق الرسالة" onClick={() => setToast("")}><Icon name="close" size={14} /></button></div> : null}
     </div>

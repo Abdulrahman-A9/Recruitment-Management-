@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { DEMO_DATE } from "@/fixtures/demo-data";
 import {
   checkWorkerEligibility,
@@ -19,6 +19,7 @@ export interface PublicPageProps {
   onRoleChange: (role: DemoRole) => void;
   onSubmitRequest: (input: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string; customerName: string; customerContact: string; paymentMethod?: PaymentMethod }) => string | null;
   onRequestReturn: (orderId: string) => void;
+  onPreviewPayment: (orderId: string) => void;
   onSendMessage: (message: string) => void;
   onToast: (message: string) => void;
 }
@@ -40,7 +41,7 @@ function requestLabel(status: RequestStatus) {
 }
 
 function PublicServiceCard({ service }: { service: ServiceOffering }) {
-  const target = service.category === "recruitment" ? `/book/${service.id}` : `/book/${service.id}`;
+  const target = service.category === "recruitment" ? `/book/${service.id}` : `/workers?service=${encodeURIComponent(service.id)}`;
   return (
     <article className={`service-card service-card-editorial service-card-${service.id}`}>
       <Link href={target} className={`service-card-media service-scene-${service.id}`} aria-label={`اكتشفي ${service.name}`} />
@@ -48,7 +49,7 @@ function PublicServiceCard({ service }: { service: ServiceOffering }) {
         <div className="service-card-top"><span className="service-index">{service.duration}</span><Icon name="arrow" size={18} /></div>
         <h3>{service.name}</h3>
         <p>{service.description}</p>
-        <div className="service-card-bottom"><span>{service.illustrativePrice ? `يبدأ من ${service.illustrativePrice.toLocaleString("en-US")} ر.س` : "التفاصيل حسب الطلب"}</span><Link href={target} className="text-link">اكتشفي الخدمة <Icon name="arrow" size={15} /></Link></div>
+        <div className="service-card-bottom"><span>{service.illustrativePrice ? `يبدأ من ${service.illustrativePrice.toLocaleString("en-US")} ر.س` : "التفاصيل حسب الطلب"}</span><Link href={target} className="text-link">{service.category === "recruitment" ? "ابدئي الطلب" : "اختاري عاملة"} <Icon name="arrow" size={15} /></Link></div>
       </div>
     </article>
   );
@@ -62,9 +63,10 @@ function WorkerCard({ worker, state, periodStart, periodEnd, serviceId }: {
   serviceId: string;
 }) {
   const result = checkWorkerEligibility(worker, serviceId, periodStart, periodEnd);
+  const profileHref = `/workers/${worker.id}?service=${encodeURIComponent(serviceId)}`;
   return (
     <article className="worker-card">
-      <Link href={`/workers/${worker.id}`} className="worker-card-image-link" aria-label={`عرض ملف ${worker.name}`}>
+      <Link href={profileHref} className="worker-card-image-link" aria-label={`عرض ملف ${worker.name}`}>
         <Portrait worker={worker} />
       </Link>
       <div className="worker-card-body">
@@ -72,7 +74,7 @@ function WorkerCard({ worker, state, periodStart, periodEnd, serviceId }: {
         <p className="worker-meta">{worker.nationality} <span>·</span> خبرة {worker.experienceYears} سنوات</p>
         <div className="tag-row">{worker.skills.slice(0, 2).map((skill) => <span className="skill-tag" key={skill}>{skill}</span>)}</div>
         <WorkerEligibility result={result} />
-        <div className="worker-card-footer"><span>{serviceById(state.services, serviceId)?.name ?? "الخدمة"} · {formatDemoDate(periodStart)} – {formatDemoDate(periodEnd)}</span><Link className="worker-profile-cta" href={`/workers/${worker.id}`}>عرض الملف</Link></div>
+        <div className="worker-card-footer"><span>{serviceById(state.services, serviceId)?.name ?? "الخدمة"} · {formatDemoDate(periodStart)} – {formatDemoDate(periodEnd)}</span><Link className="worker-profile-cta" href={profileHref}>عرض الملف</Link></div>
       </div>
     </article>
   );
@@ -158,23 +160,32 @@ function ServicesPage({ state }: { state: DemoState }) {
 
 function WorkersPage({ state }: { state: DemoState }) {
   const initial = defaultPeriod();
+  const visibleServices = state.services.filter((service) => service.visible && service.category !== "recruitment");
   const [search, setSearch] = useState("");
-  const [serviceId, setServiceId] = useState("monthly");
+  const [serviceId, setServiceId] = useState(visibleServices.find((service) => service.id === "monthly")?.id ?? visibleServices[0]?.id ?? "");
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
   const [onlyEligible, setOnlyEligible] = useState(true);
-  const workers = useMemo(() => state.workers.filter((worker) => {
+  useEffect(() => {
+    const requestedService = new URLSearchParams(window.location.search).get("service");
+    if (requestedService && state.services.some((service) => service.id === requestedService && service.visible && service.category !== "recruitment")) {
+      const frame = window.requestAnimationFrame(() => setServiceId(requestedService));
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [state.services]);
+  const currentServiceId = visibleServices.some((service) => service.id === serviceId) ? serviceId : visibleServices[0]?.id ?? "";
+  const workers = state.workers.filter((worker) => {
     const searchMatch = `${worker.name} ${worker.nationality} ${worker.skills.join(" ")} ${worker.reference}`.toLowerCase().includes(search.toLowerCase());
-    const result = checkWorkerEligibility(worker, serviceId, start, end);
+    const result = checkWorkerEligibility(worker, currentServiceId, start, end);
     return searchMatch && (!onlyEligible || result.eligible);
-  }), [state.workers, search, serviceId, start, end, onlyEligible]);
+  });
 
   return (
     <main className="page-container page-content workers-page">
       <div className="workers-page-head"><div><span className="eyebrow">اختاري من ملفات العاملات</span><h1>عاملة تناسب إيقاع منزلك</h1><p>قارني الخبرات والمهارات، ثم حددي الخدمة والفترة لمعرفة نتيجة الأهلية الخاصة باختيارك.</p></div><Link href="/services" className="text-link">استكشاف الخدمات <Icon name="arrow" size={16} /></Link></div>
-      <section className="filter-panel worker-filter-panel" aria-label="بحث وتصفية العاملات"><label className="field search-field"><span>بحث</span><div><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="الاسم أو المهارة" /></div></label><label className="field"><span>الخدمة المطلوبة</span><select value={serviceId} onChange={(event) => setServiceId(event.target.value)}>{state.services.filter((service) => service.visible && service.category !== "recruitment").map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label><label className="field"><span>من تاريخ</span><input type="date" value={start} min={DEMO_DATE} onChange={(event) => setStart(event.target.value)} /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || DEMO_DATE} onChange={(event) => setEnd(event.target.value)} /></label><label className="checkbox-field worker-filter-check"><input type="checkbox" checked={onlyEligible} onChange={(event) => setOnlyEligible(event.target.checked)} /><span>إظهار المؤهلات لهذه الفترة</span></label></section>
-      <div className="catalog-summary"><span><strong>{workers.length}</strong> من {state.workers.length} ملفات العاملات</span><span>نتيجة مرتبطة بـ {serviceById(state.services, serviceId)?.name} · {formatDemoDate(start)} – {formatDemoDate(end)}</span></div>
-      {workers.length ? <div className="worker-grid">{workers.map((worker) => <WorkerCard key={worker.id} worker={worker} state={state} periodStart={start} periodEnd={end} serviceId={serviceId} />)}</div> : <EmptyState title="ما لقينا ملفات مطابقة" description="جرّب إزالة بعض عوامل التصفية أو توسيع الفترة." action={<button type="button" className="button button-outline" onClick={() => { setSearch(""); setOnlyEligible(false); }}>مسح عوامل التصفية</button>} />}
+      <section className="filter-panel worker-filter-panel" aria-label="بحث وتصفية العاملات"><label className="field search-field"><span>بحث</span><div><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="الاسم أو المهارة" /></div></label><label className="field"><span>الخدمة المطلوبة</span><select value={currentServiceId} onChange={(event) => setServiceId(event.target.value)}>{visibleServices.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label><label className="field"><span>من تاريخ</span><input type="date" value={start} min={DEMO_DATE} onChange={(event) => setStart(event.target.value)} /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || DEMO_DATE} onChange={(event) => setEnd(event.target.value)} /></label><label className="checkbox-field worker-filter-check"><input type="checkbox" checked={onlyEligible} onChange={(event) => setOnlyEligible(event.target.checked)} /><span>إظهار المؤهلات لهذه الفترة</span></label></section>
+      <div className="catalog-summary"><span><strong>{workers.length}</strong> من {state.workers.length} ملفات العاملات</span><span>نتيجة مرتبطة بـ {serviceById(state.services, currentServiceId)?.name ?? "لا توجد خدمة ظاهرة"} · {formatDemoDate(start)} – {formatDemoDate(end)}</span></div>
+      {workers.length ? <div className="worker-grid">{workers.map((worker) => <WorkerCard key={worker.id} worker={worker} state={state} periodStart={start} periodEnd={end} serviceId={currentServiceId} />)}</div> : <EmptyState title="ما لقينا ملفات مطابقة" description={visibleServices.length ? "جرّب إزالة بعض عوامل التصفية أو توسيع الفترة." : "لا توجد خدمة ظاهرة للاختيار حاليًا."} action={<button type="button" className="button button-outline" onClick={() => { setSearch(""); setOnlyEligible(false); }}>مسح عوامل التصفية</button>} />}
     </main>
   );
 }
@@ -186,12 +197,49 @@ function WorkerProfilePage({ path, state }: { path: string; state: DemoState }) 
   const [serviceId, setServiceId] = useState(worker?.serviceIds.find((id) => id === "monthly") ?? worker?.serviceIds[0] ?? "monthly");
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
-  const result = worker ? checkWorkerEligibility(worker, serviceId, start, end) : undefined;
+  const availableServices = worker ? state.services.filter((service) => service.visible && worker.serviceIds.includes(service.id) && service.category !== "recruitment") : [];
+  useEffect(() => {
+    const requestedService = new URLSearchParams(window.location.search).get("service");
+    const isAvailable = Boolean(requestedService && state.services.some((service) => service.id === requestedService && service.visible && service.category !== "recruitment" && worker?.serviceIds.includes(service.id)));
+    if (requestedService && isAvailable) {
+      const frame = window.requestAnimationFrame(() => setServiceId(requestedService));
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [state.services, worker?.id, worker?.serviceIds]);
+  const currentServiceId = availableServices.some((service) => service.id === serviceId) ? serviceId : availableServices[0]?.id ?? "";
+  const result = worker && currentServiceId
+    ? checkWorkerEligibility(worker, currentServiceId, start, end)
+    : { eligible: false, reason: availableServices.length ? "اختاري خدمة ظاهرة لعرض الأهلية." : "لا توجد خدمة متاحة لهذا الملف حاليًا." };
   if (!worker) return <main className="page-container page-content"><EmptyState title="الملف غير موجود" description="لم نعثر على الملف المطلوب." action={<Link href="/workers" className="button button-primary">العودة للعاملات</Link>} /></main>;
+  const bookingHref = `/book/${currentServiceId}/${worker.id}`;
+  const bookingAction = result?.eligible ? <Link href={bookingHref} className="button button-primary button-wide">متابعة طلب هذه العاملة <Icon name="arrow" /></Link> : <button type="button" className="button button-primary button-wide" onClick={() => document.getElementById("profile-availability")?.scrollIntoView({ behavior: "smooth", block: "center" })}>راجعي الخدمة والفترة <Icon name="arrow" /></button>;
   return (
-    <main className="page-container page-content worker-profile-page">
+    <main className="page-container page-content worker-profile-v2">
       <div className="breadcrumbs"><Link href="/workers">العاملات</Link><Icon name="chevron" size={14} /><span>{worker.name}</span></div>
-      <div className="profile-layout"><div className="profile-portrait-wrap"><Portrait worker={worker} size="large" /></div><section className="profile-copy"><div className="eyebrow">{worker.reference}</div><h1>{worker.name}</h1><p className="profile-lead">{worker.bio}</p><div className="profile-highlights"><div><span>الجنسية</span><strong>{worker.nationality}</strong></div><div><span>الخبرة</span><strong>{worker.experienceYears} سنوات</strong></div><div><span>اللغات</span><strong>{worker.languages.join("، ")}</strong></div></div><div className="profile-skills"><span className="field-static-label">المهارات</span><div className="tag-row">{worker.skills.map((skill) => <span className="skill-tag" key={skill}>{skill}</span>)}</div></div><section id="eligibility" className="profile-availability"><div><span className="eyebrow">نتيجة الفترة المختارة</span><p>تُراجع الأهلية بحسب الخدمة والمدة والجاهزية والتعارضات.</p></div><div className="form-grid-three"><label className="field"><span>الخدمة</span><select value={serviceId} onChange={(event) => setServiceId(event.target.value)}>{state.services.filter((service) => service.visible && worker.serviceIds.includes(service.id) && service.category !== "recruitment").map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label><label className="field"><span>من تاريخ</span><input type="date" min={DEMO_DATE} value={start} onChange={(event) => setStart(event.target.value)} /></label><label className="field"><span>إلى تاريخ</span><input type="date" min={start || DEMO_DATE} value={end} onChange={(event) => setEnd(event.target.value)} /></label></div>{result ? <WorkerEligibility result={result} /> : null}<Link aria-disabled={!result?.eligible} className={`button button-primary ${!result?.eligible ? "button-unavailable" : ""}`} href={result?.eligible ? `/book/${serviceId}/${worker.id}` : "#eligibility"} onClick={(event) => { if (!result?.eligible) { event.preventDefault(); document.getElementById("eligibility")?.scrollIntoView({ behavior: "smooth", block: "center" }); } }}>متابعة الطلب <Icon name="arrow" /></Link></section><Link href="/workers" className="text-link">العودة إلى العاملات <Icon name="arrow" size={15} /></Link></section></div>
+      <header className="worker-profile-hero">
+        <div className="worker-profile-portrait"><Portrait worker={worker} size="large" /><span className="profile-photo-note">صورة توضيحية ضمن بيانات العرض</span></div>
+        <div className="worker-profile-overview">
+          <span className="eyebrow">ملف تعريفي · {worker.reference}</span>
+          <h1>{worker.name}</h1>
+          <p className="worker-profile-lead">{worker.bio}</p>
+          <div className="worker-profile-stat-grid">
+            <div><span>الجنسية</span><strong>{worker.nationality}</strong></div>
+            <div><span>الخبرة</span><strong>{worker.experienceYears} سنوات</strong></div>
+            <div><span>اللغات</span><strong>{worker.languages.join("، ")}</strong></div>
+          </div>
+          <section className="worker-profile-skills"><div><span className="eyebrow">مجالات الخبرة</span><h2>المهارات المتاحة في الملف</h2></div><div className="tag-row">{worker.skills.map((skill) => <span className="skill-tag" key={skill}>{skill}</span>)}</div></section>
+        </div>
+        <aside className="profile-booking-card"><span className="eyebrow">ابدئي بطلب</span><h2>اختاري خدمة وفترة</h2><p>تُعرض نتيجة الأهلية بناءً على الملف والخدمة والفترة فقط، ثم يراجع الفريق الطلب.</p><div className="profile-booking-result">{result?.eligible ? <><span className="profile-result-dot profile-result-ready" /><strong>لا يظهر تعارض في الفحص الحالي</strong></> : <><span className="profile-result-dot profile-result-blocked" /><strong>{result?.reason ?? "اختاري خدمة وفترة لعرض النتيجة."}</strong></>}</div>{bookingAction}<small>النتيجة لا تمثل تأكيدًا للحجز أو التخصيص.</small></aside>
+      </header>
+      <div className="worker-profile-content-grid">
+        <div className="worker-profile-sections">
+          <section className="panel-card profile-content-card"><span className="eyebrow">نبذة</span><h2>عن {worker.name}</h2><p>{worker.bio}</p><p>تُعرض المعلومات المتاحة في هذا الملف فقط. تفاصيل الخدمة والتوفر النهائي تحدد بعد مراجعة الشركة للطلب.</p></section>
+          <section className="panel-card profile-content-card"><span className="eyebrow">اللغات</span><h2>التواصل</h2><div className="profile-languages">{worker.languages.map((language) => <span key={language}><Icon name="message" size={17} />{language}</span>)}</div></section>
+          <section id="profile-availability" className="panel-card profile-availability-card"><div className="profile-availability-heading"><div><span className="eyebrow">فحص أولي</span><h2>اختاري الخدمة والفترة</h2><p>النتيجة تُعاد قراءتها عند متابعة الطلب، وقد تتغير بعد مراجعة الشركة.</p></div><span className="profile-availability-icon"><Icon name="calendar" size={21} /></span></div><div className="profile-availability-form"><label className="field"><span>الخدمة</span><select value={currentServiceId} onChange={(event) => setServiceId(event.target.value)}>{availableServices.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label><label className="field"><span>من تاريخ</span><input type="date" min={DEMO_DATE} value={start} onChange={(event) => setStart(event.target.value)} /></label><label className="field"><span>إلى تاريخ</span><input type="date" min={start || DEMO_DATE} value={end} onChange={(event) => setEnd(event.target.value)} /></label></div><WorkerEligibility result={result} /><div className="availability-criteria"><span><Icon name="check" size={15} /> نوع الخدمة</span><span><Icon name="calendar" size={15} /> الفترة المحددة</span><span><Icon name="shield" size={15} /> الجاهزية والتعارض</span></div></section>
+        </div>
+        <aside className="profile-side-panel"><div className="profile-side-mark"><Icon name="users" /></div><span className="eyebrow">ما الذي تشمله النتيجة؟</span><h2>فحص مرتبط باختيارك</h2><ul><li>توافق الملف مع الخدمة المحددة.</li><li>جاهزية الملف للفترة المطلوبة.</li><li>وجود تعارضات أو حيازة فعلية قائمة.</li></ul><Notice>طلبك لا ينشئ تخصيصًا. وإذا سبق تخصيص الملف، يلزم التحقق من العودة الفعلية قبل إعادة النظر في إتاحته.</Notice><Link href="/account/support" className="text-link">تحتاجين مساعدة؟ <Icon name="arrow" size={15} /></Link></aside>
+      </div>
+      <div className="profile-mobile-action">{bookingAction}</div>
     </main>
   );
 }
@@ -319,25 +367,62 @@ function LoginPage({ onRoleChange }: Pick<PublicPageProps, "onRoleChange">) {
   return <main className="page-container page-content login-content"><div className="login-card"><div className="login-symbol"><span>AN</span></div><div className="eyebrow">مرحبًا بك</div><h1>اختاري مساحة العمل</h1><p>انتقلي إلى حساب العميل أو أدوات إدارة الشركة.</p><div className="login-options"><button type="button" onClick={() => continueAs("customer")}><span className="option-icon"><Icon name="home" /></span><span><strong>حساب العميل</strong><small>الطلبات والمتابعة والدعم</small></span><Icon name="arrow" /></button><button type="button" onClick={() => continueAs("operations")}><span className="option-icon"><Icon name="grid" /></span><span><strong>فريق العمليات</strong><small>الطلبات والجدولة والعودة</small></span><Icon name="arrow" /></button><button type="button" onClick={() => continueAs("owner")}><span className="option-icon"><Icon name="sparkle" /></span><span><strong>إدارة الشركة</strong><small>المؤشرات والخدمات والمحتوى</small></span><Icon name="arrow" /></button></div><Notice>هذه الجلسة محلية؛ لا يتم التحقق من حساب أو صلاحيات.</Notice><Link href="/" className="text-link">العودة إلى الموقع</Link></div></main>;
 }
 
+function customerOrderGroup(order: DemoState["orders"][number]) {
+  if (order.status === "finished" || order.status === "cancelled" || order.assignmentStatus === "ended") return "closed";
+  if (order.status === "active" || order.assignmentStatus === "active") return "active";
+  return "upcoming";
+}
+
 function AccountPage({ state, onRequestReturn }: Pick<PublicPageProps, "state" | "onRequestReturn">) {
-  const customerOrders = state.orders.filter((order) => order.createdByCurrentCustomer || order.id === "AN-2504" || order.id === "AN-2497");
-  const openOrders = customerOrders.filter((order) => order.status === "submitted" || order.status === "under_review").length;
-  const activeOrders = customerOrders.filter((order) => order.assignmentStatus === "active").length;
+  const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const sampleCustomerName = state.orders.find((order) => order.id === "AN-2504")?.customerName;
+  const customerOrders = state.orders.filter((order) => order.createdByCurrentCustomer || order.customerName === sampleCustomerName);
+  const awaitingReview = customerOrders.filter((order) => order.status === "submitted" || order.status === "under_review").length;
+  const activeOrders = customerOrders.filter((order) => customerOrderGroup(order) === "active").length;
+  const pendingReturns = state.returnTasks.filter((task) => task.status === "pending" && customerOrders.some((order) => order.id === task.orderId)).length;
+  const groups = [
+    { id: "upcoming", title: "طلبات قيد المتابعة", description: "الطلبات التي تنتظر المراجعة أو خطوة قادمة.", orders: customerOrders.filter((order) => customerOrderGroup(order) === "upcoming") },
+    { id: "active", title: "خدمات جارية", description: "خدمات لديها تخصيص فعلي قائم.", orders: customerOrders.filter((order) => customerOrderGroup(order) === "active") },
+    { id: "closed", title: "سجل الطلبات السابقة", description: "الطلبات المكتملة أو الملغاة.", orders: customerOrders.filter((order) => customerOrderGroup(order) === "closed") },
+  ];
+  const visibleGroups = groups.filter((group) => filter === "all" || group.id === filter).map((group) => ({
+    ...group,
+    orders: group.orders.filter((order) => `${order.id} ${serviceById(state.services, order.serviceId)?.name ?? ""} ${order.customerName} ${state.workers.find((worker) => worker.id === order.requestedWorkerId)?.name ?? ""}`.toLowerCase().includes(search.trim().toLowerCase())),
+  }));
+  const orderCount = customerOrders.length;
   return (
-    <main className="page-container page-content customer-account">
-      <div className="account-welcome"><div><span className="eyebrow">مساحة العميل</span><h1>مرحبًا بعودتك</h1><p>كل طلباتك وتفاصيل خدمتك في مكان واحد.</p></div><Link href="/book" className="button button-primary">طلب خدمة جديدة <Icon name="arrow" /></Link></div>
-      <div className="account-summary"><article><span>إجمالي الطلبات</span><strong>{customerOrders.length}</strong><small>طلباتك المسجلة</small></article><article><span>بانتظار المراجعة</span><strong>{openOrders}</strong><small>تحديثاتك الأخيرة</small></article><article><span>خدمات جارية</span><strong>{activeOrders}</strong><small>تابعي تفاصيل الخدمة</small></article></div>
-      <div className="customer-dashboard-grid">
-        <section className="panel-card customer-orders-panel"><div className="panel-heading"><div><div className="eyebrow">سجل الطلبات</div><h2>طلباتك</h2></div><Link href="/services" className="text-link">اكتشفي الخدمات <Icon name="arrow" size={16} /></Link></div>
-          {customerOrders.length ? <div className="customer-order-list">{customerOrders.map((order) => { const service = serviceById(state.services, order.serviceId); const worker = state.workers.find((item) => item.id === order.requestedWorkerId); const task = state.returnTasks.find((item) => item.orderId === order.id); return <article className="customer-order-card" key={order.id}><div className="customer-order-top"><span className="order-id-mark"><Icon name="file" /></span><div className="customer-order-name"><span>{order.id}</span><strong>{service?.name ?? "طلب خدمة"}</strong></div><Badge tone={order.status === "active" ? "warning" : order.status === "finished" ? "success" : "neutral"}>{requestLabel(order.status)}</Badge></div><div className="customer-order-meta"><span>{formatDemoDate(order.periodStart)}{order.periodEnd ? " — " + formatDemoDate(order.periodEnd) : ""}</span><span>{worker ? worker.name : "لم يتم اختيار عاملة"}</span></div><div className="customer-order-bottom">{order.assignmentStatus === "active" ? <button type="button" className="text-button" disabled={task?.status === "pending"} onClick={() => onRequestReturn(order.id)}>{task?.status === "pending" ? "طلب العودة لدى الفريق" : "طلب مراجعة العودة"}</button> : <span className="customer-order-payment">الدفع: لم يتم التحصيل</span>}<Link href={"/account/orders/" + order.id} className="text-link">تفاصيل الطلب <Icon name="arrow" size={15} /></Link></div></article>; })}</div> : <EmptyState title="لا توجد طلبات بعد" description="ابدئي باختيار الخدمة التي تناسب احتياجك." action={<Link href="/services" className="button button-primary">استكشاف الخدمات</Link>} />}
-          <Notice tone="warning">طلب العودة لا يثبت الاستلام الفعلي ولا يغيّر حالة العاملة.</Notice>
+    <main className="page-container page-content customer-account-v2">
+      <header className="customer-dashboard-hero"><div><span className="eyebrow">مساحة العميل</span><h1>أهلًا بك، {customerOrders.find((order) => order.createdByCurrentCustomer)?.customerName?.split(" ")[0] ?? "عميلتنا"}</h1><p>راجعي طلباتك وخطوتها التالية من مساحة واحدة.</p><div className="customer-dashboard-hero-note"><Icon name="shield" size={16} /><span>حالات الطلب والعقد والدفع والتسليم معروضة كلٌ على حدة.</span></div></div><Link href="/services" className="button button-primary">اختيار خدمة <Icon name="arrow" /></Link></header>
+      <section className="customer-dashboard-stats" aria-label="ملخص الحساب"><article className="customer-dashboard-stat customer-stat-total"><span>كل الطلبات</span><strong>{orderCount}</strong><small>سجل هذه المساحة</small></article><article className="customer-dashboard-stat"><span>بانتظار المراجعة</span><strong>{awaitingReview}</strong><small>تحديث حالة الطلب فقط</small></article><article className="customer-dashboard-stat"><span>خدمات جارية</span><strong>{activeOrders}</strong><small>لها تخصيص فعلي قائم</small></article><article className="customer-dashboard-stat"><span>طلبات عودة معلّقة</span><strong>{pendingReturns}</strong><small>تنتظر تحقق الفريق</small></article></section>
+      <div className="customer-account-work-grid">
+         <section id="requests" className="customer-history-section">
+          <div className="customer-history-heading"><div><span className="eyebrow">سجل الخدمة</span><h2>طلباتك في مكان واحد</h2><p>افتحي أي سجل لمراجعة تفاصيله وخطواته.</p></div><Link href="/account/support" className="customer-help-link"><Icon name="message" size={18} /><span>مركز المساعدة</span><Icon name="arrow" size={14} /></Link></div>
+          <div className="customer-order-toolbar"><div className="customer-order-filters" role="group" aria-label="تصفية الطلبات">{[{ id: "all", title: "الكل", count: orderCount }, { id: "upcoming", title: "قيد المتابعة", count: groups[0].orders.length }, { id: "active", title: "جارية", count: groups[1].orders.length }, { id: "closed", title: "سابقة", count: groups[2].orders.length }].map((item) => <button type="button" key={item.id} aria-pressed={filter === item.id} className={filter === item.id ? "customer-filter-active" : ""} onClick={() => setFilter(item.id)}>{item.title}<span>{item.count}</span></button>)}</div><label className="customer-order-search"><Icon name="search" size={17} /><span className="sr-only">بحث في الطلبات</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="رقم الطلب أو الخدمة" /></label></div>
+          <div className="customer-history-groups">{visibleGroups.map((group) => <section className="customer-history-group" key={group.id}><div className="customer-history-group-heading"><div><h3>{group.title}</h3><p>{group.description}</p></div><span>{group.orders.length} طلب</span></div>{group.orders.length ? <div className="customer-history-list">{group.orders.map((order) => {
+            const service = serviceById(state.services, order.serviceId);
+            const worker = state.workers.find((item) => item.id === order.requestedWorkerId);
+            const task = state.returnTasks.find((item) => item.orderId === order.id);
+            const isActive = customerOrderGroup(order) === "active";
+            const nextStep = order.status === "submitted" ? "بانتظار مراجعة الشركة" : order.status === "under_review" ? "الفريق يراجع الطلب" : order.status === "approved" ? "تُستكمل التفاصيل كلٌ على حدة" : order.status === "active" ? "الخدمة جارية" : order.status === "finished" ? "اكتملت الخدمة" : "أُغلق الطلب";
+            return <article className="customer-history-card" key={order.id}>
+              <div className="history-card-main"><span className={`history-status-mark history-status-${group.id}`}><Icon name={group.id === "active" ? "users" : group.id === "closed" ? "check" : "file"} size={19} /></span><div className="history-card-title"><div><span className="history-order-id">{order.id}</span><Badge tone={order.status === "active" ? "warning" : order.status === "finished" ? "success" : order.status === "cancelled" ? "neutral" : "dark"}>{requestLabel(order.status)}</Badge></div><h4>{service?.name ?? "طلب خدمة"}</h4><p>{worker ? `${worker.name} · ${worker.nationality}` : "لم يُحدد ملف عاملة"}</p></div><Link href={`/account/orders/${order.id}`} className="history-open-link">فتح الطلب <Icon name="arrow" size={15} /></Link></div>
+              <div className="history-card-details"><span><small>الفترة المطلوبة</small><strong>{order.periodStart ? `${formatDemoDate(order.periodStart)}${order.periodEnd ? ` — ${formatDemoDate(order.periodEnd)}` : ""}` : "تُحدد بعد مراجعة الطلب"}</strong></span><span><small>الخطوة التالية</small><strong>{nextStep}</strong></span><span><small>العقد</small><strong>{order.contractStatus === "none" ? "لا يوجد عقد مسجل" : order.contractStatus === "approved" ? "حالة العقد: معتمد في السجل" : "حالة العقد: " + order.contractStatus}</strong></span><span><small>الدفع</small><strong>{order.paymentStatus === "not_started" ? "لم يتم التحصيل" : "حالة الدفع: " + order.paymentStatus}</strong></span></div>
+              {order.assignmentStatus === "planned" && worker?.reservations.some((reservation) => reservation.risk && reservation.status === "confirmed") ? <div className="history-risk-note"><Icon name="warning" size={16} /><span>الحجز المؤكد محفوظ، والتسليم المتعارض متوقف حتى التحقق من العودة والجاهزية.</span></div> : null}
+              <div className="history-card-footer"><span className="history-value"><small>قيمة العرض</small><strong>{order.totalLabel}</strong><em>توضيحية وليست مبلغًا مستحقًا</em></span><div className="history-card-actions">{isActive && order.actualReturnStatus === "with_customer" ? <button type="button" className="text-button" disabled={task?.status === "pending"} onClick={() => onRequestReturn(order.id)}>{task?.status === "pending" ? "بانتظار تحقق الفريق" : task?.status === "rejected" ? "إعادة طلب مراجعة العودة" : "إبلاغ الفريق بانتهاء الخدمة"}</button> : null}<Link href={`/account/orders/${order.id}`} className="button button-outline">التفاصيل الكاملة <Icon name="arrow" size={15} /></Link></div></div>
+            </article>;
+          })}</div> : <div className="customer-history-empty"><span><Icon name="file" size={22} /></span><strong>{search ? "لا توجد طلبات مطابقة" : "لا توجد طلبات في هذا القسم"}</strong><p>{search ? "غيّري كلمات البحث أو اختاري تصنيفًا آخر." : "ستظهر الطلبات هنا بعد إرسالها من مسار الخدمة."}</p>{!search && group.id === "upcoming" ? <Link href="/services" className="button button-primary">استكشاف الخدمات <Icon name="arrow" /></Link> : null}</div>}</section>)}</div>
         </section>
-        <aside className="customer-account-aside"><article className="account-aside-feature"><span className="aside-mark"><Icon name="sparkle" /></span><span className="eyebrow">خطوتك التالية</span><h2>خدمة جديدة؟</h2><p>اختاري الخدمة والفترة، ثم تابعي حالة الطلب من حسابك.</p><Link href="/services" className="button button-light">استكشاف الخدمات <Icon name="arrow" /></Link></article><article className="account-aside-card"><Icon name="message" /><div><strong>تحتاجين مساعدة؟</strong><p>اكتبي رسالتك لفريق العناية.</p><Link href="/account/support" className="text-link">مركز المساعدة <Icon name="arrow" size={14} /></Link></div></article><div className="account-local-note"><Icon name="shield" size={17} /> معلومات هذه الجلسة محفوظة على هذا الجهاز.</div></aside>
+        <aside className="customer-account-aside-v2"><section className="account-next-step-card"><div className="account-next-step-icon"><Icon name="calendar" size={21} /></div><span className="eyebrow">خطوتك التالية</span><h2>{awaitingReview ? "طلبك لدى الفريق" : "اختاري ما يناسبك"}</h2><p>{awaitingReview ? "تابعي حالة الطلب من هنا. المراجعة لا تنشئ عقدًا أو دفعًا تلقائيًا." : "استعرضي الخدمات ثم اختاري ملفًا وفترة لطلب المراجعة."}</p><Link href={awaitingReview ? `/account/orders/${customerOrders.find((order) => order.status === "submitted" || order.status === "under_review")?.id}` : "/services"} className="button button-primary button-wide">{awaitingReview ? "متابعة آخر طلب" : "استعراض الخدمات"} <Icon name="arrow" /></Link></section>
+          <section className="account-help-card"><div className="account-help-icon"><Icon name="message" size={19} /></div><div><span className="eyebrow">مركز المساعدة</span><h3>هل تحتاجين مساعدة؟</h3><p>اكتبي رسالة ضمن هذه الجلسة واربطِيها بسياق طلبك.</p><Link href="/account/support" className="text-link">فتح الرسائل <Icon name="arrow" size={14} /></Link></div></section>
+          <section className="account-truth-card"><Icon name="shield" size={18} /><div><strong>تحديثات واضحة</strong><p>طلب العودة يسجل مطالبة فقط. لا يثبت الاستلام المادي أو يحرر العاملة.</p></div></section>
+          <Link href="/" className="account-return-site"><Icon name="home" size={16} /> العودة إلى الموقع</Link>
+        </aside>
       </div>
     </main>
   );
 }
-function CustomerOrderPage({ path, state, onRequestReturn }: Pick<PublicPageProps, "path" | "state" | "onRequestReturn">) {
+function CustomerOrderPage({ path, state, onRequestReturn, onPreviewPayment }: Pick<PublicPageProps, "path" | "state" | "onRequestReturn" | "onPreviewPayment">) {
   const orderId = path.split("/").filter(Boolean).at(-1);
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return <main className="page-container page-content"><EmptyState title="الطلب غير موجود" description="لم نعثر على الطلب المطلوب." action={<Link href="/account" className="button button-primary">العودة إلى حسابي</Link>} /></main>;
@@ -346,22 +431,48 @@ function CustomerOrderPage({ path, state, onRequestReturn }: Pick<PublicPageProp
   const task = state.returnTasks.find((item) => item.orderId === order.id);
   const riskyFutureReservation = Boolean(worker && order.assignmentStatus === "planned" && worker.reservations.some((reservation) => reservation.status === "confirmed" && reservation.risk && order.periodStart <= reservation.end && reservation.start <= order.periodEnd));
   const paymentMethod = order.paymentMethod === "mada" ? "مدى" : order.paymentMethod === "visa" ? "بطاقة بنكية" : order.paymentMethod === "apple_pay" ? "Apple Pay" : "لم يتم اختيار وسيلة";
-  const contractLabel = order.contractStatus === "none" ? "لا يوجد عقد" : "سجل بانتظار الإجراء";
-  const paymentLabel = order.paymentStatus === "not_started" ? "لم يتم التحصيل" : "لا توجد عملية مالية متصلة";
+  const contractLabel = order.contractStatus === "none" ? "لا يوجد عقد مسجل" : order.contractStatus === "draft" ? "مسودة في سجل العرض" : order.contractStatus === "issued" ? "إصدار مسجل" : order.contractStatus === "approved" ? "اعتماد مسجل" : "منتهي في السجل";
+  const paymentLabel = order.paymentStatus === "not_started" ? "لم يبدأ التحصيل" : order.paymentStatus === "pending" ? "قيد المعالجة في السجل" : order.paymentStatus === "paid" ? "مسجل كمدفوع في بيانات العرض" : "غير مكتمل في السجل";
+  const physicalReturn = order.actualReturnStatus === "returned_verified" ? "عودة فعلية موثقة" : order.actualReturnStatus === "with_customer" ? "الحيازة ما زالت مع العميلة" : "لا توجد عودة سابقة";
+  const readiness = order.readinessStatus === "ready" ? "جاهزية مكتملة" : order.readinessStatus === "pending_review" ? "الجاهزية قيد المراجعة" : "الجاهزية محجوبة";
+  const assignment = order.assignmentStatus === "active" ? "تخصيص فعلي قائم" : order.assignmentStatus === "planned" ? "تخصيص مخطط" : order.assignmentStatus === "ended" ? "التخصيص منتهٍ" : "لا يوجد تخصيص فعلي";
+  const requestSteps = [
+    { title: "استلام الطلب", done: true, current: false, note: order.createdLabel },
+    { title: "مراجعة الشركة", done: ["approved", "active", "finished"].includes(order.status), current: order.status === "submitted" || order.status === "under_review", note: order.status === "submitted" ? "بانتظار بدء المراجعة" : order.status === "under_review" ? "قيد المراجعة" : order.status === "cancelled" ? "أُلغي الطلب" : "تم تجاوز المراجعة" },
+    { title: "حالة الطلب", done: order.status !== "submitted" && order.status !== "under_review", current: false, note: requestLabel(order.status) },
+  ];
+  const facts = [
+    { title: "الطلب", value: requestLabel(order.status), note: `رقم ${order.id} · ${order.createdLabel}`, icon: "file" },
+    { title: "العقد", value: contractLabel, note: "حالة مستقلة؛ لا يوجد توقيع إلكتروني", icon: "file" },
+    { title: "الدفع", value: paymentLabel, note: order.paymentMethod ? `وسيلة مختارة للمعاينة: ${paymentMethod}` : "لا توجد وسيلة مختارة", icon: "wallet" },
+    { title: "موعد التسليم", value: order.deliveryStatus === "scheduled" ? "مسجل في الحالة" : "غير مجدول", note: "الموعد المخطط لا يثبت التسليم الفعلي", icon: "calendar" },
+    { title: "التسليم الفعلي", value: order.handoverStatus === "handed_over" ? "تم تسجيل التسليم الفعلي" : "لم يُسجل التسليم الفعلي", note: "حقيقة منفصلة عن الموعد", icon: "check" },
+    { title: "تخصيص العاملة", value: assignment, note: worker ? `${worker.name} · ${worker.nationality}` : "لم يُحدد ملف بعينه", icon: "users" },
+    { title: "العودة الفعلية", value: physicalReturn, note: task?.status === "pending" ? "طلب العميل قيد تحقق الفريق فقط" : task?.status === "rejected" ? "لم يثبت الاستلام في المراجعة السابقة" : task?.status === "verified" ? "تم تسجيل الاستلام الفعلي" : "طلب العودة لا يثبت الاستلام", icon: "shield" },
+    { title: "الجاهزية", value: readiness, note: "مراجعة مستقلة قبل إعادة التخصيص", icon: "check" },
+  ];
+  const nextAction = order.assignmentStatus === "active" && order.actualReturnStatus === "with_customer"
+    ? task?.status === "pending" ? "طلبك وصل إلى الفريق وينتظر التحقق من الاستلام الفعلي." : task?.status === "rejected" ? "يمكنك إعادة طلب مراجعة العودة." : "أبلغي الفريق إذا انتهت الخدمة؛ الطلب لا يثبت الاستلام."
+    : order.status === "submitted" || order.status === "under_review" ? "طلبك بانتظار مراجعة الشركة. لا يوجد إجراء مطلوب منك الآن." : "راجعي حالات الطلب والعقد والدفع والتسليم كلًا على حدة.";
   return (
-    <main className="page-container page-content order-details-page">
+    <main className="page-container page-content customer-order-workspace">
       <div className="breadcrumbs"><Link href="/account">حسابي</Link><Icon name="chevron" size={14} /><span>{order.id}</span></div>
-      <header className="order-detail-heading"><div><span className="eyebrow">{order.id}</span><h1>{service?.name ?? "طلب خدمة"}</h1><p>{order.periodStart ? formatDemoDate(order.periodStart) + (order.periodEnd ? " — " + formatDemoDate(order.periodEnd) : "") : "بانتظار تحديد التفاصيل"}</p></div><Badge tone={order.status === "active" ? "warning" : order.status === "finished" ? "success" : "neutral"}>{requestLabel(order.status)}</Badge></header>
-      {riskyFutureReservation ? <Notice tone="warning"><strong>التزام مستقبلي محفوظ ومعرّض للخطر.</strong> لا يُلغى الحجز السابق؛ {worker?.physicalStatus === "with_customer" ? "يبقى التسليم متوقفًا حتى التحقق من العودة الفعلية ومراجعة الجاهزية." : "تم توثيق العودة؛ وتبقى الجاهزية التشغيلية قيد المراجعة قبل استئناف التسليم."}</Notice> : null}
-      <section className="order-truth-grid">
-        <article className="truth-card"><span className="truth-icon"><Icon name="file" /></span><small>الطلب</small><strong>{requestLabel(order.status)}</strong><span>أُنشئ: {order.createdLabel}</span></article>
-        <article className="truth-card"><span className="truth-icon"><Icon name="file" /></span><small>العقد</small><strong>{contractLabel}</strong><span>مستقل عن الطلب والدفع</span></article>
-        <article className="truth-card"><span className="truth-icon"><Icon name="wallet" /></span><small>الدفع</small><strong>{paymentLabel}</strong><span>{order.paymentMethod ? "الوسيلة المختارة: " + paymentMethod : "لا توجد بوابة دفع متصلة"}</span></article>
-        <article className="truth-card"><span className="truth-icon"><Icon name="users" /></span><small>تخصيص العاملة</small><strong>{order.assignmentStatus === "active" ? "تخصيص قائم" : order.assignmentStatus === "planned" ? "مخطط" : order.assignmentStatus === "ended" ? "منتهٍ" : "لا يوجد تخصيص"}</strong><span>{worker ? worker.name : "لم يتم اختيار عاملة"}</span></article>
-        <article className="truth-card"><span className="truth-icon"><Icon name="calendar" /></span><small>التسليم</small><strong>{order.deliveryStatus === "handed_over" ? "تم التسليم" : order.deliveryStatus === "scheduled" ? "موعد مجدول" : "غير مجدول"}</strong><span>التسليم مستقل عن فترة الخدمة</span></article>
-        <article className="truth-card"><span className="truth-icon"><Icon name="shield" /></span><small>العودة الفعلية</small><strong>{order.actualReturnStatus === "returned_verified" ? "تم التحقق من الاستلام" : order.actualReturnStatus === "with_customer" ? "الحيازة ما زالت قائمة" : "لا ينطبق"}</strong><span>الجاهزية: {order.readinessStatus === "ready" ? "مكتملة" : order.readinessStatus === "pending_review" ? "قيد المراجعة" : "غير مكتملة"}</span></article>
-      </section>
-      <div className="order-customer-layout"><section className="panel-card order-detail-panel"><div className="panel-heading"><div><span className="eyebrow">تقدم الطلب</span><h2>خطوات المتابعة</h2></div><strong className="order-total-label">{order.totalLabel}</strong></div><div className="timeline"><div className="timeline-step timeline-done"><span><Icon name="check" /></span><div><strong>استلام الطلب</strong><small>{order.createdLabel}</small></div></div><div className={"timeline-step " + (order.status === "under_review" ? "timeline-current" : "")}><span>02</span><div><strong>مراجعة الشركة</strong><small>بانتظار قرار الفريق</small></div></div><div className="timeline-step"><span>03</span><div><strong>العقد والدفع</strong><small>كل منهما يتطلب إجراءً مستقلاً</small></div></div><div className="timeline-step"><span>04</span><div><strong>التسليم الفعلي</strong><small>لا يثبت بمجرد تحديد موعد</small></div></div></div>{order.assignmentStatus === "active" ? <div className="return-request-box"><div><span className="eyebrow">طلب العودة</span><h3>هل تريدين إبلاغ الفريق بانتهاء الخدمة؟</h3><p>الطلب ينشئ مهمة مراجعة فقط ولا يثبت الاستلام أو يحرر التخصيص.</p></div><button type="button" className="button button-outline" disabled={task?.status === "pending"} onClick={() => onRequestReturn(order.id)}>{task?.status === "pending" ? "لدى الفريق للمراجعة" : task?.status === "rejected" ? "إعادة إرسال الطلب" : "طلب مراجعة العودة"}</button></div> : null}<Notice tone={order.actualReturnStatus === "with_customer" ? "warning" : "info"}>{order.actualReturnStatus === "with_customer" ? "الحيازة قائمة حتى التحقق من الاستلام الفعلي. انتهاء المدة لا يغيّر حالة العاملة." : "يظل التخصيص والعودة والجاهزية حالات منفصلة."}</Notice><div className="order-detail-actions"><Link href="/account" className="text-link">العودة إلى طلباتي <Icon name="arrow" size={15} /></Link><span>لن يتم خصم مبلغ من هذا الطلب.</span></div></section><aside className="order-customer-summary"><div className="order-summary-worker">{worker ? <><Portrait worker={worker} size="small" /><span><small>العاملة المختارة</small><strong>{worker.name}</strong></span></> : <><span className="aside-mark"><Icon name="users" /></span><span><small>العاملة</small><strong>لم يتم اختيار عاملة</strong></span></>}</div><div className="order-summary-line"><span>الخدمة</span><strong>{service?.name ?? "طلب خدمة"}</strong></div><div className="order-summary-line"><span>القيمة التقديرية</span><strong>{order.totalLabel}</strong></div><div className="order-summary-line"><span>حالة الدفع</span><strong>{paymentLabel}</strong></div><div className="order-local-note"><Icon name="shield" size={17} /> لا يُرسل الطلب خارج هذا المتصفح.</div></aside></div>
+      <header className="customer-order-hero"><div><span className="eyebrow">ملف الطلب · {order.id}</span><h1>{service?.name ?? "طلب خدمة"}</h1><p>{order.periodStart ? `${formatDemoDate(order.periodStart)}${order.periodEnd ? ` — ${formatDemoDate(order.periodEnd)}` : ""}` : "تُحدد الفترة بعد مراجعة الطلب"}</p></div><div className="order-hero-status"><Badge tone={order.status === "active" ? "warning" : order.status === "finished" ? "success" : order.status === "cancelled" ? "neutral" : "dark"}>{requestLabel(order.status)}</Badge><span>آخر ما في السجل: {order.createdLabel}</span></div></header>
+      {riskyFutureReservation ? <Notice tone="warning"><strong>هذا الحجز المستقبلي محفوظ ومعرّض لخطر تشغيلي.</strong> لا يُلغى الحجز المؤكد. {worker?.physicalStatus === "with_customer" ? "يبقى التسليم المتعارض متوقفًا حتى التحقق من العودة الفعلية ومراجعة الجاهزية." : "العودة موثقة، والجاهزية التشغيلية ما زالت قيد المراجعة."}</Notice> : null}
+      <div className="customer-order-layout-v2">
+        <div className="customer-order-main-v2">
+          <section className="panel-card customer-request-progress"><div className="customer-panel-heading"><div><span className="eyebrow">المسار</span><h2>تقدم الطلب</h2><p>يعرض هذا المسار حالة الطلب فقط، ولا يؤكد خطوات العقد أو الدفع.</p></div><Badge tone={order.status === "active" ? "warning" : order.status === "finished" ? "success" : "neutral"}>{requestLabel(order.status)}</Badge></div><ol className="customer-request-timeline">{requestSteps.map((step, index) => <li className={`${step.done ? "timeline-step-done" : ""} ${step.current ? "timeline-step-current" : ""}`} key={step.title}><span>{step.done ? <Icon name="check" size={16} /> : String(index + 1).padStart(2, "0")}</span><div><strong>{step.title}</strong><small>{step.note}</small></div></li>)}</ol></section>
+          <section className="customer-order-facts-section"><div className="customer-panel-heading"><div><span className="eyebrow">متابعة منفصلة</span><h2>كل حالة في مكانها</h2><p>لا تعني حالة أي عنصر اكتمال العناصر الأخرى.</p></div></div><div className="customer-order-fact-list">{facts.map((fact) => <article className="customer-order-fact" key={fact.title}><span className="order-fact-icon"><Icon name={fact.icon} size={18} /></span><div><strong>{fact.title}</strong><small>{fact.note}</small></div><b>{fact.value}</b>{fact.title === "العقد" ? <Link href={`/account/contracts/${order.id}`} aria-label="عرض حالة العقد">عرض</Link> : null}{fact.title === "تخصيص العاملة" && worker ? <Link href={`/workers/${worker.id}`} aria-label="عرض الملف العام">الملف</Link> : null}</article>)}</div></section>
+          {order.assignmentStatus === "active" && order.actualReturnStatus === "with_customer" ? <section className="customer-return-panel"><div className="return-panel-icon"><Icon name="shield" size={21} /></div><div><span className="eyebrow">طلب مراجعة العودة</span><h2>{task?.status === "pending" ? "طلبك لدى الفريق" : task?.status === "rejected" ? "لم يُثبت الاستلام في المراجعة السابقة" : "هل انتهت الخدمة؟"}</h2><p>{task?.status === "pending" ? "ينتظر الفريق التحقق من الاستلام الفعلي. لا يغيّر الطلب حيازة العاملة." : "يمكنك إبلاغ الفريق بطلب المراجعة. الإبلاغ أو أي رمز لا يثبت الاستلام المادي."}</p></div><button type="button" className="button button-outline" disabled={task?.status === "pending"} onClick={() => onRequestReturn(order.id)}>{task?.status === "pending" ? "بانتظار التحقق" : task?.status === "rejected" ? "إعادة الطلب" : "إبلاغ الفريق"}</button></section> : null}
+           <div className="customer-order-payment-preview"><div><strong>{order.paymentSimulationStatus === "previewed" ? "تم استعراض خيارات الدفع في المعاينة" : "خطوة الدفع غير متصلة"}</strong><small>لا يتم تحصيل أي مبلغ، ولا تتغير حالة الدفع المسجلة.</small></div>{order.paymentSimulationStatus === "previewed" ? <Badge tone="neutral">معاينة فقط</Badge> : <button type="button" className="button button-outline" onClick={() => onPreviewPayment(order.id)}>استعراض خيارات الدفع <Icon name="wallet" size={15} /></button>}</div>
+           <div className="customer-order-detail-actions"><Link href="/account/support" className="button button-outline"><Icon name="message" size={16} /> تواصلي مع مركز المساعدة</Link><Link href="/account" className="text-link">العودة إلى طلباتي <Icon name="arrow" size={15} /></Link></div>
+        </div>
+        <aside className="customer-order-side-v2">
+          <section className="order-side-worker-card">{worker ? <Link href={`/workers/${worker.id}`} className="order-side-worker-link"><Portrait worker={worker} size="small" /><span><small>الملف المختار في الطلب</small><strong>{worker.name}</strong><em>{worker.nationality} · {worker.experienceYears} سنوات خبرة</em></span><Icon name="arrow" size={15} /></Link> : <div className="order-side-worker-link"><span className="order-side-empty-icon"><Icon name="users" /></span><span><small>العاملة</small><strong>لم يتم اختيار ملف</strong><em>لا يوجد تخصيص فعلي</em></span></div>}<div className="order-side-summary"><span>الخدمة</span><strong>{service?.name ?? "طلب خدمة"}</strong></div><div className="order-side-summary"><span>القيمة المعروضة</span><strong>{order.totalLabel}</strong><small>قيمة توضيحية وليست مبلغًا مستحقًا</small></div><div className="order-side-summary"><span>الدفع</span><strong>{paymentLabel}</strong></div><div className="order-side-summary"><span>وسيلة معاينة</span><strong>{order.paymentMethod ? paymentMethod : "غير محددة"}</strong></div></section>
+          <section className="order-side-next"><span className="eyebrow">الخطوة التالية</span><h2>{order.assignmentStatus === "active" && order.actualReturnStatus === "with_customer" ? "التواصل مع الفريق" : order.status === "submitted" || order.status === "under_review" ? "انتظار المراجعة" : "متابعة السجل"}</h2><p>{nextAction}</p><Link href={order.assignmentStatus === "active" ? "/account/support" : "/services"} className="button button-primary button-wide">{order.assignmentStatus === "active" ? "فتح مركز المساعدة" : "استعراض الخدمات"} <Icon name="arrow" /></Link></section>
+          <Notice tone={order.actualReturnStatus === "with_customer" ? "warning" : "info"}>{order.actualReturnStatus === "with_customer" ? "الحيازة قائمة حتى التحقق من الاستلام الفعلي. انتهاء الفترة لا يغيّر حالة العاملة." : "تُحفظ معلومات الطلب محليًا في هذا المتصفح."}</Notice>
+        </aside>
+      </div>
     </main>
   );
 }
@@ -369,8 +480,38 @@ function ContractPage({ path, state }: Pick<PublicPageProps, "path" | "state">) 
   const orderId = path.split("/").filter(Boolean).at(-1);
   const order = state.orders.find((item) => item.id === orderId);
   const service = order ? serviceById(state.services, order.serviceId) : undefined;
-  return <main className="page-container page-content contract-status-page"><div className="breadcrumbs"><Link href="/account">حسابي</Link><Icon name="chevron" size={14} /><span>المستندات</span></div><PageIntro eyebrow={order ? order.id : "المستندات"} title="حالة العقد" description={service ? service.name + " · " + order?.customerName : "تفاصيل المستند المرتبط بطلبك."} side={<Link href={order ? "/account/orders/" + order.id : "/account"} className="button button-outline">العودة إلى الطلب</Link>} /><section className="contract-status-card"><span className="contract-status-icon"><Icon name="file" size={25} /></span><div><span className="eyebrow">مستند الطلب</span><h2>{order?.contractStatus && order.contractStatus !== "none" ? "قيد الإجراء" : "لم يصدر عقد لهذا الطلب"}</h2><p>لا يوجد مستند للتوقيع أو التحميل في هذه المرحلة. أي عقد يتطلب مراجعة واعتمادًا منفصلين.</p></div></section><Notice>إرسال الطلب لا ينشئ عقدًا أو يوافق على شروط غير معتمدة.</Notice></main>;
+  if (!order) return <main className="page-container page-content"><EmptyState title="الطلب غير موجود" description="لا يوجد سجل عقد مرتبط بالطلب المطلوب." action={<Link href="/account" className="button button-primary">العودة إلى الحساب</Link>} /></main>;
+  const contractStatus = order.contractStatus === "none" ? "لا يوجد عقد مسجل" : order.contractStatus === "draft" ? "مسودة في سجل العرض" : order.contractStatus === "issued" ? "إصدار مسجل" : order.contractStatus === "approved" ? "اعتماد مسجل في بيانات العرض" : "منتهي في سجل العرض";
+  return <main className="page-container page-content contract-workspace"><div className="breadcrumbs"><Link href="/account">حسابي</Link><Icon name="chevron" size={14} /><Link href={`/account/orders/${order.id}`}>{order.id}</Link><Icon name="chevron" size={14} /><span>حالة العقد</span></div><header className="contract-workspace-heading"><div><span className="eyebrow">المستندات · {order.id}</span><h1>حالة العقد</h1><p>{service?.name ?? "طلب خدمة"} · {order.customerName}</p></div><Link href={`/account/orders/${order.id}`} className="button button-outline">العودة إلى تفاصيل الطلب <Icon name="arrow" size={15} /></Link></header><div className="contract-workspace-grid"><section className="contract-record-card"><div className="contract-record-top"><span className="contract-status-icon"><Icon name="file" size={24} /></span><Badge tone={order.contractStatus === "approved" ? "success" : order.contractStatus === "none" ? "neutral" : "warning"}>{contractStatus}</Badge></div><span className="eyebrow">حالة محفوظة في بيانات العرض</span><h2>{order.contractStatus === "none" ? "لم يُسجل عقد لهذا الطلب" : "لا توجد نسخة عقد متاحة للعرض"}</h2><p>تُظهر هذه الصفحة حالة حقل العقد فقط. لا يوجد توقيع أو مستند قانوني أو تكامل خارجي في هذا النموذج.</p><div className="contract-watermark">عرض غير معتمد</div></section><aside className="contract-record-summary"><span className="eyebrow">مرجع الطلب</span><h2>{order.id}</h2><div><span>الخدمة</span><strong>{service?.name ?? "طلب خدمة"}</strong></div><div><span>الفترة</span><strong>{order.periodStart ? `${formatDemoDate(order.periodStart)}${order.periodEnd ? ` — ${formatDemoDate(order.periodEnd)}` : ""}` : "تُحدد بعد مراجعة الطلب"}</strong></div><div><span>حالة الطلب</span><strong>{requestLabel(order.status)}</strong></div><div><span>القيمة المعروضة</span><strong>{order.totalLabel}</strong><small>توضيحية وليست مبلغًا مستحقًا</small></div><Link href={`/account/orders/${order.id}`} className="text-link">عرض جميع حالات الطلب <Icon name="arrow" size={15} /></Link></aside></div><Notice>إرسال الطلب لا ينشئ عقدًا أو يوافق على شروط غير معتمدة. لا تستخدم هذه الصفحة كوثيقة أو مرجع قانوني.</Notice></main>;
 }
+
+function CustomerContractsPage({ state }: { state: DemoState }) {
+  const sampleCustomerName = state.orders.find((order) => order.id === "AN-2504")?.customerName;
+  const orders = state.orders.filter((order) =>
+    (order.createdByCurrentCustomer || order.customerName === sampleCustomerName) && order.contractStatus !== "none",
+  );
+  const statusLabel = (status: DemoState["orders"][number]["contractStatus"]) =>
+    status === "draft" ? "مسودة في سجل العرض"
+      : status === "issued" ? "إصدار مسجل في العرض"
+        : status === "approved" ? "اعتماد مسجل في بيانات العرض"
+          : "منتهي في سجل العرض";
+
+  return <main className="page-container page-content customer-contracts-page">
+    <div className="breadcrumbs"><Link href="/account">حسابي</Link><Icon name="chevron" size={14} /><span>العقود والمستندات</span></div>
+    <PageIntro eyebrow="مساحة العميل" title="العقود والمستندات" description="راجعي حالة السجلات المرتبطة بطلباتك. هذه المعاينة لا تحتوي على مستند قانوني أو توقيع إلكتروني." side={<Link href="/account#requests" className="button button-outline">العودة إلى طلباتي <Icon name="arrow" size={15} /></Link>} />
+    {orders.length ? <section className="customer-contract-list" aria-label="العقود المرتبطة بالطلبات">{orders.map((order) => {
+      const service = serviceById(state.services, order.serviceId);
+      return <article className="customer-contract-row panel-card" key={order.id}>
+        <span className="customer-contract-icon"><Icon name="file" size={20} /></span>
+        <div className="customer-contract-main"><span className="eyebrow">{order.id} · {service?.name ?? "طلب خدمة"}</span><h2>{statusLabel(order.contractStatus)}</h2><p>{order.periodStart ? `${formatDemoDate(order.periodStart)}${order.periodEnd ? ` — ${formatDemoDate(order.periodEnd)}` : ""}` : "الفترة تحدد بعد مراجعة الطلب"}</p></div>
+        <Badge tone={order.contractStatus === "approved" ? "success" : "warning"}>{order.contractStatus === "approved" ? "حالة مسجلة" : "قيد المعاينة"}</Badge>
+        <Link href={`/account/contracts/${order.id}`} className="button button-outline">عرض الحالة <Icon name="arrow" size={15} /></Link>
+      </article>;
+    })}</section> : <EmptyState title="لا توجد سجلات عقود بعد" description="ستظهر هنا حالة المستندات المرتبطة بطلباتك عند توفرها في بيانات العرض." action={<Link href="/account#requests" className="button button-primary">العودة إلى الطلبات <Icon name="arrow" /></Link>} />}
+    <Notice>حالة السجل لا تثبت وجود عقد معتمد أو توقيع ملزم. راجعي صفحة الطلب لمعرفة بقية الحالات بصورة منفصلة.</Notice>
+  </main>;
+}
+
 function SupportPage({ state, onSendMessage, onToast }: Pick<PublicPageProps, "state" | "onSendMessage" | "onToast">) {
   const [message, setMessage] = useState("");
   const send = (event: React.FormEvent<HTMLFormElement>) => {
@@ -392,7 +533,8 @@ export function PublicRoute(props: PublicPageProps) {
   if (path === "/book" || path.startsWith("/book/")) return <BookingPage path={path} state={props.state} onSubmitRequest={props.onSubmitRequest} />;
   if (path === "/login") return <LoginPage onRoleChange={props.onRoleChange} />;
   if (path === "/account") return <AccountPage state={props.state} onRequestReturn={props.onRequestReturn} />;
-  if (path.startsWith("/account/orders/")) return <CustomerOrderPage path={path} state={props.state} onRequestReturn={props.onRequestReturn} />;
+  if (path.startsWith("/account/orders/")) return <CustomerOrderPage path={path} state={props.state} onRequestReturn={props.onRequestReturn} onPreviewPayment={props.onPreviewPayment} />;
+  if (path === "/account/contracts") return <CustomerContractsPage state={props.state} />;
   if (path.startsWith("/account/contracts/")) return <ContractPage path={path} state={props.state} />;
   if (path === "/account/support") return <SupportPage state={props.state} onSendMessage={props.onSendMessage} onToast={props.onToast} />;
   return <main className="page-container page-content"><EmptyState title="الصفحة غير موجودة" description="لم نعثر على الصفحة المطلوبة." action={<Link href="/" className="button button-primary">العودة للرئيسية</Link>} /></main>;

@@ -10,8 +10,10 @@ export type RequestStatus =
 
 export type ContractStatus = "draft" | "issued" | "approved" | "expired" | "none";
 export type PaymentStatus = "not_started" | "pending" | "paid" | "failed";
+export type PaymentSimulationStatus = "not_started" | "previewed";
 export type PaymentMethod = "mada" | "visa" | "apple_pay";
-export type DeliveryStatus = "not_scheduled" | "scheduled" | "handed_over";
+export type DeliveryStatus = "not_scheduled" | "scheduled";
+export type HandoverStatus = "not_handed_over" | "handed_over";
 export type AssignmentStatus = "not_assigned" | "planned" | "active" | "ended";
 export type PhysicalStatus = "not_assigned" | "with_customer" | "returned_verified";
 export type ReadinessStatus = "ready" | "pending_review" | "blocked";
@@ -64,9 +66,11 @@ export interface DemoOrder {
   status: RequestStatus;
   contractStatus: ContractStatus;
   paymentStatus: PaymentStatus;
+  paymentSimulationStatus?: PaymentSimulationStatus;
   paymentMethod?: PaymentMethod;
   createdByCurrentCustomer?: boolean;
   deliveryStatus: DeliveryStatus;
+  handoverStatus: HandoverStatus;
   assignmentStatus: AssignmentStatus;
   actualReturnStatus: PhysicalStatus;
   readinessStatus: ReadinessStatus;
