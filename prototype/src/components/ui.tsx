@@ -47,13 +47,13 @@ export function Badge({ children, tone = "neutral" }: { children: ReactNode; ton
 }
 
 export function Portrait({ worker, size = "card" }: { worker: DemoWorker; size?: "card" | "large" | "small" }) {
-  const positions = ["0% 0%", "100% 0%", "0% 100%", "100% 100%"];
+  const positions = ["0% 0%", "33.333% 0%", "66.667% 0%", "100% 0%", "0% 100%", "33.333% 100%", "66.667% 100%", "100% 100%"];
   return (
     <div
       aria-label={`صورة ${worker.name}`}
       role="img"
-      className={`portrait portrait-${size} portrait-${worker.portraitIndex % 4}`}
-      style={{ backgroundPosition: positions[worker.portraitIndex % 4] }}
+      className={`portrait portrait-${size} portrait-${worker.portraitIndex % 8}`}
+      style={{ backgroundPosition: positions[worker.portraitIndex % 8] }}
     >
     </div>
   );

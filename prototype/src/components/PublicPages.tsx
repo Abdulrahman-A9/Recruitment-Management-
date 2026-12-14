@@ -344,7 +344,7 @@ function CustomerOrderPage({ path, state, onRequestReturn }: Pick<PublicPageProp
   const service = serviceById(state.services, order.serviceId);
   const worker = state.workers.find((item) => item.id === order.requestedWorkerId);
   const task = state.returnTasks.find((item) => item.orderId === order.id);
-  const riskyFutureReservation = Boolean(worker?.activeAssignment?.overdue && order.assignmentStatus === "planned");
+  const riskyFutureReservation = Boolean(worker && order.assignmentStatus === "planned" && worker.reservations.some((reservation) => reservation.status === "confirmed" && reservation.risk && order.periodStart <= reservation.end && reservation.start <= order.periodEnd));
   const paymentMethod = order.paymentMethod === "mada" ? "مدى" : order.paymentMethod === "visa" ? "بطاقة بنكية" : order.paymentMethod === "apple_pay" ? "Apple Pay" : "لم يتم اختيار وسيلة";
   const contractLabel = order.contractStatus === "none" ? "لا يوجد عقد" : "سجل بانتظار الإجراء";
   const paymentLabel = order.paymentStatus === "not_started" ? "لم يتم التحصيل" : "لا توجد عملية مالية متصلة";
@@ -352,7 +352,7 @@ function CustomerOrderPage({ path, state, onRequestReturn }: Pick<PublicPageProp
     <main className="page-container page-content order-details-page">
       <div className="breadcrumbs"><Link href="/account">حسابي</Link><Icon name="chevron" size={14} /><span>{order.id}</span></div>
       <header className="order-detail-heading"><div><span className="eyebrow">{order.id}</span><h1>{service?.name ?? "طلب خدمة"}</h1><p>{order.periodStart ? formatDemoDate(order.periodStart) + (order.periodEnd ? " — " + formatDemoDate(order.periodEnd) : "") : "بانتظار تحديد التفاصيل"}</p></div><Badge tone={order.status === "active" ? "warning" : order.status === "finished" ? "success" : "neutral"}>{requestLabel(order.status)}</Badge></header>
-      {riskyFutureReservation ? <Notice tone="warning"><strong>التزام مستقبلي محفوظ ومعرّض للخطر.</strong> لا يُلغى الحجز السابق؛ يبقى التسليم المتعارض متوقفًا حتى التحقق من العودة الفعلية ومراجعة الجاهزية.</Notice> : null}
+      {riskyFutureReservation ? <Notice tone="warning"><strong>التزام مستقبلي محفوظ ومعرّض للخطر.</strong> لا يُلغى الحجز السابق؛ {worker?.physicalStatus === "with_customer" ? "يبقى التسليم متوقفًا حتى التحقق من العودة الفعلية ومراجعة الجاهزية." : "تم توثيق العودة؛ وتبقى الجاهزية التشغيلية قيد المراجعة قبل استئناف التسليم."}</Notice> : null}
       <section className="order-truth-grid">
         <article className="truth-card"><span className="truth-icon"><Icon name="file" /></span><small>الطلب</small><strong>{requestLabel(order.status)}</strong><span>أُنشئ: {order.createdLabel}</span></article>
         <article className="truth-card"><span className="truth-icon"><Icon name="file" /></span><small>العقد</small><strong>{contractLabel}</strong><span>مستقل عن الطلب والدفع</span></article>

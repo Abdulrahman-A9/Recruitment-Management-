@@ -82,7 +82,20 @@ export function readDemoState(): DemoState {
     return {
       ...baseline,
       ...saved,
-      workers: Array.isArray(saved.workers) ? saved.workers : baseline.workers,
+      workers: Array.isArray(saved.workers)
+        ? baseline.workers.map((worker) => {
+            const savedWorker = saved.workers?.find((item) => item.id === worker.id);
+            return savedWorker
+              ? {
+                  ...worker,
+                  ...savedWorker,
+                  name: worker.name,
+                  nationality: worker.nationality,
+                  portraitIndex: worker.portraitIndex,
+                }
+              : worker;
+          })
+        : baseline.workers,
       orders: Array.isArray(saved.orders) ? saved.orders : baseline.orders,
       returnTasks: Array.isArray(saved.returnTasks) ? saved.returnTasks : baseline.returnTasks,
       services: Array.isArray(saved.services) ? saved.services : baseline.services,
