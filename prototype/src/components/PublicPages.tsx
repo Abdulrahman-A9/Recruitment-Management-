@@ -86,9 +86,50 @@ function WorkerCard({ worker, state, periodStart, periodEnd, serviceId, viewMode
 function HomePage({ state }: { state: DemoState }) {
   const [activePromotion, setActivePromotion] = useState(0);
   const promotions = state.promotions.filter((promotion) => promotion.enabled);
+  const [isHoveringCampaign, setIsHoveringCampaign] = useState(false);
+  const [isFocusedCampaign, setIsFocusedCampaign] = useState(false);
+  const [campaignPaused, setCampaignPaused] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(true);
   const visibleServices = state.services.filter((service) => service.visible).slice(0, 4);
   const featuredWorkers = state.workers.filter((worker) => !worker.archived).slice(0, 3);
-  const active = promotions.length ? promotions[activePromotion % promotions.length] : undefined;
+  const campaignImages = [
+    { src: "/demo-assets/services-hero.jpg", alt: "مساحة منزلية هادئة ومهيأة للحياة اليومية" },
+    { src: "/demo-assets/service-scenes.jpg", alt: "تفاصيل منزلية من الجلسة والعناية بالملابس وتحضير الطعام" },
+    { src: "/demo-assets/hero-interior.jpg", alt: "عاملة منزلية في مساحة معيشة دافئة" },
+  ];
+  const fallbackCampaigns = [
+    { title: "خدمات منزلية تبدأ من احتياجك", copy: "استكشفي خيارات الاستقدام والتأجير واختاري المسار الأقرب لك.", cta: "استكشفي الخدمات", href: "/services" },
+    { title: "تفاصيل تساعدك على الاختيار", copy: "تعرّفي على الملفات والمهارات قبل بدء طلبك.", cta: "استعرضي العاملات", href: "/workers" },
+    { title: "ابدئي طلبك بخطوات واضحة", copy: "اختاري الخدمة وراجعي التفاصيل في مسار واحد.", cta: "ابدئي طلبك", href: "/book" },
+  ];
+  const campaignSlides = Array.from({ length: Math.max(campaignImages.length, promotions.length) }, (_, index) => ({
+    image: campaignImages[index % campaignImages.length],
+    promotion: promotions[index],
+    fallback: fallbackCampaigns[index % fallbackCampaigns.length],
+  }));
+  const activeCampaignIndex = activePromotion % campaignSlides.length;
+  const currentCampaign = campaignSlides[activeCampaignIndex];
+  const currentPromotion = currentCampaign.promotion;
+  const campaignTitle = currentPromotion?.title || currentCampaign.fallback.title;
+  const campaignCopy = currentPromotion?.copy || currentCampaign.fallback.copy;
+  const campaignCta = currentPromotion?.cta || currentCampaign.fallback.cta;
+  const campaignHref = currentPromotion
+    ? (currentPromotion.cta.includes("ملف") || currentPromotion.cta.includes("عاملة") ? "/workers" : "/services")
+    : currentCampaign.fallback.href;
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const updatePreference = () => setReduceMotion(mediaQuery.matches);
+    updatePreference();
+    mediaQuery.addEventListener("change", updatePreference);
+    return () => mediaQuery.removeEventListener("change", updatePreference);
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion || campaignPaused || isHoveringCampaign || isFocusedCampaign || campaignSlides.length < 2) return;
+    const timer = window.setInterval(() => setActivePromotion((index) => (index + 1) % campaignSlides.length), 5600);
+    return () => window.clearInterval(timer);
+  }, [campaignSlides.length, campaignPaused, isFocusedCampaign, isHoveringCampaign, reduceMotion]);
 
   return (
     <main>
@@ -109,18 +150,90 @@ function HomePage({ state }: { state: DemoState }) {
         <div className="hero-index" aria-hidden="true">01 / تجربة AN</div>
       </section>
 
+      <section
+        className="campaign-rotator page-container"
+        aria-label="العروض والخدمات"
+        aria-roledescription="عارض ترويجي"
+        onPointerEnter={() => setIsHoveringCampaign(true)}
+        onPointerLeave={() => setIsHoveringCampaign(false)}
+        onFocusCapture={() => setIsFocusedCampaign(true)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsFocusedCampaign(false);
+        }}
+      >
+        <div className="campaign-window">
+          <div className="campaign-image-stack" aria-hidden="true">
+            {campaignSlides.map((slide, index) => (
+              <Image
+                key={`${slide.image.src}-${index}`}
+                src={slide.image.src}
+                alt=""
+                fill
+                sizes="(max-width: 760px) 100vw, 48vw"
+                className={`campaign-image ${index === activeCampaignIndex ? "campaign-image-active" : ""}`}
+                priority={index === 0}
+              />
+            ))}
+          </div>
+          <div className="campaign-copy">
+            <span className="campaign-kicker"><span /> خدمات منزلية بخيارات واضحة</span>
+            <h2>{campaignTitle}</h2>
+            <p>{campaignCopy}</p>
+            <Link href={campaignHref} className="campaign-cta">
+              {campaignCta}<Icon name="arrow" size={16} />
+            </Link>
+          </div>
+          <div className="campaign-image-controls" role="group" aria-label="التحكم في العروض">
+            <button
+              type="button"
+              className="campaign-arrow"
+              onClick={() => setActivePromotion((index) => (index - 1 + campaignSlides.length) % campaignSlides.length)}
+              aria-label="العرض السابق"
+            >
+              <Icon name="chevron" size={18} />
+            </button>
+            <button
+              type="button"
+              className="campaign-arrow campaign-arrow-next"
+              onClick={() => setActivePromotion((index) => (index + 1) % campaignSlides.length)}
+              aria-label="العرض التالي"
+            >
+              <Icon name="chevron" size={18} />
+            </button>
+          </div>
+        </div>
+        <div className="campaign-footer">
+          <span className="campaign-count" aria-label={`الشريحة ${activeCampaignIndex + 1} من ${campaignSlides.length}`}>
+            {String(activeCampaignIndex + 1).padStart(2, "0")} <span>/</span> {String(campaignSlides.length).padStart(2, "0")}
+          </span>
+          <div className="campaign-dots" role="group" aria-label="اختيار العرض">
+            {campaignSlides.map((slide, index) => (
+              <button
+                key={`${slide.image.src}-dot-${index}`}
+                type="button"
+                className={`campaign-dot ${index === activeCampaignIndex ? "campaign-dot-active" : ""}`}
+                onClick={() => setActivePromotion(index)}
+                aria-label={`عرض الشريحة ${index + 1}`}
+                aria-pressed={index === activeCampaignIndex}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            className="campaign-pause"
+            onClick={() => setCampaignPaused((paused) => !paused)}
+            disabled={reduceMotion}
+            aria-pressed={campaignPaused || reduceMotion}
+          >
+            {reduceMotion ? "الحركة التلقائية متوقفة حسب إعداد جهازك" : campaignPaused ? "استئناف العرض" : "إيقاف العرض"}
+          </button>
+        </div>
+      </section>
+
       <section className="section-block page-container">
         <SectionHeading eyebrow="مسارات الخدمة" title="خدمات واضحة، وخيارات أسهل" description="استكشفي خدمات الاستقدام والتأجير واختاري المسار الأقرب لاحتياج منزلك." action={<Link href="/services" className="text-link">جميع الخدمات <Icon name="arrow" size={16} /></Link>} />
         <div className="service-grid">{visibleServices.map((service) => <PublicServiceCard key={service.id} service={service} />)}</div>
       </section>
-
-      {active ? (
-        <section className={`promo-band page-container promo-${active.kind}`} aria-label="العروض والخدمات">
-          <div className="promo-backdrop" />
-          <div className="promo-content">{active.kind === "image" ? <span className="promo-image-label">خدمات منزلية بخيارات مرنة</span> : <><span className="eyebrow eyebrow-light">خدمات تناسب احتياجك</span><h2>{active.title}</h2><p>{active.copy}</p><Link href={active.cta.includes("ملف") ? "/workers" : "/services"} className="button button-light">{active.cta} <Icon name="arrow" /></Link></>}</div>
-          <div className="promo-controls"><button type="button" className="round-button round-button-light" onClick={() => setActivePromotion((index) => (index - 1 + promotions.length) % promotions.length)} aria-label="الرسالة السابقة">‹</button><span aria-live="polite">{promotions.length ? String((activePromotion % promotions.length) + 1).padStart(2, "0") : "00"} / {String(promotions.length).padStart(2, "0")}</span><button type="button" className="round-button round-button-light" onClick={() => setActivePromotion((index) => (index + 1) % promotions.length)} aria-label="الرسالة التالية">›</button></div>
-        </section>
-      ) : null}
 
       <section id="how-it-works" className="section-block page-container how-section">
         <div className="how-intro"><div className="eyebrow">خطوات مترابطة</div><h2>من اكتشاف الخدمة إلى متابعة الطلب</h2><p>رحلة واضحة تجمع تفاصيل الطلب ومراجعته في مكان واحد.</p><Link href="/book" className="text-link">ابدئي طلبك <Icon name="arrow" size={16} /></Link></div>
