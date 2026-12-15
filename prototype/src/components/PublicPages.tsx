@@ -224,8 +224,9 @@ function HomePage({ state }: { state: DemoState }) {
             onClick={() => setCampaignPaused((paused) => !paused)}
             disabled={reduceMotion}
             aria-pressed={campaignPaused || reduceMotion}
+            aria-label={reduceMotion ? "الحركة التلقائية متوقفة حسب إعداد جهازك" : campaignPaused ? "استئناف العرض" : "إيقاف العرض"}
           >
-            {reduceMotion ? "الحركة التلقائية متوقفة حسب إعداد جهازك" : campaignPaused ? "استئناف العرض" : "إيقاف العرض"}
+            {reduceMotion ? "حركة متوقفة" : campaignPaused ? "استئناف" : "إيقاف"}
           </button>
         </div>
       </section>
