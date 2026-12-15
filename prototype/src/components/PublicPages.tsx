@@ -169,7 +169,7 @@ function HomePage({ state }: { state: DemoState }) {
                 src={slide.image.src}
                 alt=""
                 fill
-                sizes="(max-width: 640px) 62px, (max-width: 860px) 88px, 112px"
+                sizes="(max-width: 640px) 84px, (max-width: 760px) 96px, (max-width: 860px) 132px, (max-width: 1120px) 176px, 220px"
                 className={`campaign-image ${index === activeCampaignIndex ? "campaign-image-active" : ""}`}
                 priority={index === 0}
               />
