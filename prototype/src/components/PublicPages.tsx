@@ -169,7 +169,7 @@ function HomePage({ state }: { state: DemoState }) {
                 src={slide.image.src}
                 alt=""
                 fill
-                sizes="(max-width: 760px) 100vw, 48vw"
+                sizes="(max-width: 640px) 62px, (max-width: 860px) 88px, 112px"
                 className={`campaign-image ${index === activeCampaignIndex ? "campaign-image-active" : ""}`}
                 priority={index === 0}
               />
@@ -179,44 +179,46 @@ function HomePage({ state }: { state: DemoState }) {
             <span className="campaign-kicker"><span /> خدمات منزلية بخيارات واضحة</span>
             <h2>{campaignTitle}</h2>
             <p>{campaignCopy}</p>
-            <Link href={campaignHref} className="campaign-cta">
-              {campaignCta}<Icon name="arrow" size={16} />
-            </Link>
           </div>
-          <div className="campaign-image-controls" role="group" aria-label="التحكم في العروض">
-            <button
-              type="button"
-              className="campaign-arrow"
-              onClick={() => setActivePromotion((index) => (index - 1 + campaignSlides.length) % campaignSlides.length)}
-              aria-label="العرض السابق"
-            >
-              <Icon name="chevron" size={18} />
-            </button>
-            <button
-              type="button"
-              className="campaign-arrow campaign-arrow-next"
-              onClick={() => setActivePromotion((index) => (index + 1) % campaignSlides.length)}
-              aria-label="العرض التالي"
-            >
-              <Icon name="chevron" size={18} />
-            </button>
-          </div>
+          <Link href={campaignHref} className="campaign-cta">
+            {campaignCta}<Icon name="arrow" size={16} />
+          </Link>
         </div>
         <div className="campaign-footer">
           <span className="campaign-count" aria-label={`الشريحة ${activeCampaignIndex + 1} من ${campaignSlides.length}`}>
             {String(activeCampaignIndex + 1).padStart(2, "0")} <span>/</span> {String(campaignSlides.length).padStart(2, "0")}
           </span>
-          <div className="campaign-dots" role="group" aria-label="اختيار العرض">
-            {campaignSlides.map((slide, index) => (
+          <div className="campaign-navigation">
+            <div className="campaign-image-controls" role="group" aria-label="التحكم في العروض">
               <button
-                key={`${slide.image.src}-dot-${index}`}
                 type="button"
-                className={`campaign-dot ${index === activeCampaignIndex ? "campaign-dot-active" : ""}`}
-                onClick={() => setActivePromotion(index)}
-                aria-label={`عرض الشريحة ${index + 1}`}
-                aria-pressed={index === activeCampaignIndex}
-              />
-            ))}
+                className="campaign-arrow"
+                onClick={() => setActivePromotion((index) => (index - 1 + campaignSlides.length) % campaignSlides.length)}
+                aria-label="العرض السابق"
+              >
+                <Icon name="chevron" size={18} />
+              </button>
+              <button
+                type="button"
+                className="campaign-arrow campaign-arrow-next"
+                onClick={() => setActivePromotion((index) => (index + 1) % campaignSlides.length)}
+                aria-label="العرض التالي"
+              >
+                <Icon name="chevron" size={18} />
+              </button>
+            </div>
+            <div className="campaign-dots" role="group" aria-label="اختيار العرض">
+              {campaignSlides.map((slide, index) => (
+                <button
+                  key={`${slide.image.src}-dot-${index}`}
+                  type="button"
+                  className={`campaign-dot ${index === activeCampaignIndex ? "campaign-dot-active" : ""}`}
+                  onClick={() => setActivePromotion(index)}
+                  aria-label={`عرض الشريحة ${index + 1}`}
+                  aria-pressed={index === activeCampaignIndex}
+                />
+              ))}
+            </div>
           </div>
           <button
             type="button"
