@@ -78,6 +78,41 @@ export function DemoApp() {
   const isAdmin = pathname === "/demo" || pathname.startsWith("/demo/");
   const isCustomerWorkspace = pathname === "/account" || pathname.startsWith("/account/");
   const roleName = useMemo(() => roleOptions.find((role) => role.value === state.role)?.label ?? "تصفح عام", [state.role]);
+  const adminPageTitle = pathname === "/demo" || pathname === "/demo/operations"
+    ? "مركز العمليات"
+    : pathname.startsWith("/demo/orders/")
+      ? "تفاصيل الطلب"
+      : pathname === "/demo/import"
+        ? "معاينة الاستيراد"
+        : sideLinks.find((item) => item.href === pathname)?.label ?? "مساحة العمل";
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const navigation = document.getElementById("admin-navigation");
+    const getFocusable = () => [...(navigation?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), select:not([disabled])') ?? [])];
+    getFocusable()[0]?.focus();
+    const handleNavigationKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileNavState({ path: pathname, open: false });
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = getFocusable();
+      if (!focusable.length) return;
+      if (event.shiftKey && document.activeElement === focusable[0]) {
+        event.preventDefault();
+        focusable[focusable.length - 1].focus();
+      } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+        event.preventDefault();
+        focusable[0].focus();
+      }
+    };
+    window.addEventListener("keydown", handleNavigationKey);
+    return () => {
+      window.removeEventListener("keydown", handleNavigationKey);
+      document.querySelector<HTMLElement>(".admin-mobile-menu")?.focus();
+    };
+  }, [mobileNavOpen, pathname]);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -214,8 +249,16 @@ export function DemoApp() {
       {isAdmin ? (
         <div className="admin-layout page-container">
           {mobileNavOpen ? <button type="button" className="admin-sidebar-backdrop" aria-label="إغلاق قائمة التنقل" onClick={() => setMobileNavState({ path: pathname, open: false })} /> : null}
-          <aside id="admin-navigation" className={`admin-sidebar ${mobileNavOpen ? "admin-sidebar-open" : ""}`} aria-label="التنقل في مساحة الشركة"><div className="sidebar-company"><span className="brand-mark">{state.settings.displayName || "AN"}</span><div><strong>إدارة الشركة</strong><small>مساحة العمل</small></div><button type="button" className="sidebar-menu-close" onClick={() => setMobileNavState({ path: pathname, open: false })} aria-label="إغلاق القائمة"><Icon name="close" /></button></div><div className="sidebar-label">العمليات</div><nav className="sidebar-links">{sideLinks.slice(0, 5).map((item) => <Link href={item.href} className={pathname === item.href || item.href === "/demo/orders" && pathname.startsWith("/demo/orders/") ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span>{item.href === "/demo/returns" && state.returnTasks.some((task) => task.status === "pending") ? <small>{state.returnTasks.filter((task) => task.status === "pending").length}</small> : null}</Link>)}<span className="sidebar-label sidebar-label-spaced">الإدارة</span>{sideLinks.slice(5).map((item) => <Link href={item.href} className={pathname === item.href ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span></Link>)}</nav><div className="sidebar-bottom"><div className="sidebar-avatar">{state.role === "owner" ? "م" : "ع"}</div><div><strong>{state.role === "owner" ? "مالك الشركة" : "فريق العمليات"}</strong><small>{roleName}</small></div></div></aside>
-          <main className="admin-main"><div className="admin-topline"><div className="admin-topline-left"><button type="button" className="admin-mobile-menu" aria-expanded={mobileNavOpen} aria-controls="admin-navigation" onClick={toggleMobileNav} aria-label={mobileNavOpen ? "إغلاق قائمة الشركة" : "فتح قائمة الشركة"}><Icon name="menu" /></button><div><span className="admin-breadcrumb">{state.settings.displayName || "AN"} <Icon name="chevron" size={12} /> مساحة العمل</span><strong>{pathname === "/demo/owner" ? "لوحة المالك" : pathname === "/demo/operations" || pathname === "/demo" ? "مركز العمليات" : pathname === "/demo/customers" ? "العملاء" : pathname === "/demo/staff" ? "إدارة الموظفين" : "مساحة العمل"}</strong></div></div><div className="admin-topline-actions"><label className="admin-role-switch"><span className="sr-only">التنقل بين معاينات مساحة العمل</span><select value={state.role === "owner" ? "owner" : "operations"} onChange={(event) => changeRoleFromHeader(event.target.value as DemoRole)} aria-label="التنقل بين معاينات مساحة العمل"><option value="operations">فريق العمليات</option><option value="owner">إدارة الشركة</option></select></label><span className="saved-indicator"><i /> محفوظ على هذا الجهاز</span><button type="button" className="reset-demo-button" onClick={reset}><Icon name="reset" size={14} /> إعادة تعيين</button><Link href="/" className="view-site-link"><Icon name="home" size={15} /> الموقع</Link></div></div><div className="admin-page-content"><AdminRoute
+          <header className="admin-topline">
+            <div className="admin-topline-left">
+              <button type="button" className="admin-mobile-menu" aria-expanded={mobileNavOpen} aria-controls="admin-navigation" onClick={toggleMobileNav} aria-label={mobileNavOpen ? "إغلاق قائمة الشركة" : "فتح قائمة الشركة"}><Icon name="menu" /></button>
+              <span className="admin-brand-mark">{state.settings.displayName || "AN"}</span>
+              <div><span className="admin-breadcrumb">مساحة {state.role === "owner" ? "المالك" : "العمليات"} <Icon name="chevron" size={12} /> {state.settings.displayName || "AN"}</span><strong>{adminPageTitle}</strong></div>
+            </div>
+            <div className="admin-topline-actions"><label className="admin-role-switch"><span className="sr-only">التنقل بين معاينات مساحة العمل</span><select value={state.role === "owner" ? "owner" : "operations"} onChange={(event) => changeRoleFromHeader(event.target.value as DemoRole)} aria-label="التنقل بين معاينات مساحة العمل"><option value="operations">فريق العمليات</option><option value="owner">إدارة الشركة</option></select></label><span className="saved-indicator"><i /> محفوظ على هذا الجهاز</span><button type="button" className="reset-demo-button" onClick={reset}><Icon name="reset" size={14} /> إعادة تعيين</button><Link href="/" className="view-site-link"><Icon name="home" size={15} /> الموقع</Link></div>
+          </header>
+          <aside id="admin-navigation" className={`admin-sidebar ${mobileNavOpen ? "admin-sidebar-open" : ""}`} role={mobileNavOpen ? "dialog" : undefined} aria-modal={mobileNavOpen || undefined} aria-label="التنقل في مساحة الشركة"><div className="sidebar-company"><span className="brand-mark">{state.settings.displayName || "AN"}</span><div><strong>إدارة الشركة</strong><small>مساحة العمل</small></div><button type="button" className="sidebar-menu-close" onClick={() => setMobileNavState({ path: pathname, open: false })} aria-label="إغلاق القائمة"><Icon name="close" /></button></div><div className="sidebar-label">العمليات</div><nav className="sidebar-links">{sideLinks.slice(0, 5).map((item) => { const active = pathname === item.href || item.href === "/demo/orders" && pathname.startsWith("/demo/orders/"); return <Link href={item.href} aria-current={active ? "page" : undefined} className={active ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span>{item.href === "/demo/returns" && state.returnTasks.some((task) => task.status === "pending") ? <small>{state.returnTasks.filter((task) => task.status === "pending").length}</small> : null}</Link>; })}<span className="sidebar-label sidebar-label-spaced">الإدارة</span>{sideLinks.slice(5).map((item) => <Link href={item.href} aria-current={pathname === item.href ? "page" : undefined} className={pathname === item.href ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span></Link>)}</nav><div className="sidebar-bottom"><div className="sidebar-avatar">{state.role === "owner" ? "م" : "ع"}</div><div><strong>{state.role === "owner" ? "مالك الشركة" : "فريق العمليات"}</strong><small>{roleName}</small></div></div></aside>
+          <main className="admin-main"><div className="admin-page-content"><AdminRoute
             path={pathname}
             state={state}
             onUpdateOrderStatus={(orderId, status) => setState((current) => updateOrderStatus(current, orderId, status))}
