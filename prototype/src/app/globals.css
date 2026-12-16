@@ -2587,13 +2587,13 @@ h2, h3 { letter-spacing: -.02em; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-block: clamp(22px, 3vw, 38px) 0;
+  margin-block: clamp(52px, 4vw, 60px) 0;
 }
 
 .campaign-window {
   position: relative;
   display: block;
-  width: min(100%, 620px);
+  width: min(100%, clamp(330px, 42vw, 460px));
   aspect-ratio: 1;
   height: auto;
   min-height: 0;
@@ -2647,7 +2647,7 @@ h2, h3 { letter-spacing: -.02em; }
   bottom: clamp(14px, 2.5vw, 24px);
   display: flex;
   width: auto;
-  max-width: min(82%, 480px);
+  max-width: min(82%, 380px);
   min-height: 0;
   flex-direction: column;
   align-items: flex-start;
@@ -2661,8 +2661,8 @@ h2, h3 { letter-spacing: -.02em; }
   color: #fffaf4;
   direction: rtl;
   text-align: right;
-  -webkit-backdrop-filter: blur(16px) saturate(118%);
-  backdrop-filter: blur(16px) saturate(118%);
+  -webkit-backdrop-filter: blur(8px) saturate(118%);
+  backdrop-filter: blur(8px) saturate(118%);
 }
 
 .campaign-copy h2 {
@@ -2702,7 +2702,7 @@ h2, h3 { letter-spacing: -.02em; }
 }
 
 .campaign-footer {
-  width: min(100%, 620px);
+  width: min(100%, clamp(330px, 42vw, 460px));
   min-height: 52px;
   padding: 5px 4px 0;
 }
@@ -2715,11 +2715,11 @@ h2, h3 { letter-spacing: -.02em; }
 
 @media (max-width: 640px) {
   .campaign-rotator {
-    margin-block-start: 22px;
+    margin-block-start: 30px;
   }
 
   .campaign-window {
-    width: 100%;
+    width: min(calc(100% - 12px), 330px);
     border-radius: 18px;
   }
 
@@ -2730,8 +2730,8 @@ h2, h3 { letter-spacing: -.02em; }
     gap: 5px;
     padding: 12px 14px;
     border-radius: 15px;
-    -webkit-backdrop-filter: blur(12px) saturate(118%);
-    backdrop-filter: blur(12px) saturate(118%);
+    -webkit-backdrop-filter: blur(6px) saturate(118%);
+    backdrop-filter: blur(6px) saturate(118%);
   }
 
   .campaign-copy h2 {
@@ -2751,7 +2751,7 @@ h2, h3 { letter-spacing: -.02em; }
   }
 
   .campaign-footer {
-    width: 100%;
+    width: min(calc(100% - 12px), 330px);
     min-height: 50px;
     padding: 4px 0 0;
   }
