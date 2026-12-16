@@ -161,7 +161,7 @@ function HomePage({ state }: { state: DemoState }) {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsFocusedCampaign(false);
         }}
       >
-        <div className="campaign-window">
+        <div className={`campaign-window ${currentPromotion?.kind === "image" ? "campaign-window-image-only" : ""}`}>
           <div className="campaign-image-stack" aria-hidden="true">
             {campaignSlides.map((slide, index) => (
               <Image
@@ -169,20 +169,23 @@ function HomePage({ state }: { state: DemoState }) {
                 src={slide.image.src}
                 alt=""
                 fill
-                sizes="(max-width: 640px) 84px, (max-width: 760px) 96px, (max-width: 860px) 132px, (max-width: 1120px) 176px, 220px"
+                sizes="(max-width: 640px) 100vw, (max-width: 1120px) 80vw, 620px"
                 className={`campaign-image ${index === activeCampaignIndex ? "campaign-image-active" : ""}`}
                 priority={index === 0}
               />
             ))}
           </div>
-          <div className="campaign-copy">
-            <span className="campaign-kicker"><span /> خدمات منزلية بخيارات واضحة</span>
-            <h2>{campaignTitle}</h2>
-            <p>{campaignCopy}</p>
-          </div>
-          <Link href={campaignHref} className="campaign-cta">
-            {campaignCta}<Icon name="arrow" size={16} />
-          </Link>
+          {currentPromotion?.kind === "image" ? (
+            <Link href={campaignHref} className="campaign-image-link" aria-label={campaignCta} />
+          ) : (
+            <div className="campaign-copy">
+              <h2>{campaignTitle}</h2>
+              <p>{campaignCopy}</p>
+              <Link href={campaignHref} className="campaign-cta">
+                {campaignCta}<Icon name="arrow" size={16} />
+              </Link>
+            </div>
+          )}
         </div>
         <div className="campaign-footer">
           <span className="campaign-count" aria-label={`الشريحة ${activeCampaignIndex + 1} من ${campaignSlides.length}`}>
