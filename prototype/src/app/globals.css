@@ -2810,3 +2810,7 @@ h2, h3 { letter-spacing: -.02em; }
   .staff-scope-detail small { grid-column: auto; }
   .staff-admin-actions .button { min-height: 44px; }
 }
+
+@media (max-width: 1280px) {
+  .worker-grid-list { grid-template-columns: 1fr; }
+}
