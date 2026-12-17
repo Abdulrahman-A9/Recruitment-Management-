@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { checkWorkerEligibility, defaultPeriod, formatDemoDate, canDeleteDemoOrder, canDeleteDemoService, canDeleteDemoWorker } from "@/lib/demo-state";
 import { DEMO_DATE } from "@/fixtures/demo-data";
-import type { DemoCustomer, DemoOrder, DemoStaffMember, DemoState, DemoWorker, Promotion, ReadinessStatus, RequestStatus, ServiceOffering, SiteSettings } from "@/types/demo";
+import type { DemoCustomer, DemoMessageInput, DemoOrder, DemoStaffMember, DemoState, DemoSupportConversation, DemoWorker, Promotion, ReadinessStatus, RequestStatus, ServiceOffering, SiteSettings } from "@/types/demo";
 import { Badge, EmptyState, Icon, MetricCard, Notice, PageIntro, Portrait, SectionHeading } from "@/components/ui";
 
 export interface AdminPageProps {
@@ -42,7 +42,8 @@ export interface AdminPageProps {
   onToggleStaffPermission: (staffId: string, permissionIndex: number) => void;
   onDeleteStaff: (staffId: string) => void;
   onToast: (message: string) => void;
-  onSendMessage: (message: string) => void;
+  onSendMessage: (input: DemoMessageInput) => void;
+  onUpdateSupportStatus: (conversationId: string, status: DemoSupportConversation["status"]) => void;
 }
 
 function serviceName(state: DemoState, id: string) {
@@ -434,9 +435,40 @@ function FinancePage({ state }: { state: DemoState }) {
   return <><PageIntro eyebrow="الدفع والتحصيل" title="حالة المدفوعات" description="اختيار وسيلة الدفع لا ينفذ عملية مالية. لا توجد بوابة دفع متصلة." /><div className="metric-grid"><MetricCard label="المبالغ المحصلة" value="0 ر.س" note="لا توجد عمليات تحصيل" icon="wallet" tone="sand" /><MetricCard label="مدفوعات قيد المعالجة" value={pendingPayments} note="لا توجد بوابة دفع" icon="clock" /><MetricCard label="طلبات الدفع" value={paymentOrders.length} note="لم تُسجل دفعات متصلة" icon="file" /><MetricCard label="الاستردادات" value="—" note="إجراء غير متاح" icon="reset" /></div><div className="dashboard-lower-grid"><section className="panel-card"><SectionHeading eyebrow="متابعة مالية" title="سجل الدفع" description="حالة الدفع مستقلة عن حالة الطلب والعقد والتسليم." />{paymentOrders.length ? <div className="compact-list">{paymentOrders.map((order) => <Link href={`/demo/orders/${order.id}`} className="compact-row" key={order.id}><span className="compact-icon"><Icon name="wallet" /></span><span><strong>{order.id} · {order.customerName}</strong><small>{serviceName(state, order.serviceId)}</small></span><Badge>{order.paymentStatus === "paid" ? "مسجل" : order.paymentStatus === "pending" ? "قيد المعالجة" : "لم يكتمل"}</Badge></Link>)}</div> : <EmptyState title="لا توجد دفعات مسجلة" description="لن تُحصّل مبالغ من الطلبات في هذه الواجهة." />}</section><section className="panel-card"><div className="eyebrow">حدود الدفع</div><h2>لا خصم ولا تحويل</h2><p>وسائل الدفع في مسار العميل للعرض فقط. لا تُرسل بيانات البطاقة أو المحفظة ولا تتصل هذه الشاشة ببنك أو مزود دفع.</p><div className="finance-facts"><div><span>قيمة التحصيل</span><strong>0 ر.س</strong></div><div><span>وسائل الدفع</span><strong>غير متصلة</strong></div><div><span>الإيراد المحاسبي</span><strong>غير متاح</strong></div></div></section></div></>;
 }
 
-function SupportOpsPage({ state, onToast, onSendMessage }: { state: DemoState; onToast: (message: string) => void; onSendMessage: (message: string) => void }) {
+function SupportOpsPage({ state, onToast, onSendMessage, onUpdateSupportStatus }: Pick<AdminPageProps, "state" | "onToast" | "onSendMessage" | "onUpdateSupportStatus">) {
   const [reply, setReply] = useState("");
-  return <><PageIntro eyebrow="مركز التواصل" title="رسائل العملاء" description="تُحفظ الرسائل على هذا الجهاز ولا تُرسل إلى أي جهة." /><section className="panel-card support-ops-panel"><div className="support-list"><div className="support-thread selected"><span className="chat-avatar">س</span><span><strong>استفسار عن حالة طلب</strong><small>طلب #AN-2501</small></span><Badge>اليوم</Badge></div><div className="support-thread"><span className="chat-avatar">ن</span><span><strong>سؤال عن حالة الخدمة</strong><small>رسالة سابقة</small></span></div></div><div className="support-ops-chat"><div className="chat-heading"><span className="chat-avatar">س</span><div><strong>فريق العناية</strong><small>لا يوجد عميل متصل فعليًا</small></div></div><div className="chat-messages">{state.chatMessages.map((message, index) => <div className={`chat-message ${index === 0 ? "chat-message-staff" : "chat-message-customer"}`} key={`${message}-${index}`}><p>{message}</p><small>{index === 0 ? "فريق العناية" : "رسالة محلية"}</small></div>)}</div><form className="chat-form" onSubmit={(event) => { event.preventDefault(); if (!reply.trim()) return; onSendMessage(reply); setReply(""); onToast("أُضيف الرد إلى المحادثة المحلية فقط."); }}><input value={reply} onChange={(event) => setReply(event.target.value)} placeholder="اكتب ردك" /><button type="submit" className="button button-outline" disabled={!reply.trim()}>إرسال</button></form></div></section></>;
+  const [selectedId, setSelectedId] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | DemoSupportConversation["status"]>("open");
+  const conversations = state.supportConversations.filter((conversation) => statusFilter === "all" || conversation.status === statusFilter);
+  const selected = conversations.find((conversation) => conversation.id === selectedId) ?? conversations[0];
+  const customer = selected ? state.customers.find((item) => item.id === selected.customerId) : undefined;
+  const linkedOrder = selected?.orderId ? state.orders.find((order) => order.id === selected.orderId) : undefined;
+  const sendReply = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!reply.trim() || !selected || selected.status === "closed") return;
+    onSendMessage({ conversationId: selected.id, sender: "staff", message: reply });
+    setReply("");
+    onToast("أُضيف الرد إلى المحادثة المحلية.");
+  };
+  return <>
+    <PageIntro eyebrow="مركز التواصل" title="رسائل العملاء" description="راجعي محادثات العرض وردّي عليها من سجل محلي مشترك مع مساحة العميل." />
+    <Notice>المحادثات والردود محفوظة في هذا المتصفح فقط. لا يوجد اتصال بعميل أو خدمة مراسلة خارجية.</Notice>
+    <section className="panel-card support-ops-panel">
+      <div className="support-list">
+        <div className="support-list-heading"><strong>المحادثات</strong><label className="sr-only" htmlFor="support-status-filter">تصفية المحادثات</label><select id="support-status-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | DemoSupportConversation["status"])}><option value="open">المفتوحة</option><option value="closed">المغلقة</option><option value="all">الكل</option></select></div>
+        {conversations.length ? conversations.map((conversation) => {
+          const threadCustomer = state.customers.find((item) => item.id === conversation.customerId);
+          const active = selected?.id === conversation.id;
+          return <button type="button" className={`support-thread support-thread-button ${active ? "selected" : ""}`} aria-current={active ? "true" : undefined} key={conversation.id} onClick={() => setSelectedId(conversation.id)}><span className="chat-avatar">{threadCustomer?.name.slice(0, 1) ?? "ع"}</span><span><strong>{conversation.subject}</strong><small>{threadCustomer?.name ?? "عميلة"} · {conversation.orderId ?? "استفسار عام"}</small></span><Badge tone={conversation.status === "open" ? "warning" : "neutral"}>{conversation.status === "open" ? "مفتوحة" : "مغلقة"}</Badge></button>;
+        }) : <EmptyState title="لا توجد محادثات هنا" description={statusFilter === "open" ? "لا توجد رسائل مفتوحة في بيانات العرض." : "غيّري التصفية لعرض محادثات أخرى."} />}
+      </div>
+      {selected ? <div className="support-ops-chat">
+        <div className="chat-heading"><span className="chat-avatar">{customer?.name.slice(0, 1) ?? "ع"}</span><div><strong>{selected.subject}</strong><small>{customer?.name ?? "عميلة"}{linkedOrder ? ` · ${linkedOrder.id} · ${serviceName(state, linkedOrder.serviceId)}` : " · استفسار عام"}</small></div><div className="support-thread-actions"><Badge tone={selected.status === "open" ? "warning" : "neutral"}>{selected.status === "open" ? "مفتوحة" : "مغلقة"}</Badge><button type="button" className="button button-outline button-compact" onClick={() => { const nextStatus = selected.status === "open" ? "closed" : "open"; onUpdateSupportStatus(selected.id, nextStatus); onToast(nextStatus === "closed" ? "أُغلقت المحادثة في المعاينة." : "أُعيد فتح المحادثة في المعاينة."); }}>{selected.status === "open" ? "إغلاق المحادثة" : "إعادة فتح"}</button></div></div>
+        <div className="chat-messages" aria-live="polite">{selected.messages.map((message) => <div className={`chat-message ${message.sender === "staff" ? "chat-message-staff" : "chat-message-customer"}`} key={message.id}><p>{message.message}</p><small>{message.sender === "staff" ? "فريق الشركة" : customer?.name ?? "العميلة"} · {message.createdLabel}</small></div>)}</div>
+        <form className="chat-form" onSubmit={sendReply}><label htmlFor="support-reply" className="sr-only">رد الموظف</label><input id="support-reply" value={reply} maxLength={500} onChange={(event) => setReply(event.target.value)} placeholder={selected.status === "closed" ? "أعيدي فتح المحادثة للرد" : "اكتب ردك"} disabled={selected.status === "closed"} /><button type="submit" className="button button-outline" disabled={!reply.trim() || selected.status === "closed"}>إرسال</button></form>
+      </div> : <div className="support-ops-chat"><EmptyState title="اختاري محادثة" description="ستظهر الرسائل المرتبطة بالعميلة هنا." /></div>}
+    </section>
+  </>;
 }
 
 function ServiceEditorModal({ service, onClose, onSave }: {
@@ -452,7 +484,7 @@ function ServiceEditorModal({ service, onClose, onSave }: {
   return <ManageModal title={service ? "تعديل الخدمة" : "إضافة خدمة للمعاينة"} description="الخدمة وسعرها التوضيحي بيانات محلية؛ لا تمثل عرضًا تجاريًا معتمدًا." onClose={onClose}>
     <form className="manage-form" onSubmit={(event) => { event.preventDefault(); onSave({ name, category, duration, description, ...(service ? { illustrativePrice: Math.max(0, Number(illustrativePrice) || 0) } : {}) }); }}>
       <label className="field"><span>اسم الخدمة</span><input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required /></label>
-      <div className="form-grid-two"><label className="field"><span>الفئة</span><select value={category} onChange={(event) => setCategory(event.target.value as ServiceOffering["category"])}><option value="recruitment">استقدام</option><option value="monthly">تأجير شهري</option><option value="daily">تأجير يومي</option><option value="hourly">تأجير بالساعة</option></select></label><label className="field"><span>المدة المعروضة</span><input value={duration} maxLength={80} onChange={(event) => setDuration(event.target.value)} required /></label></div>
+      <div className="form-grid-two"><label className="field"><span>الفئة</span><select value={category} onChange={(event) => setCategory(event.target.value as ServiceOffering["category"])}><option value="recruitment">استقدام</option><option value="long_term">تأجير طويل المدة</option><option value="monthly">تأجير شهري</option><option value="weekly">تأجير أسبوعي</option><option value="daily">تأجير يومي</option><option value="hourly">تأجير بالساعة</option></select></label><label className="field"><span>المدة المعروضة</span><input value={duration} maxLength={80} onChange={(event) => setDuration(event.target.value)} required /></label></div>
       <label className="field"><span>وصف عام</span><textarea rows={3} maxLength={240} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
       {service ? <label className="field"><span>قيمة توضيحية فقط، ليست مبلغًا مستحقًا</span><input type="number" min="0" step="1" value={illustrativePrice} onChange={(event) => setIllustrativePrice(event.target.value)} /></label> : <Notice>تُضاف الخدمة الجديدة بسعر توضيحي قدره صفر حتى يُراجع محتواها؛ لن تُعرض كرسوم مؤكدة.</Notice>}
       <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">{service ? "حفظ الخدمة" : "إضافة الخدمة"}</button></div>
@@ -625,7 +657,7 @@ export function AdminRoute(props: AdminPageProps) {
   if (path === "/demo/returns") return <ReturnsPage {...props} />;
   if (path === "/demo/contracts") return <ContractsPage {...props} />;
   if (path === "/demo/finance") return <FinancePage state={props.state} />;
-  if (path === "/demo/support") return <SupportOpsPage state={props.state} onToast={props.onToast} onSendMessage={props.onSendMessage} />;
+  if (path === "/demo/support") return <SupportOpsPage state={props.state} onToast={props.onToast} onSendMessage={props.onSendMessage} onUpdateSupportStatus={props.onUpdateSupportStatus} />;
   if (path === "/demo/cms") return <CmsPage {...props} />;
   if (path === "/demo/owner") return <OwnerPage state={props.state} />;
   if (path === "/demo/staff") return <StaffPage {...props} />;

@@ -1,4 +1,4 @@
-export type DemoRole = "visitor" | "customer" | "operations" | "owner";
+export type DemoRole = "visitor" | "customer" | "customer_service" | "operations" | "finance" | "administrator" | "manager" | "owner";
 
 export type RequestStatus =
   | "submitted"
@@ -65,10 +65,35 @@ export interface DemoStaffMember {
   permissions: boolean[];
 }
 
+export interface DemoSupportMessage {
+  id: string;
+  sender: "customer" | "staff";
+  message: string;
+  createdLabel: string;
+}
+
+export interface DemoSupportConversation {
+  id: string;
+  customerId: string;
+  orderId?: string;
+  subject: string;
+  status: "open" | "closed";
+  messages: DemoSupportMessage[];
+  createdLabel: string;
+}
+
+export interface DemoMessageInput {
+  conversationId?: string;
+  orderId?: string;
+  subject?: string;
+  message: string;
+  sender: "customer" | "staff";
+}
+
 export interface ServiceOffering {
   id: string;
   name: string;
-  category: "recruitment" | "hourly" | "daily" | "monthly";
+  category: "recruitment" | "hourly" | "daily" | "weekly" | "monthly" | "long_term";
   duration: string;
   description: string;
   illustrativePrice: number;
@@ -131,6 +156,7 @@ export interface SiteSettings {
 }
 
 export interface DemoState {
+  schemaVersion?: number;
   role: DemoRole;
   signedIn: boolean;
   currentCustomerId?: string;
@@ -143,7 +169,7 @@ export interface DemoState {
   services: ServiceOffering[];
   promotions: Promotion[];
   settings: SiteSettings;
-  chatMessages: string[];
+  supportConversations: DemoSupportConversation[];
 }
 
 export interface EligibilityResult {

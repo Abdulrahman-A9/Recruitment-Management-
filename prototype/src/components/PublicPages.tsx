@@ -10,7 +10,7 @@ import {
   defaultPeriod,
   formatDemoDate,
 } from "@/lib/demo-state";
-import type { DemoRole, DemoState, DemoWorker, PaymentMethod, RequestStatus, ServiceOffering } from "@/types/demo";
+import type { DemoMessageInput, DemoRole, DemoState, DemoWorker, PaymentMethod, RequestStatus, ServiceOffering } from "@/types/demo";
 import { Badge, EmptyState, Icon, Notice, PageIntro, Portrait, SectionHeading, WorkerEligibility } from "@/components/ui";
 
 export interface PublicPageProps {
@@ -21,7 +21,7 @@ export interface PublicPageProps {
   onSubmitRequest: (input: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string; customerName: string; customerContact: string; paymentMethod?: PaymentMethod }) => string | null;
   onRequestReturn: (orderId: string) => void;
   onPreviewPayment: (orderId: string) => void;
-  onSendMessage: (message: string) => void;
+  onSendMessage: (input: DemoMessageInput) => void;
   onToast: (message: string) => void;
 }
 
@@ -424,6 +424,11 @@ function BookingPage({ state, path, onSubmitRequest }: Pick<PublicPageProps, "st
   const selectedWorker = state.workers.find((worker) => worker.id === workerId && !worker.archived);
   const eligibility = selectedWorker ? checkWorkerEligibility(selectedWorker, serviceId, start, end) : undefined;
   const isRecruitment = service?.category === "recruitment";
+  const periodGuidance = service?.category === "long_term"
+    ? "أدخلي نطاقًا مبدئيًا للمراجعة فقط؛ لا يحدد هذا التاريخ مدة متفقًا عليها أو التزامًا لسنوات."
+    : service?.category === "weekly"
+      ? "أدخلي الفترة المطلوبة مبدئيًا؛ يراجع الفريق المدة والتوفر قبل أي تأكيد."
+      : "نتيجة الأهلية مرتبطة بهذه الخدمة والتواريخ، وقد تتغير بعد المراجعة.";
   const price = service?.illustrativePrice ?? 0;
   const options: { id: PaymentMethod; label: string; detail: string }[] = [
     { id: "mada", label: "مدى", detail: "بطاقة مدى" },
@@ -511,7 +516,7 @@ function BookingPage({ state, path, onSubmitRequest }: Pick<PublicPageProps, "st
       <nav className="booking-steps" aria-label="خطوات الطلب">{stepNames.map((name, index) => <span key={name} className={step === index + 1 ? "step-active" : step > index + 1 ? "step-complete" : ""} aria-current={step === index + 1 ? "step" : undefined}><i>{step > index + 1 ? "✓" : String(index + 1).padStart(2, "0")}</i><b>{name}</b></span>)}</nav>
       <div className="booking-layout"><section className="booking-form-card">
         {step === 1 ? <><div className="eyebrow">01 · اختيار الخدمة</div><h2>ما الخدمة التي تناسبك؟</h2><label className="field"><span>نوع الخدمة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); setWorkerId(""); setError(""); }}>{state.services.filter((item) => item.visible).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>{isRecruitment ? <p className="form-intro">خدمات الاستقدام تسير كطلب مستقل عن جدولة التأجير.</p> : <><label className="field"><span>اختاري العاملة</span><select value={workerId} onChange={(event) => { setWorkerId(event.target.value); setError(""); }}><option value="">اختيار عاملة</option>{state.workers.filter((worker) => !worker.archived && worker.serviceIds.includes(serviceId)).map((worker) => { const result = checkWorkerEligibility(worker, serviceId, start, end); return <option key={worker.id} value={worker.id}>{worker.name} · {result.eligible ? "تظهر ملائمة مبدئيًا" : "تحتاج مراجعة"}</option>; })}</select></label>{eligibility ? <WorkerEligibility result={eligibility} /> : <p className="field-hint">تتحدد الأهلية بعد فحص الخدمة والفترة والجاهزية والتعارضات.</p>}</>}<button type="button" className="button button-primary button-wide" onClick={goToPeriod}>متابعة <Icon name="arrow" /></button></> : null}
-        {step === 2 ? <><div className="eyebrow">02 · الفترة المطلوبة</div><h2>{isRecruitment ? "صفي احتياج الاستقدام" : "حددي فترة الخدمة"}</h2>{isRecruitment ? <><p className="form-intro">تراجع الشركة الطلب وتحدد الإجراءات والتكلفة بعد استلام التفاصيل.</p><label className="field"><span>نبذة عن احتياجك</span><textarea rows={5} maxLength={280} value={recruitmentNote} onChange={(event) => setRecruitmentNote(event.target.value)} placeholder="اكتبي وصفًا مختصرًا" /></label></> : <><p className="form-intro">نتيجة الأهلية مرتبطة بهذه الخدمة والتواريخ، وقد تتغير بعد المراجعة.</p><div className="form-grid-two"><label className="field"><span>من تاريخ</span><input type="date" value={start} min={DEMO_DATE} onChange={(event) => setStart(event.target.value)} required /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || DEMO_DATE} onChange={(event) => setEnd(event.target.value)} required /></label></div>{selectedWorker ? <WorkerEligibility result={checkWorkerEligibility(selectedWorker, serviceId, start, end)} /> : null}</>}<div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(1); }}>رجوع</button><button type="button" className="button button-primary" onClick={goToCustomer}>متابعة <Icon name="arrow" /></button></div></> : null}
+        {step === 2 ? <><div className="eyebrow">02 · الفترة المطلوبة</div><h2>{isRecruitment ? "صفي احتياج الاستقدام" : "حددي فترة الخدمة"}</h2>{isRecruitment ? <><p className="form-intro">تراجع الشركة الطلب وتحدد الإجراءات والتكلفة بعد استلام التفاصيل.</p><label className="field"><span>نبذة عن احتياجك</span><textarea rows={5} maxLength={280} value={recruitmentNote} onChange={(event) => setRecruitmentNote(event.target.value)} placeholder="اكتبي وصفًا مختصرًا" /></label></> : <><p className="form-intro">{periodGuidance}</p><div className="form-grid-two"><label className="field"><span>من تاريخ</span><input type="date" value={start} min={DEMO_DATE} onChange={(event) => setStart(event.target.value)} required /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || DEMO_DATE} onChange={(event) => setEnd(event.target.value)} required /></label></div>{selectedWorker ? <WorkerEligibility result={checkWorkerEligibility(selectedWorker, serviceId, start, end)} /> : null}</>}<div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(1); }}>رجوع</button><button type="button" className="button button-primary" onClick={goToCustomer}>متابعة <Icon name="arrow" /></button></div></> : null}
         {step === 3 ? <><div className="eyebrow">03 · بيانات التواصل</div><h2>كيف يمكننا التواصل معك؟</h2><p className="form-intro">تبقى هذه البيانات في هذا المتصفح ولا تُرسل إلى جهة خارجية.</p><div className="form-grid-two"><label className="field"><span>الاسم الكامل</span><input value={customerName} maxLength={80} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" placeholder="الاسم" /></label><label className="field"><span>رقم التواصل</span><input type="tel" value={customerContact} maxLength={30} onChange={(event) => setCustomerContact(event.target.value)} autoComplete="tel" dir="ltr" placeholder="05X XXX XXXX" /></label></div><div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(2); }}>رجوع</button><button type="button" className="button button-primary" onClick={goToReview}>مراجعة الطلب <Icon name="arrow" /></button></div></> : null}
         {step === 4 ? <><div className="eyebrow">04 · مراجعة الطلب</div><h2>راجعي تفاصيلك قبل الإرسال</h2><div className="review-list"><div><span>الخدمة</span><strong>{service?.name}</strong></div>{selectedWorker ? <div><span>العاملة</span><strong>{selectedWorker.name} · {selectedWorker.nationality}</strong></div> : null}{!isRecruitment ? <div><span>الفترة المطلوبة</span><strong>{formatDemoDate(start)} – {formatDemoDate(end)}</strong></div> : <div><span>احتياجك</span><strong>{recruitmentNote}</strong></div>}<div><span>الاسم</span><strong>{customerName}</strong></div><div><span>رقم التواصل</span><strong dir="ltr">{customerContact}</strong></div>{!isRecruitment ? <div><span>التكلفة التقديرية</span><strong>{price ? price.toLocaleString("en-US") + " ر.س" : "تحدد بعد مراجعة الطلب"}</strong></div> : null}</div>{isRecruitment ? <Notice>تُحدد التكلفة وطريقة السداد بعد مراجعة طلب الاستقدام.</Notice> : <><fieldset className="payment-choice"><legend>طريقة الدفع</legend><div className="payment-method-grid">{options.map((option) => <label className={paymentMethod === option.id ? "payment-method payment-method-selected" : "payment-method"} key={option.id}><input type="radio" name="payment-method" value={option.id} checked={paymentMethod === option.id} onChange={() => setPaymentMethod(option.id)} /><span className="payment-method-check">{paymentMethod === option.id ? "✓" : ""}</span><strong>{option.label}</strong><small>{option.detail}</small></label>)}</div></fieldset><Notice tone="warning">لن يتم خصم أي مبلغ. بوابة الدفع غير متصلة.</Notice></>}<p className="local-data-note">إرسال الطلب يحفظه في هذا المتصفح فقط؛ لا ينشئ حجزًا مؤكدًا أو عقدًا أو دفعة.</p>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(3); }}>تعديل البيانات</button><button type="button" className="button button-primary" onClick={submit}>إرسال الطلب للمراجعة <Icon name="arrow" /></button></div></> : null}
         {error && step !== 4 ? <p className="form-error" role="alert">{error}</p> : null}
@@ -521,11 +526,29 @@ function BookingPage({ state, path, onSubmitRequest }: Pick<PublicPageProps, "st
 }
 function LoginPage({ onRoleChange }: Pick<PublicPageProps, "onRoleChange">) {
   const router = useRouter();
+  const [workspaceRole, setWorkspaceRole] = useState<DemoRole>("operations");
   const continueAs = (role: DemoRole) => {
     onRoleChange(role);
-    router.push(role === "customer" ? "/account" : role === "operations" ? "/demo/operations" : "/demo/owner");
+    const destination: Partial<Record<DemoRole, string>> = {
+      customer: "/account",
+      customer_service: "/demo/support",
+      operations: "/demo/operations",
+      finance: "/demo/finance",
+      administrator: "/demo/staff",
+      manager: "/demo/orders",
+      owner: "/demo/owner",
+    };
+    router.push(destination[role] ?? "/");
   };
-  return <main className="page-container page-content login-content"><div className="login-card"><div className="login-symbol"><span>AN</span></div><div className="eyebrow">مرحبًا بك</div><h1>اختاري مساحة العمل</h1><p>انتقلي إلى حساب العميل أو أدوات إدارة الشركة.</p><div className="login-options"><button type="button" onClick={() => continueAs("customer")}><span className="option-icon"><Icon name="home" /></span><span><strong>حساب العميل</strong><small>الطلبات والمتابعة والدعم</small></span><Icon name="arrow" /></button><button type="button" onClick={() => continueAs("operations")}><span className="option-icon"><Icon name="grid" /></span><span><strong>فريق العمليات</strong><small>الطلبات والجدولة والعودة</small></span><Icon name="arrow" /></button><button type="button" onClick={() => continueAs("owner")}><span className="option-icon"><Icon name="sparkle" /></span><span><strong>إدارة الشركة</strong><small>المؤشرات والخدمات والمحتوى</small></span><Icon name="arrow" /></button></div><Link href="/register" className="button button-outline button-wide">إنشاء حساب معاينة جديد</Link><Notice>هذه الجلسة محلية؛ لا يتم التحقق من حساب أو صلاحيات.</Notice><Link href="/" className="text-link">العودة إلى الموقع</Link></div></main>;
+  const staffRoles: { value: DemoRole; label: string }[] = [
+    { value: "customer_service", label: "خدمة العملاء" },
+    { value: "operations", label: "فريق العمليات" },
+    { value: "finance", label: "المالية" },
+    { value: "administrator", label: "الإدارة" },
+    { value: "manager", label: "مدير العمليات" },
+    { value: "owner", label: "مالك الشركة" },
+  ];
+  return <main className="page-container page-content login-content"><div className="login-card"><div className="login-symbol"><span>AN</span></div><div className="eyebrow">مرحبًا بك</div><h1>اختاري مساحة العرض</h1><p>تابعي حساب العميل أو استعرضي أحد مسارات عمل الشركة.</p><div className="login-options"><button type="button" onClick={() => continueAs("customer")}><span className="option-icon"><Icon name="home" /></span><span><strong>حساب العميل</strong><small>الطلبات والمتابعة والدعم</small></span><Icon name="arrow" /></button></div><div className="login-role-choice"><label className="field"><span>مساحة الشركة</span><select value={workspaceRole} onChange={(event) => setWorkspaceRole(event.target.value as DemoRole)}>{staffRoles.map((role) => <option value={role.value} key={role.value}>{role.label}</option>)}</select></label><button type="button" className="button button-primary button-wide" onClick={() => continueAs(workspaceRole)}>فتح مساحة العرض <Icon name="arrow" /></button></div><Link href="/register" className="button button-outline button-wide">إنشاء حساب معاينة جديد</Link><Notice>هذه الجلسة محلية؛ اختيار مساحة العمل لا ينشئ دخولًا أو صلاحيات فعلية.</Notice><Link href="/" className="text-link">العودة إلى الموقع</Link></div></main>;
 }
 
 function RegisterPage({ onCreateAccount }: Pick<PublicPageProps, "onCreateAccount">) {
@@ -687,14 +710,51 @@ function CustomerContractsPage({ state }: { state: DemoState }) {
 
 function SupportPage({ state, onSendMessage, onToast }: Pick<PublicPageProps, "state" | "onSendMessage" | "onToast">) {
   const [message, setMessage] = useState("");
+  const [subject, setSubject] = useState("");
+  const [orderId, setOrderId] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [creating, setCreating] = useState(false);
+  const customerId = state.currentCustomerId;
+  const customerOrders = state.orders.filter((order) => order.customerId === customerId);
+  const conversations = state.supportConversations.filter((conversation) => conversation.customerId === customerId);
+  const selected = conversations.find((conversation) => conversation.id === selectedId) ?? conversations[0];
   const send = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!message.trim()) return;
-    onSendMessage(message);
+    if (!customerId) {
+      onToast("أنشئي حساب معاينة محليًا قبل بدء محادثة.");
+      return;
+    }
+    onSendMessage({
+      sender: "customer",
+      message,
+      ...(!creating && selected ? { conversationId: selected.id } : {}),
+      ...(creating && orderId ? { orderId } : {}),
+      ...(creating && subject.trim() ? { subject: subject.trim() } : {}),
+    });
     setMessage("");
+    setSubject("");
+    setOrderId("");
+    setCreating(false);
     onToast("حُفظت الرسالة على هذا الجهاز.");
   };
-  return <main className="page-container page-content support-content"><PageIntro eyebrow="مركز المساعدة" title="نحن هنا لمساعدتك" description="أرسل رسالة قصيرة لمراجعتها ضمن هذه الجلسة." /><div className="support-layout"><section className="support-chat"><div className="chat-heading"><span className="chat-avatar">AN</span><div><strong>فريق العناية</strong><small>تُحفظ الرسائل على هذا الجهاز فقط</small></div></div><div className="chat-messages" aria-live="polite">{state.chatMessages.map((item, index) => <div key={`${index}-${item}`} className={`chat-message ${index === 0 ? "chat-message-staff" : "chat-message-customer"}`}><p>{item}</p><small>{index === 0 ? "فريق العناية" : "أنت"}</small></div>)}</div><form className="chat-form" onSubmit={send}><label htmlFor="support-message" className="sr-only">رسالتك</label><input id="support-message" value={message} maxLength={280} onChange={(event) => setMessage(event.target.value)} placeholder="اكتب رسالتك" /><button type="submit" className="button button-primary" disabled={!message.trim()}>إرسال <Icon name="arrow" /></button></form></section><aside className="support-aside"><Icon name="message" size={22} /><h3>رسالة خاصة بهذه الجلسة</h3><p>لن تُرسل الرسالة إلى موظف أو خدمة خارجية.</p><Link href="/account" className="text-link">العودة إلى الحساب</Link></aside></div></main>;
+  return <main className="page-container page-content support-content">
+    <PageIntro eyebrow="مركز المساعدة" title="متابعة رسائلك" description="راجعي المحادثات المرتبطة بحساب العرض. لا تُرسل الرسائل خارج هذا الجهاز." />
+    <div className="customer-support-layout">
+      <section className="customer-support-threads panel-card" aria-label="محادثات الحساب">
+        <div className="panel-heading"><div><span className="eyebrow">محادثاتك</span><h2>{conversations.length} محادثة</h2></div><button type="button" className="button button-outline button-compact" onClick={() => { setCreating(true); setSelectedId(""); }}>استفسار جديد</button></div>
+        {conversations.length ? <div className="customer-support-thread-list">{conversations.map((conversation) => <button type="button" key={conversation.id} className={`customer-support-thread ${selected?.id === conversation.id && !creating ? "is-selected" : ""}`} onClick={() => { setSelectedId(conversation.id); setCreating(false); }}><span><strong>{conversation.subject}</strong><small>{conversation.orderId ? `الطلب ${conversation.orderId}` : "استفسار عام"} · {conversation.messages.length} رسائل</small></span><Badge tone={conversation.status === "open" ? "warning" : "neutral"}>{conversation.status === "open" ? "مفتوحة" : "مغلقة"}</Badge></button>)}</div> : <EmptyState title="لا توجد محادثات بعد" description="ابدئي استفسارًا جديدًا وسيظهر هنا في بيانات هذا المتصفح." />}
+      </section>
+      <section className="support-chat customer-support-chat">
+        <div className="chat-heading"><span className="chat-avatar">AN</span><div><strong>{creating ? "استفسار جديد" : selected?.subject ?? "ابدئي محادثة"}</strong><small>{selected?.orderId && !creating ? `الطلب ${selected.orderId} · ` : ""}معاينة محفوظة على هذا الجهاز</small></div>{selected && !creating ? <Badge tone={selected.status === "open" ? "warning" : "neutral"}>{selected.status === "open" ? "مفتوحة" : "مغلقة"}</Badge> : null}</div>
+        {creating ? <div className="customer-support-compose-fields"><label className="field"><span>موضوع الاستفسار</span><input value={subject} maxLength={80} onChange={(event) => setSubject(event.target.value)} placeholder="مثال: سؤال عن طلب قائم" /></label><label className="field"><span>طلب مرتبط، اختياري</span><select value={orderId} onChange={(event) => setOrderId(event.target.value)}><option value="">استفسار عام</option>{customerOrders.map((order) => <option value={order.id} key={order.id}>{order.id} · {serviceById(state.services, order.serviceId)?.name ?? "طلب خدمة"}</option>)}</select></label></div> : null}
+        <div className="chat-messages" aria-live="polite">{selected && !creating ? selected.messages.map((item) => <div key={item.id} className={`chat-message ${item.sender === "staff" ? "chat-message-staff" : "chat-message-customer"}`}><p>{item.message}</p><small>{item.sender === "staff" ? "فريق العناية" : "أنت"} · {item.createdLabel}</small></div>) : <p className="customer-support-empty">{creating ? "اكتبي رسالتك لبدء محادثة محلية." : "اختاري محادثة أو ابدئي استفسارًا جديدًا."}</p>}</div>
+        {selected?.status === "closed" && !creating ? <Notice>أُغلقت هذه المحادثة في بيانات العرض. ابدئي استفسارًا جديدًا إذا رغبتِ في المتابعة.</Notice> : null}
+        <form className="chat-form" onSubmit={send}><label htmlFor="support-message" className="sr-only">رسالتك</label><input id="support-message" value={message} maxLength={500} onChange={(event) => setMessage(event.target.value)} placeholder="اكتبي رسالتك" disabled={!creating && selected?.status === "closed"} /><button type="submit" className="button button-primary" disabled={!message.trim() || (!creating && selected?.status === "closed")}>إرسال <Icon name="arrow" /></button></form>
+      </section>
+    </div>
+    <Notice>هذه محادثات محلية للمعاينة وليست قناة دعم متصلة أو سجلًا محفوظًا على خادم.</Notice>
+  </main>;
 }
 
 export function PublicRoute(props: PublicPageProps) {

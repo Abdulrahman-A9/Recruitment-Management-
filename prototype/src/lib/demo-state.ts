@@ -1,7 +1,9 @@
 import { createInitialState, DEMO_DATE } from "@/fixtures/demo-data";
 import type {
+  DemoMessageInput,
   DemoOrder,
   DemoState,
+  DemoSupportConversation,
   DemoWorker,
   EligibilityResult,
   ReturnTask,
@@ -85,6 +87,15 @@ export function readDemoState(): DemoState {
     const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
     if (!raw) return baseline;
     const saved = JSON.parse(raw) as Partial<DemoState>;
+    const shouldMigrateInitialCatalog = (saved.schemaVersion ?? 1) < 3;
+    const savedServices = Array.isArray(saved.services) ? saved.services : baseline.services;
+    const services = shouldMigrateInitialCatalog
+      ? [...savedServices, ...baseline.services.filter((service) => ["weekly", "long-term"].includes(service.id) && !savedServices.some((savedService) => savedService.id === service.id))]
+      : savedServices;
+    const savedStaff = Array.isArray(saved.staff) ? saved.staff : baseline.staff;
+    const staff = shouldMigrateInitialCatalog
+      ? [...savedStaff, ...baseline.staff.slice(4).filter((member) => !savedStaff.some((savedMember) => savedMember.id === member.id))]
+      : savedStaff;
     const deletedWorkerIds = Array.isArray(saved.deletedWorkerIds) ? saved.deletedWorkerIds : [];
     const rawOrders = Array.isArray(saved.orders) ? saved.orders : baseline.orders;
     const customersById = new Map(baseline.customers.map((customer) => [customer.id, customer]));
@@ -124,6 +135,9 @@ export function readDemoState(): DemoState {
                   name: savedWorker.name ?? worker.name,
                   nationality: savedWorker.nationality ?? worker.nationality,
                   portraitIndex: savedWorker.portraitIndex ?? worker.portraitIndex,
+                  serviceIds: shouldMigrateInitialCatalog
+                    ? [...new Set([...(savedWorker.serviceIds ?? worker.serviceIds), ...worker.serviceIds.filter((serviceId) => ["weekly", "long-term"].includes(serviceId))])]
+                    : savedWorker.serviceIds ?? worker.serviceIds,
                 }
               : worker;
           }),
@@ -133,17 +147,19 @@ export function readDemoState(): DemoState {
     return {
       ...baseline,
       ...saved,
+      schemaVersion: 3,
       currentCustomerId: customers.some((customer) => customer.id === saved.currentCustomerId)
         ? saved.currentCustomerId
         : customers.find((customer) => rawOrders.some((order) => order.createdByCurrentCustomer && order.customerName === customer.name))?.id ?? baseline.currentCustomerId,
       customers,
-      staff: Array.isArray(saved.staff) ? saved.staff : baseline.staff,
+      staff,
       deletedWorkerIds,
       workers: savedWorkers,
       orders: savedOrders,
       returnTasks: Array.isArray(saved.returnTasks) ? saved.returnTasks : baseline.returnTasks,
-      services: Array.isArray(saved.services) ? saved.services : baseline.services,
+      services,
       promotions: Array.isArray(saved.promotions) ? saved.promotions : baseline.promotions,
+      supportConversations: Array.isArray(saved.supportConversations) ? saved.supportConversations : baseline.supportConversations,
     };
   } catch {
     return baseline;
@@ -549,10 +565,55 @@ export function clearOperationalReadiness(state: DemoState, workerId: string): D
   };
 }
 
-export function appendDemoMessage(state: DemoState, message: string): DemoState {
-  const cleaned = message.trim().slice(0, 280);
-  if (!cleaned) return state;
-  return { ...state, chatMessages: [...state.chatMessages, cleaned] };
+export function sendDemoSupportMessage(state: DemoState, input: DemoMessageInput): DemoState {
+  const message = input.message.trim().slice(0, 500);
+  if (!message) return state;
+
+  if (input.conversationId) {
+    const conversation = state.supportConversations.find((item) => item.id === input.conversationId);
+    if (!conversation || conversation.status === "closed" || (input.sender === "customer" && conversation.customerId !== state.currentCustomerId)) return state;
+    const nextMessage = {
+      id: nextSequence(`${conversation.id}-M`, conversation.messages),
+      sender: input.sender,
+      message,
+      createdLabel: "الآن",
+    } as const;
+    return {
+      ...state,
+      supportConversations: state.supportConversations.map((item) =>
+        item.id === conversation.id ? { ...item, messages: [...item.messages, nextMessage] } : item,
+      ),
+    };
+  }
+
+  if (input.sender !== "customer" || !state.currentCustomerId) return state;
+  const relatedOrder = input.orderId
+    ? state.orders.find((order) => order.id === input.orderId && order.customerId === state.currentCustomerId)
+    : undefined;
+  const id = nextSequence("SC-", state.supportConversations);
+  const conversation: DemoSupportConversation = {
+    id,
+    customerId: state.currentCustomerId,
+    orderId: relatedOrder?.id,
+    subject: input.subject?.trim().slice(0, 80) || "استفسار جديد",
+    status: "open",
+    createdLabel: "الآن",
+    messages: [{ id: `${id}-M1`, sender: "customer", message, createdLabel: "الآن" }],
+  };
+  return { ...state, supportConversations: [conversation, ...state.supportConversations] };
+}
+
+export function updateDemoSupportStatus(
+  state: DemoState,
+  conversationId: string,
+  status: DemoSupportConversation["status"],
+): DemoState {
+  return {
+    ...state,
+    supportConversations: state.supportConversations.map((conversation) =>
+      conversation.id === conversationId ? { ...conversation, status } : conversation,
+    ),
+  };
 }
 
 export function updateOrderStatus(state: DemoState, orderId: string, status: DemoOrder["status"]): DemoState {

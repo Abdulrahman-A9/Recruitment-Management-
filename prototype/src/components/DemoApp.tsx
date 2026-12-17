@@ -7,7 +7,6 @@ import { AdminRoute } from "@/components/AdminPages";
 import { PublicRoute } from "@/components/PublicPages";
 import { createInitialState } from "@/fixtures/demo-data";
 import {
-  appendDemoMessage,
   createDemoCustomerAccount,
   createDemoOrderForCustomer,
   createDemoPromotion,
@@ -27,6 +26,8 @@ import {
   confirmDemoReceipt,
   DEMO_STORAGE_KEY,
   readDemoState,
+  sendDemoSupportMessage,
+  updateDemoSupportStatus,
   rejectDemoReturn,
   previewDemoPayment,
   recordDemoContractDraft,
@@ -42,15 +43,39 @@ import {
   updateDemoWorkerProfile,
   toggleDemoStaffPermission,
 } from "@/lib/demo-state";
-import type { DemoRole, DemoState, PaymentMethod, Promotion, SiteSettings } from "@/types/demo";
+import type { DemoMessageInput, DemoRole, DemoState, PaymentMethod, Promotion, SiteSettings } from "@/types/demo";
 import { Icon, Notice } from "@/components/ui";
 
 const roleOptions: { value: DemoRole; label: string }[] = [
   { value: "visitor", label: "الموقع" },
   { value: "customer", label: "حساب العميل" },
+  { value: "customer_service", label: "خدمة العملاء" },
   { value: "operations", label: "فريق العمليات" },
+  { value: "finance", label: "المالية" },
+  { value: "administrator", label: "الإدارة" },
+  { value: "manager", label: "مدير العمليات" },
   { value: "owner", label: "المالك" },
 ];
+
+function roleForAdminPath(pathname: string): DemoRole {
+  if (pathname === "/demo/owner") return "owner";
+  if (pathname === "/demo/finance") return "finance";
+  if (pathname === "/demo/support") return "customer_service";
+  if (["/demo/staff", "/demo/cms", "/demo/import"].includes(pathname)) return "administrator";
+  return "operations";
+}
+
+function roleLandingPath(role: DemoRole): string {
+  const paths: Partial<Record<DemoRole, string>> = {
+    customer_service: "/demo/support",
+    operations: "/demo/operations",
+    finance: "/demo/finance",
+    administrator: "/demo/staff",
+    manager: "/demo/orders",
+    owner: "/demo/owner",
+  };
+  return paths[role] ?? "/";
+}
 
 const sideLinks = [
   { href: "/demo/operations", label: "نظرة عامة", icon: "grid" },
@@ -144,15 +169,12 @@ export function DemoApp() {
 
   const changeRoleFromHeader = (role: DemoRole) => {
     setRole(role);
-    if (role === "operations") router.push("/demo/operations");
-    else if (role === "owner") router.push("/demo/owner");
-    else if (role === "customer") router.push("/account");
-    else router.push("/");
+    router.push(roleLandingPath(role));
   };
 
   useEffect(() => {
     if (!isAdmin || (state.role !== "visitor" && state.role !== "customer")) return;
-    const nextRole: DemoRole = pathname === "/demo/owner" ? "owner" : "operations";
+    const nextRole = roleForAdminPath(pathname);
     const frame = window.requestAnimationFrame(() => {
       setState((current) => ({ ...current, role: nextRole, signedIn: true }));
     });
@@ -229,7 +251,7 @@ export function DemoApp() {
     router.push("/");
   };
 
-  const publicContent = <PublicRoute path={pathname} state={state} onRoleChange={setRole} onCreateAccount={createAccount} onSubmitRequest={handleSubmitRequest} onRequestReturn={requestReturn} onPreviewPayment={(orderId) => { setState((current) => previewDemoPayment(current, orderId)); showToast("تم استعراض خيارات الدفع محليًا؛ لم تتم أي معالجة أو عملية خصم."); }} onSendMessage={(message) => setState((current) => appendDemoMessage(current, message))} onToast={showToast} />;
+  const publicContent = <PublicRoute path={pathname} state={state} onRoleChange={setRole} onCreateAccount={createAccount} onSubmitRequest={handleSubmitRequest} onRequestReturn={requestReturn} onPreviewPayment={(orderId) => { setState((current) => previewDemoPayment(current, orderId)); showToast("تم استعراض خيارات الدفع محليًا؛ لم تتم أي معالجة أو عملية خصم."); }} onSendMessage={(input) => setState((current) => sendDemoSupportMessage(current, input))} onToast={showToast} />;
 
   if (!hydrated) {
     return <main className="demo-hydration" aria-live="polite"><span className="brand-mark">AN</span><p>جارٍ تحميل بيانات المعاينة المحلية…</p></main>;
@@ -253,11 +275,11 @@ export function DemoApp() {
             <div className="admin-topline-left">
               <button type="button" className="admin-mobile-menu" aria-expanded={mobileNavOpen} aria-controls="admin-navigation" onClick={toggleMobileNav} aria-label={mobileNavOpen ? "إغلاق قائمة الشركة" : "فتح قائمة الشركة"}><Icon name="menu" /></button>
               <span className="admin-brand-mark">{state.settings.displayName || "AN"}</span>
-              <div><span className="admin-breadcrumb">مساحة {state.role === "owner" ? "المالك" : "العمليات"} <Icon name="chevron" size={12} /> {state.settings.displayName || "AN"}</span><strong>{adminPageTitle}</strong></div>
+              <div><span className="admin-breadcrumb">مساحة {roleName} <Icon name="chevron" size={12} /> {state.settings.displayName || "AN"}</span><strong>{adminPageTitle}</strong></div>
             </div>
-            <div className="admin-topline-actions"><label className="admin-role-switch"><span className="sr-only">التنقل بين معاينات مساحة العمل</span><select value={state.role === "owner" ? "owner" : "operations"} onChange={(event) => changeRoleFromHeader(event.target.value as DemoRole)} aria-label="التنقل بين معاينات مساحة العمل"><option value="operations">فريق العمليات</option><option value="owner">إدارة الشركة</option></select></label><span className="saved-indicator"><i /> محفوظ على هذا الجهاز</span><button type="button" className="reset-demo-button" onClick={reset}><Icon name="reset" size={14} /> إعادة تعيين</button><Link href="/" className="view-site-link"><Icon name="home" size={15} /> الموقع</Link></div>
+            <div className="admin-topline-actions"><label className="admin-role-switch"><span className="sr-only">معاينة الدور؛ لا تطبق صلاحيات فعلية</span><select value={roleOptions.some((role) => role.value === state.role && !["visitor", "customer"].includes(role.value)) ? state.role : "operations"} onChange={(event) => changeRoleFromHeader(event.target.value as DemoRole)} aria-label="معاينة الدور؛ لا تطبق صلاحيات فعلية">{roleOptions.filter((role) => !["visitor", "customer"].includes(role.value)).map((role) => <option value={role.value} key={role.value}>{role.label}</option>)}</select></label><span className="saved-indicator"><i /> محفوظ على هذا الجهاز</span><button type="button" className="reset-demo-button" onClick={reset}><Icon name="reset" size={14} /> إعادة تعيين</button><Link href="/" className="view-site-link"><Icon name="home" size={15} /> الموقع</Link></div>
           </header>
-          <aside id="admin-navigation" className={`admin-sidebar ${mobileNavOpen ? "admin-sidebar-open" : ""}`} role={mobileNavOpen ? "dialog" : undefined} aria-modal={mobileNavOpen || undefined} aria-label="التنقل في مساحة الشركة"><div className="sidebar-company"><span className="brand-mark">{state.settings.displayName || "AN"}</span><div><strong>إدارة الشركة</strong><small>مساحة العمل</small></div><button type="button" className="sidebar-menu-close" onClick={() => setMobileNavState({ path: pathname, open: false })} aria-label="إغلاق القائمة"><Icon name="close" /></button></div><div className="sidebar-label">العمليات</div><nav className="sidebar-links">{sideLinks.slice(0, 5).map((item) => { const active = pathname === item.href || item.href === "/demo/orders" && pathname.startsWith("/demo/orders/"); return <Link href={item.href} aria-current={active ? "page" : undefined} className={active ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span>{item.href === "/demo/returns" && state.returnTasks.some((task) => task.status === "pending") ? <small>{state.returnTasks.filter((task) => task.status === "pending").length}</small> : null}</Link>; })}<span className="sidebar-label sidebar-label-spaced">الإدارة</span>{sideLinks.slice(5).map((item) => <Link href={item.href} aria-current={pathname === item.href ? "page" : undefined} className={pathname === item.href ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span></Link>)}</nav><div className="sidebar-bottom"><div className="sidebar-avatar">{state.role === "owner" ? "م" : "ع"}</div><div><strong>{state.role === "owner" ? "مالك الشركة" : "فريق العمليات"}</strong><small>{roleName}</small></div></div></aside>
+          <aside id="admin-navigation" className={`admin-sidebar ${mobileNavOpen ? "admin-sidebar-open" : ""}`} role={mobileNavOpen ? "dialog" : undefined} aria-modal={mobileNavOpen || undefined} aria-label="التنقل في مساحة الشركة"><div className="sidebar-company"><span className="brand-mark">{state.settings.displayName || "AN"}</span><div><strong>إدارة الشركة</strong><small>مساحة العمل</small></div><button type="button" className="sidebar-menu-close" onClick={() => setMobileNavState({ path: pathname, open: false })} aria-label="إغلاق القائمة"><Icon name="close" /></button></div><div className="sidebar-label">العمليات</div><nav className="sidebar-links">{sideLinks.slice(0, 5).map((item) => { const active = pathname === item.href || item.href === "/demo/orders" && pathname.startsWith("/demo/orders/"); return <Link href={item.href} aria-current={active ? "page" : undefined} className={active ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span>{item.href === "/demo/returns" && state.returnTasks.some((task) => task.status === "pending") ? <small>{state.returnTasks.filter((task) => task.status === "pending").length}</small> : null}</Link>; })}<span className="sidebar-label sidebar-label-spaced">الإدارة</span>{sideLinks.slice(5).map((item) => <Link href={item.href} aria-current={pathname === item.href ? "page" : undefined} className={pathname === item.href ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span></Link>)}</nav><div className="sidebar-bottom"><div className="sidebar-avatar">{state.role === "owner" ? "م" : roleName.slice(0, 1)}</div><div><strong>{roleName}</strong><small>معاينة محلية فقط · ليست صلاحيات فعلية</small></div></div></aside>
           <main className="admin-main"><div className="admin-page-content"><AdminRoute
             path={pathname}
             state={state}
@@ -292,7 +314,8 @@ export function DemoApp() {
             onToggleStaffPermission={(staffId, permissionIndex) => setState((current) => toggleDemoStaffPermission(current, staffId, permissionIndex))}
             onDeleteStaff={(staffId) => setState((current) => deleteDemoStaffMember(current, staffId))}
             onToast={showToast}
-            onSendMessage={(message) => setState((current) => appendDemoMessage(current, message))}
+            onSendMessage={(input: DemoMessageInput) => setState((current) => sendDemoSupportMessage(current, input))}
+            onUpdateSupportStatus={(conversationId, status) => setState((current) => updateDemoSupportStatus(current, conversationId, status))}
           /></div></main>
         </div>
       ) : isCustomerWorkspace ? (
