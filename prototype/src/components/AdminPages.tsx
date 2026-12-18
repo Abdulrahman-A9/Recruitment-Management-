@@ -12,6 +12,7 @@ export interface AdminPageProps {
   path: string;
   state: DemoState;
   onUpdateOrderStatus: (orderId: string, status: RequestStatus) => void;
+  onAssignWorker: (orderId: string, workerId: string) => void;
   onCreateOrderForCustomer: (input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string }) => void;
   onUpdateOrderRequest: (orderId: string, changes: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string }) => void;
   onDeleteOrder: (orderId: string) => void;
@@ -144,7 +145,7 @@ function OperationsHome({ state }: { state: DemoState }) {
   const actionOrders = state.orders.filter((order) => order.status === "submitted" || order.status === "under_review").slice(0, 5);
   return (
     <main className="operations-dashboard">
-      <header className="ops-welcome-band"><div><span className="eyebrow">مساحة العمليات</span><h1>صباح الخير، فريق العمل</h1><p>نظرة على الطلبات والعودة الفعلية والالتزامات القادمة.</p></div><div className="ops-date-block"><span>تاريخ بيانات العرض</span><strong>13 ديسمبر 2026</strong></div></header>
+      <header className="ops-welcome-band"><div><span className="eyebrow">مساحة العمليات</span><h1>صباح الخير، فريق العمل</h1><p>نظرة على الطلبات والعودة الفعلية والالتزامات القادمة.</p></div><div className="ops-date-block"><span>تاريخ بيانات العرض</span><strong>18 ديسمبر 2026</strong></div></header>
       <div className="metric-grid ops-kpis"><MetricCard label="طلبات جديدة" value={newRequests} note="تحتاج مراجعة" icon="file" /><MetricCard label="طلبات عودة" value={openReturns} note="بانتظار تحقق الاستلام" icon="shield" tone="sand" /><MetricCard label="تسليمات مجدولة" value={scheduled} note="موعد التسليم منفصل عن الخدمة" icon="calendar" /><MetricCard label="عمليات جارية" value={active} note="تخصيص فعلي" icon="users" /><MetricCard label="حالات متأخرة" value={overdue} note="الحيازة ما زالت قائمة" icon="warning" tone="dark" /></div>
       <div className="ops-dashboard-grid">
         <section className="panel-card ops-work-queue"><div className="panel-heading"><div><span className="eyebrow">ابدئي بهذه المهام</span><h2>طلبات تحتاج مراجعة</h2><p>كل طلب يحتفظ بحالته وتفاصيله بصورة مستقلة.</p></div><Link href="/demo/orders" className="text-link">سجل الطلبات <Icon name="arrow" size={16} /></Link></div>{actionOrders.length ? <div className="ops-task-list">{actionOrders.map((order) => <Link href={"/demo/orders/" + order.id} className="ops-task-row" key={order.id}><span className="ops-task-icon"><Icon name="file" /></span><span className="ops-task-copy"><strong>{order.customerName}</strong><small>{order.id} · {serviceName(state, order.serviceId)}</small></span><span className="ops-task-state">{requestText(order.status)}</span><Icon name="chevron" size={17} /></Link>)}</div> : <EmptyState title="لا توجد طلبات للمراجعة" description="ستظهر هنا الطلبات الجديدة." />}</section>
@@ -199,6 +200,26 @@ function RequestEditorModal({ state, order, defaultCustomerId, onClose, onSave }
       <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">{order ? "حفظ التعديل" : "إضافة طلب للمراجعة"}</button></div>
     </form>
   </ManageModal>;
+}
+
+function ManagerDashboard({ state }: { state: DemoState }) {
+  const reviewOrders = state.orders.filter((order) => order.status === "submitted" || order.status === "under_review");
+  const riskOrders = state.orders.filter((order) => orderRisk(order, state));
+  const pendingReturns = state.returnTasks.filter((task) => task.status === "pending").length;
+  const activeStaff = state.staff.filter((member) => member.status === "active").length;
+  const readyProfiles = state.workers.filter((worker) => !worker.archived && worker.readiness === "ready").length;
+  const priorityOrders = [...riskOrders, ...reviewOrders.filter((order) => !riskOrders.some((risk) => risk.id === order.id))].slice(0, 6);
+  const departments = Array.from(state.staff.reduce((counts, member) => counts.set(member.department, (counts.get(member.department) ?? 0) + 1), new Map<string, number>()).entries()).sort((a, b) => b[1] - a[1]);
+  return <main className="manager-dashboard">
+    <header className="manager-welcome"><div><span className="eyebrow">لوحة مدير العمليات · بيانات العرض</span><h1>الصورة التشغيلية في مكان واحد</h1><p>رتّبي الأولويات بين الطلبات والعودة والتسليم والفريق قبل أي خطوة يدوية.</p></div><Link href="/demo/orders" className="button button-primary">مراجعة الطلبات <Icon name="arrow" size={15} /></Link></header>
+    <section className="metric-grid" aria-label="مؤشرات مدير العمليات"><MetricCard label="طلبات بانتظار المراجعة" value={reviewOrders.length} note="حالة الطلب فقط؛ لا تنشئ عقدًا أو تسليمًا" icon="file" /><MetricCard label="التزامات معرضة للخطر" value={riskOrders.length} note="تبقى الحجوزات المؤكدة محفوظة" icon="warning" tone="dark" /><MetricCard label="عودة تنتظر تحققًا فعليًا" value={pendingReturns} note="طلب العميل لا يثبت الاستلام" icon="shield" tone="sand" /><MetricCard label="فريق نشط في سجل العرض" value={activeStaff} note={`${state.staff.length} سجل موظف إجمالًا`} icon="users" /></section>
+    <div className="manager-workspace-grid">
+      <section className="panel-card"><div className="panel-heading"><div><span className="eyebrow">قائمة الأولوية</span><h2>طلبات تحتاج قرارًا أو متابعة</h2><p>المخاطر أولًا، ثم الطلبات التي ما زالت في المراجعة.</p></div><Link href="/demo/orders" className="text-link">كل الطلبات <Icon name="arrow" size={15} /></Link></div>{priorityOrders.length ? <div className="manager-queue-list">{priorityOrders.map((order) => <Link href={`/demo/orders/${order.id}`} className="manager-queue-row" key={order.id}><span className="manager-queue-mark"><Icon name={orderRisk(order, state) ? "warning" : "file"} size={17} /></span><span><strong>{order.customerName}</strong><small>{order.id} · {serviceName(state, order.serviceId)} · {formatDemoDate(order.periodStart)}</small></span><Badge tone={orderRisk(order, state) ? "danger" : "neutral"}>{orderRisk(order, state) ? "خطر تسليم" : requestText(order.status)}</Badge><Icon name="chevron" size={15} /></Link>)}</div> : <EmptyState title="لا توجد أولوية مفتوحة" description="ستظهر هنا المخاطر والطلبات الجديدة." />}</section>
+      <section className="panel-card"><div className="panel-heading"><div><span className="eyebrow">توزيع الفريق</span><h2>القوى العاملة والموظفون</h2><p>مؤشرات حجم السجل لا تعني توفرًا لفترة بعينها.</p></div></div><div className="executive-finance-list"><div><span>ملفات العاملات</span><strong>{state.workers.length}</strong></div><div><span>جاهزية مكتملة</span><strong>{readyProfiles}</strong></div><div><span>موظفون نشطون</span><strong>{activeStaff}</strong></div></div>{departments.length ? <div className="manager-department-list">{departments.slice(0, 5).map(([department, count]) => <div key={department}><span>{department}</span><strong>{count}</strong></div>)}</div> : null}<div className="button-stack"><Link href="/demo/workforce" className="button button-outline button-small">إدارة العاملات</Link><Link href="/demo/staff" className="button button-outline button-small">إدارة الموظفين</Link></div></section>
+    </div>
+    <nav className="manager-shortcut-grid" aria-label="اختصارات مدير العمليات"><Link href="/demo/schedule"><Icon name="calendar" /><span><strong>جدولة الخدمات</strong><small>خدمة وفترة وتعارض</small></span></Link><Link href="/demo/returns"><Icon name="shield" /><span><strong>العودة والجاهزية</strong><small>الاستلام ثم فحص منفصل</small></span></Link><Link href="/demo/customers"><Icon name="users" /><span><strong>سجل العملاء</strong><small>إنشاء طلب لعميل مسجل</small></span></Link><Link href="/demo/owner"><Icon name="grid" /><span><strong>الملخص التنفيذي</strong><small>اتجاهات سجلات العرض</small></span></Link></nav>
+    <Notice tone="warning">هذه مساحة عرض محلية بلا صلاحيات أو فريق متصل. لا تمثل أرقامها تشغيل شركة حقيقيًا.</Notice>
+  </main>;
 }
 
 function OrdersPage({ state, onCreateOrderForCustomer, onUpdateOrderRequest, onDeleteOrder, onToast }: Pick<AdminPageProps, "state" | "onCreateOrderForCustomer" | "onUpdateOrderRequest" | "onDeleteOrder" | "onToast">) {
@@ -267,12 +288,20 @@ function CustomerDirectoryPage({ state, onCreateCustomer, onUpdateCustomer, onDe
   </>;
 }
 
-function StaffOrderDetail({ state, path, onUpdateOrderStatus, onRecordContractDraft, onScheduleDelivery, onConfirmHandover, onToast }: Pick<AdminPageProps, "state" | "path" | "onUpdateOrderStatus" | "onRecordContractDraft" | "onScheduleDelivery" | "onConfirmHandover" | "onToast">) {
+function StaffOrderDetail({ state, path, onUpdateOrderStatus, onAssignWorker, onRecordContractDraft, onScheduleDelivery, onConfirmHandover, onToast }: Pick<AdminPageProps, "state" | "path" | "onUpdateOrderStatus" | "onAssignWorker" | "onRecordContractDraft" | "onScheduleDelivery" | "onConfirmHandover" | "onToast">) {
+  const [assignmentWorkerId, setAssignmentWorkerId] = useState("");
+  const [assignmentSearch, setAssignmentSearch] = useState("");
   const orderId = path.split("/").filter(Boolean).at(-1);
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return <EmptyState title="الطلب غير موجود" description="السجل غير موجود ضمن البيانات المحلية." action={<Link href="/demo/orders" className="button button-primary">العودة للطلبات</Link>} />;
   const worker = state.workers.find((item) => item.id === order.requestedWorkerId);
-  const handoverEligibility = worker ? checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd) : null;
+  const handoverEligibility = worker ? checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd, order.id) : null;
+  const assignableWorkers = state.workers.filter((item) =>
+    !item.archived
+    && checkWorkerEligibility(item, order.serviceId, order.periodStart, order.periodEnd, order.id).eligible
+    && (item.name + " " + item.reference + " " + item.nationality).toLocaleLowerCase("ar").includes(assignmentSearch.trim().toLocaleLowerCase("ar")),
+  );
+  const selectedAssignmentWorkerId = assignmentWorkerId || (handoverEligibility?.eligible ? worker?.id ?? "" : "");
   const returnTask = state.returnTasks.find((task) => task.orderId === order.id);
   const risk = orderRisk(order, state);
   const requestSteps = [
@@ -307,17 +336,19 @@ function StaffOrderDetail({ state, path, onUpdateOrderStatus, onRecordContractDr
           <h2>{nextAction === "start" ? "بدء مراجعة الطلب" : nextAction === "review" ? "تسجيل نتيجة المراجعة" : "حالة المراجعة مسجلة"}</h2>
           <p>{nextAction === "none" ? "سجل المراجعة مستقل عن العقد والدفع والتسليم والتخصيص." : "تحديث المراجعة يغيّر حالة الطلب فقط."}</p>
           {nextAction === "start" ? <button type="button" className="button button-primary button-wide" onClick={() => { onUpdateOrderStatus(order.id, "under_review"); onToast("بدأت مراجعة الطلب في المعاينة."); }}>بدء المراجعة</button> : null}
-          {nextAction === "review" ? <button type="button" className="button button-primary button-wide" onClick={() => { onUpdateOrderStatus(order.id, "approved"); onToast("سُجلت نتيجة مراجعة الطلب في المعاينة."); }}>تسجيل قرار المراجعة</button> : null}
+          {nextAction === "review" ? <button type="button" className="button button-primary button-wide" disabled={Boolean(worker && !handoverEligibility?.eligible)} title={worker && !handoverEligibility?.eligible ? handoverEligibility?.reason : undefined} onClick={() => { onUpdateOrderStatus(order.id, "approved"); onToast("سُجلت نتيجة مراجعة الطلب في المعاينة."); }}>تسجيل قرار المراجعة</button> : null}
           <div className="staff-demo-workflow">
             <div className="staff-demo-workflow-heading"><span className="eyebrow">المسار المتصل في العرض</span><strong>سجل كل مرحلة على حدة</strong></div>
             <div className="staff-demo-stage-list">
               <div><span>العقد</span><strong>{contractText(order.contractStatus)}</strong></div>
               <div><span>الدفع</span><strong>{paymentText(order.paymentStatus)}</strong></div>
               <div><span>موعد التسليم</span><strong>{deliveryText(order.deliveryStatus)}</strong></div>
+              <div><span>تخطيط التخصيص</span><strong>{assignmentText(order.assignmentStatus)}</strong></div>
               <div><span>التسليم الفعلي</span><strong>{handoverText(order.handoverStatus)}</strong></div>
             </div>
+            {order.status === "approved" && order.assignmentStatus === "not_assigned" && order.deliveryStatus === "not_scheduled" && state.services.find((item) => item.id === order.serviceId)?.category !== "recruitment" ? <div className="assignment-planning"><div><strong>تخطيط تعيين لعاملة</strong><p>اختاري ملفًا صالحًا لهذه الخدمة والفترة. يبقى التسليم الفعلي مرحلة منفصلة.</p></div><label className="field"><span>ابحثي عن ملف مؤهل ({assignableWorkers.length})</span><input value={assignmentSearch} onChange={(event) => setAssignmentSearch(event.target.value)} placeholder="اسم أو رقم ملف" /></label><label className="field"><span>ملف العاملة</span><select value={selectedAssignmentWorkerId} onChange={(event) => setAssignmentWorkerId(event.target.value)}><option value="">اختاري ملفًا مؤهلًا</option>{assignableWorkers.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.reference} · {item.nationality}</option>)}</select></label>{assignableWorkers.length ? <button type="button" className="button button-outline button-wide" disabled={!selectedAssignmentWorkerId} onClick={() => { onAssignWorker(order.id, selectedAssignmentWorkerId); onToast("سُجل التخصيص المخطط والفترة المحجوزة في العرض؛ لم يُسجل تسليم فعلي."); }}>تخطيط التخصيص للفترة</button> : <Notice tone="warning">لا توجد ملفات مؤهلة لهذه الخدمة والفترة. راجعي الفترة أو تفاصيل الطلب.</Notice>}</div> : null}
             {order.status === "approved" && order.contractStatus === "none" ? <button type="button" className="button button-outline button-wide" onClick={() => { onRecordContractDraft(order.id); onToast("سُجلت مسودة عرض غير معتمدة؛ لا يوجد توقيع أو إجراء قانوني."); }}>إضافة مسودة عقد للمعاينة</button> : null}
-            {order.status === "approved" && order.deliveryStatus === "not_scheduled" ? <button type="button" className="button button-outline button-wide" disabled={!handoverEligibility?.eligible} onClick={() => { onScheduleDelivery(order.id); onToast("سُجل موعد التسليم في بيانات العرض. لم يُسجل تسليم فعلي."); }}>تسجيل موعد التسليم</button> : null}
+            {order.status === "approved" && order.assignmentStatus === "planned" && order.deliveryStatus === "not_scheduled" ? <button type="button" className="button button-outline button-wide" disabled={!handoverEligibility?.eligible} onClick={() => { onScheduleDelivery(order.id); onToast("سُجل موعد التسليم في بيانات العرض. لم يُسجل تسليم فعلي."); }}>تسجيل موعد التسليم</button> : null}
             {order.status === "approved" && order.deliveryStatus === "scheduled" && order.handoverStatus === "not_handed_over" ? <button type="button" className="button button-primary button-wide" disabled={!handoverEligibility?.eligible} onClick={() => { onConfirmHandover(order.id); onToast("سُجل التسليم الفعلي في المعاينة. بقيت حالة العقد والدفع كما هي."); }}>تأكيد التسليم الفعلي في المعاينة</button> : null}
             {order.assignmentStatus === "active" ? <Notice tone="info">تخصيص فعلي مسجل في بيانات العرض. تنتهي الحيازة بعد تأكيد الاستلام الفعلي ومراجعة الجاهزية.</Notice> : order.status === "approved" && !handoverEligibility?.eligible ? <Notice tone="warning">{worker ? handoverEligibility?.reason ?? "تعذر التحقق من جاهزية العاملة في المعاينة." : "اختاري ملف عاملة قبل تسجيل موعد التسليم في المعاينة."}</Notice> : null}
             <Notice>متطلبات العقد والدفع وترتيبها غير محددة هنا. لا تنشئ هذه الأزرار عقدًا ملزمًا أو دفعة.</Notice>
@@ -365,6 +396,7 @@ function WorkforcePage({ state, onCreateWorker, onUpdateWorker, onDeleteWorker, 
   const [serviceId, setServiceId] = useState("monthly");
   const [search, setSearch] = useState("");
   const [showArchived, setShowArchived] = useState(false);
+  const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<DemoWorker | null>(null);
   const [creating, setCreating] = useState(false);
   const query = search.trim().toLocaleLowerCase();
@@ -374,6 +406,10 @@ function WorkforcePage({ state, onCreateWorker, onUpdateWorker, onDeleteWorker, 
   const filteredWorkers = visibleWorkers.filter((worker) =>
     (worker.name + " " + worker.reference + " " + worker.nationality + " " + worker.skills.join(" ")).toLocaleLowerCase().includes(query),
   );
+  const pageSize = 15;
+  const pageCount = Math.max(1, Math.ceil(filteredWorkers.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageWorkers = filteredWorkers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const saveWorker = (worker: DemoWorker | null, input: Pick<DemoWorker, "name" | "nationality" | "languages" | "experienceYears" | "skills" | "serviceIds" | "bio">) => {
     if (worker) { onUpdateWorker(worker.id, input); onToast("حُفظت بيانات الملف في المعاينة."); }
     else { onCreateWorker(input); onToast("أُضيف ملف عاملة إلى المعاينة."); }
@@ -382,15 +418,16 @@ function WorkforcePage({ state, onCreateWorker, onUpdateWorker, onDeleteWorker, 
   return <>
     <PageIntro eyebrow="ملفات الفريق" title="سجل القوى العاملة" description="إدارة الملفات التعريفية ومراجعة ملاءمتها للخدمة والفترة والجاهزية والتعارض." side={<div className="row-actions"><Link href="/demo/import" className="button button-outline">معاينة الاستيراد</Link><button type="button" className="button button-primary" onClick={() => setCreating(true)}>إضافة عاملة <Icon name="plus" size={15} /></button></div>} />
     <Notice>إدارة الملفات هنا محلية. لا تغيّر الأزرار حالة الحيازة أو العودة أو الجاهزية؛ ونتيجة الأهلية مرتبطة بالخدمة والفترة الظاهرة فقط.</Notice>
+    <div className="metric-grid workforce-summary"><MetricCard label="ملفات القوى العاملة" value={state.workers.length} note="سجل اصطناعي موسع للعرض" icon="users" /><MetricCard label="تخصيص فعلي قائم" value={state.workers.filter((worker) => worker.physicalStatus === "with_customer").length} note="الحيازة لم تنته بالتاريخ وحده" icon="warning" tone="dark" /><MetricCard label="عودة موثقة" value={state.workers.filter((worker) => worker.physicalStatus === "returned_verified").length} note="الجاهزية تفحص على حدة" icon="shield" tone="sand" /><MetricCard label="جاهزية بانتظار مراجعة" value={state.workers.filter((worker) => worker.readiness === "pending_review").length} note="ليست مؤهلة حتى اكتمالها" icon="clock" /></div>
     <div className="filter-strip workforce-filters">
-      <label className="search-inline"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="الاسم أو الرقم المرجعي أو المهارة" aria-label="البحث في ملفات القوى العاملة" /></label>
-      <label className="field field-inline"><span>الخدمة</span><select value={selectedServiceId} onChange={(event) => setServiceId(event.target.value)}>{services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
+      <label className="search-inline"><Icon name="search" /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="الاسم أو الرقم المرجعي أو المهارة" aria-label="البحث في ملفات القوى العاملة" /></label>
+      <label className="field field-inline"><span>الخدمة</span><select value={selectedServiceId} onChange={(event) => { setServiceId(event.target.value); setPage(1); }}>{services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
       <div className="filter-context"><Icon name="calendar" /> نتيجة الفترة {formatDemoDate(period.start)} — {formatDemoDate(period.end)}</div>
-      <label className="toolbar-select"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} /> إظهار المؤرشفات</label>
+      <label className="toolbar-select"><input type="checkbox" checked={showArchived} onChange={(event) => { setShowArchived(event.target.checked); setPage(1); }} /> إظهار المؤرشفات</label>
       <span className="badge">{filteredWorkers.length} من {visibleWorkers.length} ملفات</span>
     </div>
     <section className="panel-card table-panel">
-      {filteredWorkers.length ? <div className="data-table-wrap"><table className="data-table workforce-table"><thead><tr><th>الملف</th><th>الخدمات والمهارات</th><th>التخصيص والعودة</th><th>الجاهزية</th><th>نتيجة الفترة</th><th>الإدارة</th></tr></thead><tbody>{filteredWorkers.map((worker) => { const result = selectedServiceId ? checkWorkerEligibility(worker, selectedServiceId, period.start, period.end) : { eligible: false, reason: "لا توجد خدمة محددة." }; const deletable = canDeleteDemoWorker(worker, state); return <tr key={worker.id}><td><div className="table-worker"><Portrait worker={worker} size="small" /><span><strong>{worker.name}</strong><small>{worker.reference} · {worker.nationality}</small>{worker.archived ? <Badge>مؤرشفة</Badge> : null}</span></div></td><td>{worker.serviceIds.map((id) => serviceName(state, id)).slice(0, 2).join("، ")}<small>{worker.skills.slice(0, 2).join("، ")}</small></td><td>{worker.previouslyAssigned ? "سبق تخصيصها" : "لم يسبق تخصيصها"}<small>{worker.physicalStatus === "with_customer" ? "الحيازة مع العميلة" : worker.physicalStatus === "returned_verified" ? "العودة موثقة" : "لا يوجد تخصيص سابق"}</small></td><td><Badge tone={worker.readiness === "ready" ? "success" : worker.readiness === "pending_review" ? "warning" : "danger"}>{readinessText(worker.readiness)}</Badge></td><td><span className={result.eligible ? "table-result-good" : "table-result-blocked"}>{result.eligible ? "مؤهلة للفترة" : "غير مؤهلة للفترة"}</span><small>{result.reason}</small></td><td><div className="row-actions">{!worker.archived ? <><button type="button" className="button button-outline button-compact" onClick={() => setEditing(worker)}>تعديل</button><button type="button" className="button button-outline button-compact" onClick={() => { if (window.confirm(`أرشفة ملف ${worker.name} من خيارات الطلبات؟ تبقى حقائق التخصيص محفوظة.`)) { onUpdateWorker(worker.id, { archived: true }); onToast("أُرشف الملف مع إبقاء سجل التشغيل محفوظًا."); } }}>أرشفة</button><button type="button" className="button button-danger button-compact" disabled={!deletable} title={deletable ? "حذف ملف غير مرتبط" : "لا يحذف ملف له تاريخ تخصيص أو سجل تشغيلي؛ استخدمي الأرشفة"} onClick={() => { if (window.confirm(`حذف ملف ${worker.name} نهائيًا من المعاينة؟`)) { onDeleteWorker(worker.id); onToast("حُذف ملف غير مرتبط بسجل تشغيلي."); } }}>حذف</button></> : <button type="button" className="button button-outline button-compact" onClick={() => { onUpdateWorker(worker.id, { archived: false }); onToast("أُعيد إدراج الملف؛ وتظل الأهلية مرتبطة بفحص الخدمة والفترة."); }}>إعادة الإدراج</button>}</div></td></tr>; })}</tbody></table></div> : <EmptyState title="لا توجد ملفات مطابقة" description="جرّبي اسمًا أو مهارة أو رقمًا مرجعيًا آخر." action={<button type="button" className="button button-outline" onClick={() => setSearch("")}>مسح البحث</button>} />}
+      {filteredWorkers.length ? <><div className="data-table-wrap"><table className="data-table workforce-table"><thead><tr><th>الملف</th><th>الخدمات والمهارات</th><th>التخصيص والعودة</th><th>الجاهزية</th><th>نتيجة الفترة</th><th>الإدارة</th></tr></thead><tbody>{pageWorkers.map((worker) => { const result = selectedServiceId ? checkWorkerEligibility(worker, selectedServiceId, period.start, period.end) : { eligible: false, reason: "لا توجد خدمة محددة." }; const deletable = canDeleteDemoWorker(worker, state); return <tr key={worker.id}><td><div className="table-worker"><Portrait worker={worker} size="small" /><span><strong>{worker.name}</strong><small>{worker.reference} · {worker.nationality}</small>{worker.archived ? <Badge>مؤرشفة</Badge> : null}</span></div></td><td>{worker.serviceIds.map((id) => serviceName(state, id)).slice(0, 2).join("، ")}<small>{worker.skills.slice(0, 2).join("، ")}</small></td><td>{worker.previouslyAssigned ? "سبق تخصيصها" : "لم يسبق تخصيصها"}<small>{worker.physicalStatus === "with_customer" ? "الحيازة مع العميلة" : worker.physicalStatus === "returned_verified" ? "العودة موثقة" : "لا يوجد تخصيص سابق"}</small></td><td><Badge tone={worker.readiness === "ready" ? "success" : worker.readiness === "pending_review" ? "warning" : "danger"}>{readinessText(worker.readiness)}</Badge></td><td><span className={result.eligible ? "table-result-good" : "table-result-blocked"}>{result.eligible ? "مؤهلة للفترة" : "غير مؤهلة للفترة"}</span><small>{result.reason}</small></td><td><div className="row-actions">{!worker.archived ? <><button type="button" className="button button-outline button-compact" onClick={() => setEditing(worker)}>تعديل</button><button type="button" className="button button-outline button-compact" onClick={() => { if (window.confirm(`أرشفة ملف ${worker.name} من خيارات الطلبات؟ تبقى حقائق التخصيص محفوظة.`)) { onUpdateWorker(worker.id, { archived: true }); onToast("أُرشف الملف مع إبقاء سجل التشغيل محفوظًا."); } }}>أرشفة</button><button type="button" className="button button-danger button-compact" disabled={!deletable} title={deletable ? "حذف ملف غير مرتبط" : "لا يحذف ملف له تاريخ تخصيص أو سجل تشغيلي؛ استخدمي الأرشفة"} onClick={() => { if (window.confirm(`حذف ملف ${worker.name} نهائيًا من المعاينة؟`)) { onDeleteWorker(worker.id); onToast("حُذف ملف غير مرتبط بسجل تشغيلي."); } }}>حذف</button></> : <button type="button" className="button button-outline button-compact" onClick={() => { onUpdateWorker(worker.id, { archived: false }); onToast("أُعيد إدراج الملف؛ وتظل الأهلية مرتبطة بفحص الخدمة والفترة."); }}>إعادة الإدراج</button>}</div></td></tr>; })}</tbody></table></div>{pageCount > 1 ? <nav className="record-pagination" aria-label="صفحات القوى العاملة"><button type="button" className="button button-outline button-small" disabled={currentPage === 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>السابق</button><span>صفحة <strong>{currentPage}</strong> من {pageCount} · {filteredWorkers.length} سجلًا</span><button type="button" className="button button-outline button-small" disabled={currentPage === pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>التالي</button></nav> : null}</> : <EmptyState title="لا توجد ملفات مطابقة" description="جرّبي اسمًا أو مهارة أو رقمًا مرجعيًا آخر." action={<button type="button" className="button button-outline" onClick={() => setSearch("")}>مسح البحث</button>} />}
       <div className="table-footnote">الأهلية مرتبطة بالخدمة والتاريخ المحددين أعلاه. تعديل الملف التعريفي لا ينشئ تخصيصًا.</div>
     </section>
     {creating ? <WorkerEditorModal services={services} onClose={() => setCreating(false)} onSave={(input) => saveWorker(null, input)} /> : null}
@@ -398,13 +435,70 @@ function WorkforcePage({ state, onCreateWorker, onUpdateWorker, onDeleteWorker, 
   </>;
 }
 function SchedulePage({ state }: { state: DemoState }) {
-  const days = ["13", "14", "15", "16", "17", "18", "19", "20", "21", "22"];
-  const riskyWorker = state.workers.find((worker) => worker.activeAssignment?.overdue);
-  const riskOrder = state.orders.find((order) => order.id === "AN-2503");
-  return <><PageIntro eyebrow="تقويم تشغيلي" title="الجدولة مرتبطة بالحيازة الفعلية" description="الفترات الموجودة في التقويم تمثل سجلات منفصلة. نهاية الحجز لا تغلق تخصيصًا فعليًا." /><section className="panel-card schedule-panel"><div className="schedule-toolbar"><div><div className="eyebrow">ديسمبر 2026</div><strong>عرض الفترة المطلوبة</strong></div><div className="legend"><span><i className="legend-active" /> خدمة فعلية</span><span><i className="legend-reserved" /> حجز مؤكد</span><span><i className="legend-risk" /> خطر تشغيلي</span></div></div><div className="schedule-scroll" role="region" aria-label="جدول الجدولة بعشرة أيام" tabIndex={0}><div className="schedule-grid"><div className="schedule-corner">الملف</div>{days.map((day) => <div className="schedule-day" key={day}><small>ديسمبر</small><strong>{day}</strong></div>)}{state.workers.slice(0, 6).map((worker) => <div className="schedule-row" key={worker.id}><div className="schedule-worker"><span>{worker.name}</span><small>{worker.reference}</small></div>{days.map((day) => { const date = `2026-12-${day}`; const assigned = worker.activeAssignment && date >= worker.activeAssignment.start && (date <= worker.activeAssignment.expectedReturn || worker.physicalStatus === "with_customer"); const reservation = worker.reservations.find((item) => date >= item.start && date <= item.end); return <div className="schedule-cell" key={`${worker.id}-${day}`}>{assigned ? <span className={`schedule-block ${worker.activeAssignment?.overdue ? "schedule-block-risk" : "schedule-block-active"}`} title={worker.activeAssignment?.overdue ? "تخصيص متأخر — الحيازة لم تنته" : "تخصيص قائم"}>{day === "13" ? "خدمة" : ""}</span> : reservation ? <span className={`schedule-block ${reservation.risk ? "schedule-block-risk" : "schedule-block-reserved"}`} title={reservation.risk ? "حجز محفوظ ومعرض لخطر تشغيلي" : "حجز مؤكد"}>{day === reservation.start.slice(-2) ? "حجز" : ""}</span> : null}</div>; })}</div>)}</div></div><div className="schedule-risk-card"><span className="risk-symbol"><Icon name="warning" /></span><div><strong>{riskyWorker?.name ?? "ملف متأخر"}: العودة الفعلية لم تُوثق</strong><p>تم حفظ الحجز المستقبلي {riskOrder?.id} وإظهاره كمخاطرة. التسليم المتعارض متوقف في سيناريو العرض حتى اكتمال العودة الفعلية ومراجعة الجاهزية.</p></div><Link href={`/demo/orders/${riskOrder?.id}`}>فتح الحجز <Icon name="arrow" size={15} /></Link></div><Notice>لا تُزال الحجوزات القائمة تلقائيًا. والطلب المبدئي لا يتحول إلى التزام بسبب انتهاء فترة طلب آخر.</Notice></section></>;
-}
+  const initial = defaultPeriod();
+  const [start, setStart] = useState(initial.start);
+  const [end, setEnd] = useState(initial.end);
+  const [serviceId, setServiceId] = useState("monthly");
+  const [search, setSearch] = useState("");
+  const [eligibilityFilter, setEligibilityFilter] = useState<"all" | "eligible" | "blocked">("all");
+  const [page, setPage] = useState(1);
+  const services = state.services.filter((service) => service.category !== "recruitment");
+  const selectedServiceId = services.some((service) => service.id === serviceId) ? serviceId : services[0]?.id ?? "";
+  const service = services.find((item) => item.id === selectedServiceId);
+  const scheduleAnchor = start || DEMO_DATE;
+  const days = Array.from({ length: 10 }, (_, index) => {
+    const date = new Date(scheduleAnchor + "T12:00:00");
+    date.setDate(date.getDate() + index);
+    return date.toISOString().slice(0, 10);
+  });
+  const matchingWorkers = state.workers.filter((worker) => {
+    const matchesText = (worker.name + " " + worker.reference + " " + worker.nationality).toLocaleLowerCase("ar").includes(search.trim().toLocaleLowerCase("ar"));
+    const result = selectedServiceId ? checkWorkerEligibility(worker, selectedServiceId, start, end) : { eligible: false, reason: "" };
+    return matchesText && (eligibilityFilter === "all" || (eligibilityFilter === "eligible" ? result.eligible : !result.eligible));
+  });
+  const pageSize = 8;
+  const pageCount = Math.max(1, Math.ceil(matchingWorkers.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageWorkers = matchingWorkers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const riskOrder = state.orders.find((order) => orderRisk(order, state));
+  const riskWorker = riskOrder ? state.workers.find((worker) => worker.id === riskOrder.requestedWorkerId) : undefined;
+  const setStartDate = (value: string) => {
+    if (!value) return;
+    setStart(value);
+    if (value > end) setEnd(value);
+    setPage(1);
+  };
+  const overlaps = (a: string, b: string, c: string, d: string) => a <= d && c <= b;
 
-function ReturnsPage({ state, onConfirmReceipt, onRejectReturn, onClearReadiness, onToast }: Pick<AdminPageProps, "state" | "onConfirmReceipt" | "onRejectReturn" | "onClearReadiness" | "onToast">) {
+  return <>
+    <PageIntro eyebrow="تقويم تشغيلي" title="الجدولة مرتبطة بالخدمة والفترة والحيازة" description="راجعي السجل على نطاق محدد. النتيجة إرشادية للعرض ولا تُنشئ حجزًا أو تعيينًا." />
+    <section className="panel-card schedule-panel">
+      <div className="schedule-controls">
+        <label className="field"><span>الخدمة المطلوبة</span><select value={selectedServiceId} onChange={(event) => { setServiceId(event.target.value); setPage(1); }}>{services.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+        <label className="field"><span>بداية الفترة</span><input type="date" min={DEMO_DATE} value={start} onChange={(event) => setStartDate(event.target.value)} /></label>
+        <label className="field"><span>نهاية الفترة</span><input type="date" min={start} value={end} onChange={(event) => { setEnd(event.target.value); setPage(1); }} /></label>
+        <label className="field"><span>بحث في السجل</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="اسم أو رقم الملف" /></label>
+      </div>
+      <div className="schedule-toolbar"><div><div className="eyebrow">{service?.name ?? "الخدمة غير محددة"}</div><strong>{formatDemoDate(start)} — {formatDemoDate(days[days.length - 1] ?? end)}</strong></div><div className="legend"><span><i className="legend-active" /> حيازة فعلية</span><span><i className="legend-reserved" /> حجز مؤكد</span><span><i className="legend-risk" /> خطر تشغيلي</span></div></div>
+      <div className="filter-strip workforce-filters"><label className="toolbar-select"><span>نتيجة الخدمة والفترة</span><select value={eligibilityFilter} onChange={(event) => { setEligibilityFilter(event.target.value as typeof eligibilityFilter); setPage(1); }}><option value="all">كل الملفات</option><option value="eligible">لا يظهر تعارض</option><option value="blocked">تحتاج مراجعة أو يوجد تعارض</option></select></label><span className="badge">{matchingWorkers.length} ملفًا مطابقًا من {state.workers.length}</span><span className="schedule-filter-note">لا تعني الأهلية الظاهرة تأكيد توفر نهائيًا.</span></div>
+      <div className="schedule-scroll" role="region" aria-label="جدول التخصيصات والحجوزات للعشرة أيام القادمة" tabIndex={0}>
+        <div className="schedule-grid"><div className="schedule-corner">الملف</div>{days.map((day) => <div className="schedule-day" key={day}><small>{new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { month: "short" }).format(new Date(day + "T12:00:00"))}</small><strong>{day.slice(-2)}</strong></div>)}{pageWorkers.map((worker) => {
+          const eligibility = checkWorkerEligibility(worker, selectedServiceId, start, end);
+          return <div className="schedule-row" key={worker.id}><div className="schedule-worker"><span>{worker.name}</span><small>{worker.reference} · {worker.nationality}</small><span className={eligibility.eligible ? "schedule-eligibility" : "schedule-eligibility schedule-eligibility-blocked"}>{eligibility.eligible ? "لا يظهر تعارض للفترة" : "تحتاج مراجعة"}</span></div>{days.map((day) => {
+            const assignment = worker.activeAssignment;
+            const assigned = Boolean(worker.physicalStatus === "with_customer" && assignment && day >= assignment.start);
+            const reservation = worker.reservations.find((item) => item.status === "confirmed" && day >= item.start && day <= item.end);
+            const atRisk = Boolean(assignment?.overdue && reservation && overlaps(assignment.expectedReturn, assignment.expectedReturn, reservation.start, reservation.end)) || Boolean(reservation?.risk);
+            return <div className="schedule-cell" key={worker.id + "-" + day}>{assigned ? <span className={assignment?.overdue ? "schedule-block schedule-block-risk" : "schedule-block schedule-block-active"} title={assignment?.overdue ? "عودة متأخرة؛ الحيازة الفعلية ما زالت قائمة" : "تخصيص فعلي قائم"}>{day === assignment?.start ? "خدمة" : ""}</span> : reservation ? <span className={atRisk ? "schedule-block schedule-block-risk" : "schedule-block schedule-block-reserved"} title={atRisk ? "حجز مؤكد محفوظ ومعرض لخطر تشغيلي" : "حجز مؤكد"}>{day === reservation.start ? "حجز" : ""}</span> : null}</div>;
+          })}</div>;
+        })}</div>
+      </div>
+      {pageCount > 1 ? <nav className="record-pagination" aria-label="صفحات الجدولة"><button type="button" className="button button-outline button-small" disabled={currentPage === 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>السابق</button><span>صفحة <strong>{currentPage}</strong> من {pageCount}</span><button type="button" className="button button-outline button-small" disabled={currentPage === pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>التالي</button></nav> : null}
+      {riskOrder ? <div className="schedule-risk-card"><span className="risk-symbol"><Icon name="warning" /></span><div><strong>{riskWorker?.name ?? "ملف عاملة"}: العودة الفعلية لم تُوثق</strong><p>الحجز المؤكد {riskOrder.id} محفوظ ومعرض لخطر تشغيلي. لا يسمح العرض بتسليم متعارض حتى التحقق من العودة الفعلية ومراجعة الجاهزية.</p></div><Link href={"/demo/orders/" + riskOrder.id}>فتح الطلب <Icon name="arrow" size={15} /></Link></div> : null}
+      <Notice>لا تُزال الحجوزات القائمة تلقائيًا. وطلب العميل أو انتهاء التاريخ المتوقع لا يثبت عودة العاملة أو يحررها لتخصيص جديد.</Notice>
+    </section>
+  </>;
+}function ReturnsPage({ state, onConfirmReceipt, onRejectReturn, onClearReadiness, onToast }: Pick<AdminPageProps, "state" | "onConfirmReceipt" | "onRejectReturn" | "onClearReadiness" | "onToast">) {
   const [tab, setTab] = useState<"pending" | "verified" | "rejected">("pending");
   const tasks = state.returnTasks.filter((task) => task.status === tab);
   const receive = (taskId: string) => {
@@ -550,7 +644,7 @@ function OwnerPage({ state }: { state: DemoState }) {
   const [period, setPeriod] = useState("all");
   const periodOrders = state.orders.filter((order) => {
     if (period === "december") return order.periodStart.startsWith("2026-12");
-    if (period === "week") return order.periodStart >= "2026-12-13" && order.periodStart <= "2026-12-20";
+    if (period === "week") return order.periodStart >= "2026-12-18" && order.periodStart <= "2026-12-25";
     return true;
   });
   const submitted = periodOrders.filter((order) => order.status === "submitted" || order.status === "under_review").length;
@@ -570,10 +664,10 @@ function OwnerPage({ state }: { state: DemoState }) {
     count: periodOrders.filter((order) => order.serviceId === service.id).length,
   })).filter((item) => item.count > 0);
   const maxServiceCount = Math.max(1, ...serviceBreakdown.map((item) => item.count));
-  const periodLabel = period === "week" ? "من 13 إلى 20 ديسمبر 2026" : period === "december" ? "ديسمبر 2026" : "جميع الفترات المعروضة";
+  const periodLabel = period === "week" ? "من 18 إلى 25 ديسمبر 2026" : period === "december" ? "ديسمبر 2026" : "جميع الفترات المعروضة";
   return (
     <main className="owner-dashboard">
-      <header className="owner-welcome-band"><div><span className="eyebrow">نظرة تنفيذية · بيانات العرض</span><h1>قرارات واضحة تبدأ من الحالة الفعلية</h1><p>متابعة الطلبات والتشغيل والالتزامات، مع إبقاء كل حالة منفصلة.</p></div><div className="owner-range-control"><label htmlFor="owner-period">حسب بداية فترة الخدمة</label><select id="owner-period" value={period} onChange={(event) => setPeriod(event.target.value)}><option value="all">جميع الفترات</option><option value="december">ديسمبر 2026</option><option value="week">13–20 ديسمبر 2026</option></select></div></header>
+      <header className="owner-welcome-band"><div><span className="eyebrow">نظرة تنفيذية · بيانات العرض</span><h1>قرارات واضحة تبدأ من الحالة الفعلية</h1><p>متابعة الطلبات والتشغيل والالتزامات، مع إبقاء كل حالة منفصلة.</p></div><div className="owner-range-control"><label htmlFor="owner-period">حسب بداية فترة الخدمة</label><select id="owner-period" value={period} onChange={(event) => setPeriod(event.target.value)}><option value="all">جميع الفترات</option><option value="december">ديسمبر 2026</option><option value="week">18–25 ديسمبر 2026</option></select></div></header>
       <div className="metric-grid owner-kpis"><MetricCard label="طلبات بانتظار المراجعة" value={submitted} note={periodLabel} icon="file" /><MetricCard label="تخصيصات جارية" value={active} note="حيازة فعلية مسجلة ضمن الفترة" icon="users" tone="sand" /><MetricCard label="ملفات القوى العاملة" value={state.workers.length} note="الجاهزية تُراجع لكل خدمة وفترة" icon="users" /><MetricCard label="عودات متأخرة" value={overdue} note="حالات حالية تحتاج متابعة" icon="warning" tone="dark" /></div>
       <div className="executive-insight-grid">
         <section className="panel-card executive-service-panel"><div className="panel-heading"><div><span className="eyebrow">توزيع الطلبات</span><h2>حسب الخدمة</h2><p>عدد السجلات في بيانات العرض، وليس إيرادًا أو طلبًا مؤكدًا.</p></div><Badge>{periodOrders.length} سجل</Badge></div>{serviceBreakdown.length ? <div className="executive-bars" role="img" aria-label={`توزيع ${periodOrders.length} سجلات طلب حسب الخدمة`}>{serviceBreakdown.map((service) => <div className="executive-bar-row" key={service.id}><span>{service.name}</span><div className="executive-bar-track"><i style={{ width: `${(service.count / maxServiceCount) * 100}%` }} /></div><strong>{service.count}</strong></div>)}</div> : <EmptyState title="لا توجد طلبات في هذه الفترة" description="اختاري فترة أخرى لعرض السجلات المتاحة." />}</section>
@@ -649,9 +743,10 @@ function AdminNotFound() {
 export function AdminRoute(props: AdminPageProps) {
   const { path } = props;
   if (path === "/demo" || path === "/demo/operations") return <OperationsHome state={props.state} />;
+  if (path === "/demo/manager") return <ManagerDashboard state={props.state} />;
   if (path === "/demo/orders") return <OrdersPage {...props} />;
   if (path === "/demo/customers") return <CustomerDirectoryPage {...props} />;
-  if (path.startsWith("/demo/orders/")) return <StaffOrderDetail {...props} />;
+  if (path.startsWith("/demo/orders/")) return <StaffOrderDetail key={path} {...props} />;
   if (path === "/demo/workforce") return <WorkforcePage {...props} />;
   if (path === "/demo/schedule") return <SchedulePage state={props.state} />;
   if (path === "/demo/returns") return <ReturnsPage {...props} />;

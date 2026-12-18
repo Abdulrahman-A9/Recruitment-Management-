@@ -48,13 +48,16 @@ export function Badge({ children, tone = "neutral" }: { children: ReactNode; ton
 
 export function Portrait({ worker, size = "card" }: { worker: DemoWorker; size?: "card" | "large" | "small" }) {
   const positions = ["0% 0%", "33.333% 0%", "66.667% 0%", "100% 0%", "0% 100%", "33.333% 100%", "66.667% 100%", "100% 100%"];
+  const generated = worker.portraitIndex >= 8;
+  const initials = worker.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("");
   return (
     <div
       aria-label={`صورة ${worker.name}`}
       role="img"
-      className={`portrait portrait-${size} portrait-${worker.portraitIndex % 8}`}
-      style={{ backgroundPosition: positions[worker.portraitIndex % 8] }}
+      className={`portrait portrait-${size} ${generated ? "portrait-generated" : `portrait-${worker.portraitIndex}`}`}
+      style={generated ? { backgroundImage: "none", backgroundColor: `hsl(${(worker.portraitIndex * 47) % 360} 24% 76%)` } : { backgroundPosition: positions[worker.portraitIndex] }}
     >
+      {generated ? <span aria-hidden="true">{initials}</span> : null}
     </div>
   );
 }

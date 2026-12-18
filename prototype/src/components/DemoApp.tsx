@@ -30,6 +30,7 @@ import {
   updateDemoSupportStatus,
   rejectDemoReturn,
   previewDemoPayment,
+  planDemoAssignment,
   recordDemoContractDraft,
   requestReturnVerification,
   scheduleDemoDelivery,
@@ -58,6 +59,7 @@ const roleOptions: { value: DemoRole; label: string }[] = [
 ];
 
 function roleForAdminPath(pathname: string): DemoRole {
+  if (pathname === "/demo/manager") return "manager";
   if (pathname === "/demo/owner") return "owner";
   if (pathname === "/demo/finance") return "finance";
   if (pathname === "/demo/support") return "customer_service";
@@ -71,7 +73,7 @@ function roleLandingPath(role: DemoRole): string {
     operations: "/demo/operations",
     finance: "/demo/finance",
     administrator: "/demo/staff",
-    manager: "/demo/orders",
+    manager: "/demo/manager",
     owner: "/demo/owner",
   };
   return paths[role] ?? "/";
@@ -79,6 +81,7 @@ function roleLandingPath(role: DemoRole): string {
 
 const sideLinks = [
   { href: "/demo/operations", label: "نظرة عامة", icon: "grid" },
+  { href: "/demo/manager", label: "لوحة المدير", icon: "grid" },
   { href: "/demo/orders", label: "الطلبات", icon: "file" },
   { href: "/demo/schedule", label: "الجدولة", icon: "calendar" },
   { href: "/demo/workforce", label: "القوى العاملة", icon: "users" },
@@ -251,7 +254,7 @@ export function DemoApp() {
     router.push("/");
   };
 
-  const publicContent = <PublicRoute path={pathname} state={state} onRoleChange={setRole} onCreateAccount={createAccount} onSubmitRequest={handleSubmitRequest} onRequestReturn={requestReturn} onPreviewPayment={(orderId) => { setState((current) => previewDemoPayment(current, orderId)); showToast("تم استعراض خيارات الدفع محليًا؛ لم تتم أي معالجة أو عملية خصم."); }} onSendMessage={(input) => setState((current) => sendDemoSupportMessage(current, input))} onToast={showToast} />;
+  const publicContent = <PublicRoute path={pathname} state={state} onRoleChange={setRole} onCreateAccount={createAccount} onUpdateCustomer={(customerId, changes) => setState((current) => updateDemoCustomer(current, customerId, changes))} onSubmitRequest={handleSubmitRequest} onRequestReturn={requestReturn} onPreviewPayment={(orderId) => { setState((current) => previewDemoPayment(current, orderId)); showToast("تم استعراض خيارات الدفع محليًا؛ لم تتم أي معالجة أو عملية خصم."); }} onSendMessage={(input) => setState((current) => sendDemoSupportMessage(current, input))} onToast={showToast} />;
 
   if (!hydrated) {
     return <main className="demo-hydration" aria-live="polite"><span className="brand-mark">AN</span><p>جارٍ تحميل بيانات المعاينة المحلية…</p></main>;
@@ -279,11 +282,12 @@ export function DemoApp() {
             </div>
             <div className="admin-topline-actions"><label className="admin-role-switch"><span className="sr-only">معاينة الدور؛ لا تطبق صلاحيات فعلية</span><select value={roleOptions.some((role) => role.value === state.role && !["visitor", "customer"].includes(role.value)) ? state.role : "operations"} onChange={(event) => changeRoleFromHeader(event.target.value as DemoRole)} aria-label="معاينة الدور؛ لا تطبق صلاحيات فعلية">{roleOptions.filter((role) => !["visitor", "customer"].includes(role.value)).map((role) => <option value={role.value} key={role.value}>{role.label}</option>)}</select></label><span className="saved-indicator"><i /> محفوظ على هذا الجهاز</span><button type="button" className="reset-demo-button" onClick={reset}><Icon name="reset" size={14} /> إعادة تعيين</button><Link href="/" className="view-site-link"><Icon name="home" size={15} /> الموقع</Link></div>
           </header>
-          <aside id="admin-navigation" className={`admin-sidebar ${mobileNavOpen ? "admin-sidebar-open" : ""}`} role={mobileNavOpen ? "dialog" : undefined} aria-modal={mobileNavOpen || undefined} aria-label="التنقل في مساحة الشركة"><div className="sidebar-company"><span className="brand-mark">{state.settings.displayName || "AN"}</span><div><strong>إدارة الشركة</strong><small>مساحة العمل</small></div><button type="button" className="sidebar-menu-close" onClick={() => setMobileNavState({ path: pathname, open: false })} aria-label="إغلاق القائمة"><Icon name="close" /></button></div><div className="sidebar-label">العمليات</div><nav className="sidebar-links">{sideLinks.slice(0, 5).map((item) => { const active = pathname === item.href || item.href === "/demo/orders" && pathname.startsWith("/demo/orders/"); return <Link href={item.href} aria-current={active ? "page" : undefined} className={active ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span>{item.href === "/demo/returns" && state.returnTasks.some((task) => task.status === "pending") ? <small>{state.returnTasks.filter((task) => task.status === "pending").length}</small> : null}</Link>; })}<span className="sidebar-label sidebar-label-spaced">الإدارة</span>{sideLinks.slice(5).map((item) => <Link href={item.href} aria-current={pathname === item.href ? "page" : undefined} className={pathname === item.href ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span></Link>)}</nav><div className="sidebar-bottom"><div className="sidebar-avatar">{state.role === "owner" ? "م" : roleName.slice(0, 1)}</div><div><strong>{roleName}</strong><small>معاينة محلية فقط · ليست صلاحيات فعلية</small></div></div></aside>
+          <aside id="admin-navigation" className={`admin-sidebar ${mobileNavOpen ? "admin-sidebar-open" : ""}`} role={mobileNavOpen ? "dialog" : undefined} aria-modal={mobileNavOpen || undefined} aria-label="التنقل في مساحة الشركة"><div className="sidebar-company"><span className="brand-mark">{state.settings.displayName || "AN"}</span><div><strong>إدارة الشركة</strong><small>مساحة العمل</small></div><button type="button" className="sidebar-menu-close" onClick={() => setMobileNavState({ path: pathname, open: false })} aria-label="إغلاق القائمة"><Icon name="close" /></button></div><div className="sidebar-label">العمليات</div><nav className="sidebar-links">{sideLinks.slice(0, 6).map((item) => { const active = pathname === item.href || item.href === "/demo/orders" && pathname.startsWith("/demo/orders/"); return <Link href={item.href} aria-current={active ? "page" : undefined} className={active ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span>{item.href === "/demo/returns" && state.returnTasks.some((task) => task.status === "pending") ? <small>{state.returnTasks.filter((task) => task.status === "pending").length}</small> : null}</Link>; })}<span className="sidebar-label sidebar-label-spaced">الإدارة</span>{sideLinks.slice(6).map((item) => <Link href={item.href} aria-current={pathname === item.href ? "page" : undefined} className={pathname === item.href ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span></Link>)}</nav><div className="sidebar-bottom"><div className="sidebar-avatar">{state.role === "owner" ? "م" : roleName.slice(0, 1)}</div><div><strong>{roleName}</strong><small>معاينة محلية فقط · ليست صلاحيات فعلية</small></div></div></aside>
           <main className="admin-main"><div className="admin-page-content"><AdminRoute
             path={pathname}
             state={state}
             onUpdateOrderStatus={(orderId, status) => setState((current) => updateOrderStatus(current, orderId, status))}
+            onAssignWorker={(orderId, workerId) => setState((current) => planDemoAssignment(current, orderId, workerId))}
             onCreateOrderForCustomer={(input) => setState((current) => createDemoOrderForCustomer(current, input))}
             onUpdateOrderRequest={(orderId, changes) => setState((current) => updateDemoOrderRequest(current, orderId, changes))}
             onDeleteOrder={(orderId) => setState((current) => deleteDemoOrder(current, orderId))}
@@ -326,12 +330,13 @@ export function DemoApp() {
               <Link href="/account" aria-current={pathname === "/account" ? "page" : undefined} className={pathname === "/account" ? "customer-nav-active" : ""}><Icon name="grid" size={18} /><span>نظرة عامة</span></Link>
               <Link href="/account#requests"><Icon name="file" size={18} /><span>طلباتي</span></Link>
               <Link href="/account/contracts" aria-current={pathname.startsWith("/account/contracts") ? "page" : undefined} className={pathname.startsWith("/account/contracts") ? "customer-nav-active" : ""}><Icon name="file" size={18} /><span>العقود</span></Link>
+              <Link href="/account/profile" aria-current={pathname === "/account/profile" ? "page" : undefined} className={pathname === "/account/profile" ? "customer-nav-active" : ""}><Icon name="users" size={18} /><span>بيانات الحساب</span></Link>
               <Link href="/account/support" aria-current={pathname === "/account/support" ? "page" : undefined} className={pathname === "/account/support" ? "customer-nav-active" : ""}><Icon name="message" size={18} /><span>الدعم</span></Link>
             </nav>
             <div className="customer-sidebar-bottom"><span className="customer-sidebar-avatar">ع</span><span><strong>حساب العميل</strong><small>محفوظ على هذا الجهاز</small></span></div>
           </aside>
           <div className="customer-workspace-main">
-            <header className="customer-workspace-topbar"><div><span className="customer-topbar-kicker">{state.settings.displayName || "AN"} <Icon name="chevron" size={13} /> مساحة العميل</span><strong>{pathname === "/account" ? "نظرة عامة" : pathname.startsWith("/account/orders/") ? "تفاصيل الطلب" : pathname.startsWith("/account/contracts/") ? "المستندات" : "مركز المساعدة"}</strong></div><div className="customer-topbar-actions"><Link href="/services" className="customer-topbar-link">استكشاف الخدمات <Icon name="arrow" size={15} /></Link><Link href="/" className="customer-topbar-site">العودة للموقع</Link></div></header>
+            <header className="customer-workspace-topbar"><div><span className="customer-topbar-kicker">{state.settings.displayName || "AN"} <Icon name="chevron" size={13} /> مساحة العميل</span><strong>{pathname === "/account" ? "نظرة عامة" : pathname === "/account/profile" ? "بيانات الحساب" : pathname.startsWith("/account/orders/") ? "تفاصيل الطلب" : pathname.startsWith("/account/contracts/") ? "المستندات" : "مركز المساعدة"}</strong></div><div className="customer-topbar-actions"><Link href="/services" className="customer-topbar-link">استكشاف الخدمات <Icon name="arrow" size={15} /></Link><Link href="/" className="customer-topbar-site">العودة للموقع</Link></div></header>
             <div id="customer-main" className="customer-workspace-content">{publicContent}</div>
             <footer className="customer-workspace-footer"><span>تُحفظ تغييرات العرض في هذا المتصفح فقط.</span><div><Link href="/demo/operations">معاينة مساحة الفريق <Icon name="grid" size={14} /></Link><Link href="/account/support">مركز المساعدة <Icon name="arrow" size={14} /></Link></div></footer>
           </div>

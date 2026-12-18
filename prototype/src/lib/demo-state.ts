@@ -6,6 +6,7 @@ import type {
   DemoSupportConversation,
   DemoWorker,
   EligibilityResult,
+  Reservation,
   ReturnTask,
   ServiceOffering,
   Promotion,
@@ -22,9 +23,13 @@ export function checkWorkerEligibility(
   serviceId: string,
   periodStart: string,
   periodEnd: string,
+  excludeReservationId?: string,
 ): EligibilityResult {
   if (!periodStart || !periodEnd || periodStart > periodEnd) {
     return { eligible: false, reason: "اختر فترة صحيحة قبل عرض النتيجة." };
+  }
+  if (periodStart < DEMO_DATE) {
+    return { eligible: false, reason: "اختر فترة تبدأ من تاريخ العرض أو بعده." };
   }
 
   if (worker.archived) {
@@ -60,6 +65,7 @@ export function checkWorkerEligibility(
 
   const conflict = worker.reservations.find(
     (reservation) =>
+      reservation.id !== excludeReservationId &&
       reservation.status === "confirmed" &&
       intervalsOverlap(periodStart, periodEnd, reservation.start, reservation.end),
   );
@@ -362,14 +368,18 @@ export function submitDemoRequest(
     paymentMethod?: "mada" | "visa" | "apple_pay";
   },
 ): DemoState {
+  const service = state.services.find((item) => item.id === input.serviceId && item.visible);
+  if (!service) return state;
+  const isRecruitment = service.category === "recruitment";
+  if (!isRecruitment && (!input.periodStart || !input.periodEnd || input.periodStart < DEMO_DATE || input.periodStart > input.periodEnd)) return state;
   const requestedWorker = input.workerId ? state.workers.find((worker) => worker.id === input.workerId) : undefined;
+  if (input.workerId && !requestedWorker) return state;
   if (requestedWorker) {
     const eligibility = checkWorkerEligibility(requestedWorker, input.serviceId, input.periodStart, input.periodEnd);
     if (!eligibility.eligible) return state;
   }
 
   const orderId = nextOrderId(state.orders);
-  const service = state.services.find((item) => item.id === input.serviceId);
   let customer = state.customers.find((item) => item.id === state.currentCustomerId && !item.archived);
   if (state.role !== "customer" || !state.signedIn) {
     customer = state.customers.find((item) => !item.archived && item.contact === input.customerContact.trim());
@@ -424,6 +434,7 @@ export function createDemoOrderForCustomer(
   const service = state.services.find((item) => item.id === input.serviceId && item.visible);
   const worker = input.workerId ? state.workers.find((item) => item.id === input.workerId && !item.archived) : undefined;
   if (!customer || !service || input.workerId && !worker) return state;
+  if (service.category !== "recruitment" && (!input.periodStart || !input.periodEnd || input.periodStart < DEMO_DATE || input.periodStart > input.periodEnd)) return state;
   if (worker && !checkWorkerEligibility(worker, service.id, input.periodStart, input.periodEnd).eligible) return state;
   const order: DemoOrder = {
     id: nextOrderId(state.orders),
@@ -448,7 +459,7 @@ export function createDemoOrderForCustomer(
     createdLabel: "الآن",
     note: input.note.trim().slice(0, 280) || "طلب أضافه الفريق بانتظار المراجعة.",
   };
-  return { ...state, orders: [order, ...state.orders] };
+  return { ...state, currentCustomerId: customer.id, orders: [order, ...state.orders] };
 }
 
 export function canDeleteDemoOrder(order: DemoOrder, state: DemoState) {
@@ -469,6 +480,7 @@ export function updateDemoOrderRequest(
   const worker = changes.workerId ? state.workers.find((item) => item.id === changes.workerId && !item.archived) : undefined;
   if (!order || !service || !["submitted", "under_review"].includes(order.status)
     || order.assignmentStatus !== "not_assigned" || order.contractStatus !== "none" || order.paymentStatus !== "not_started") return state;
+  if (service.category !== "recruitment" && (!changes.periodStart || !changes.periodEnd || changes.periodStart < DEMO_DATE || changes.periodStart > changes.periodEnd)) return state;
   if (changes.workerId && !worker) return state;
   if (worker && !checkWorkerEligibility(worker, service.id, changes.periodStart, changes.periodEnd).eligible) return state;
   return {
@@ -537,7 +549,7 @@ export function confirmDemoReceipt(state: DemoState, taskId: string): DemoState 
     returnTasks: state.returnTasks.map((item) => (item.id === taskId ? { ...item, status: "verified" } : item)),
     workers: state.workers.map((item) =>
       item.id === task.workerId
-        ? { ...item, physicalStatus: "returned_verified", readiness: "pending_review", activeAssignment: undefined }
+        ? { ...item, physicalStatus: "returned_verified", readiness: "pending_review", activeAssignment: undefined, reservations: item.reservations.filter((reservation) => reservation.id !== task.orderId) }
         : item,
     ),
     orders: state.orders.map((item) =>
@@ -617,9 +629,39 @@ export function updateDemoSupportStatus(
 }
 
 export function updateOrderStatus(state: DemoState, orderId: string, status: DemoOrder["status"]): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order || !((order.status === "submitted" && status === "under_review") || (order.status === "under_review" && status === "approved"))) return state;
+  if (status === "approved" && order.requestedWorkerId) {
+    const worker = state.workers.find((item) => item.id === order.requestedWorkerId);
+    if (!worker || !checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd).eligible) return state;
+  }
   return {
     ...state,
     orders: state.orders.map((order) => (order.id === orderId ? { ...order, status } : order)),
+  };
+}
+
+export function planDemoAssignment(state: DemoState, orderId: string, workerId: string): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  const worker = state.workers.find((item) => item.id === workerId && !item.archived);
+  if (!order || !worker || order.status !== "approved" || order.deliveryStatus !== "not_scheduled"
+    || order.handoverStatus !== "not_handed_over" || order.assignmentStatus !== "not_assigned") return state;
+  if (!checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd, order.id).eligible) return state;
+  const reservation: Reservation = {
+    id: order.id,
+    start: order.periodStart,
+    end: order.periodEnd,
+    status: "confirmed",
+    label: "حجز معتمد مرتبط بالطلب",
+  };
+  return {
+    ...state,
+    orders: state.orders.map((item) => item.id === orderId
+      ? { ...item, requestedWorkerId: worker.id, assignmentStatus: "planned", readinessStatus: worker.readiness }
+      : item),
+    workers: state.workers.map((item) => item.id === worker.id
+      ? { ...item, reservations: [...item.reservations.filter((existing) => existing.id !== order.id), reservation] }
+      : item),
   };
 }
 
@@ -731,8 +773,8 @@ export function previewDemoPayment(state: DemoState, orderId: string): DemoState
 export function scheduleDemoDelivery(state: DemoState, orderId: string): DemoState {
   const order = state.orders.find((item) => item.id === orderId);
   const worker = order?.requestedWorkerId ? state.workers.find((item) => item.id === order.requestedWorkerId) : undefined;
-  if (!order || order.status !== "approved" || order.deliveryStatus !== "not_scheduled" || !worker) return state;
-  if (!checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd).eligible) return state;
+  if (!order || order.status !== "approved" || order.assignmentStatus !== "planned" || order.deliveryStatus !== "not_scheduled" || !worker) return state;
+  if (!checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd, order.id).eligible) return state;
   return {
     ...state,
     orders: state.orders.map((item) => item.id === orderId ? { ...item, deliveryStatus: "scheduled" } : item),
@@ -742,8 +784,8 @@ export function scheduleDemoDelivery(state: DemoState, orderId: string): DemoSta
 export function confirmDemoHandover(state: DemoState, orderId: string): DemoState {
   const order = state.orders.find((item) => item.id === orderId);
   const worker = order?.requestedWorkerId ? state.workers.find((item) => item.id === order.requestedWorkerId) : undefined;
-  if (!order || order.status !== "approved" || order.deliveryStatus !== "scheduled" || order.handoverStatus !== "not_handed_over" || !worker) return state;
-  if (!checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd).eligible) return state;
+  if (!order || order.status !== "approved" || order.assignmentStatus !== "planned" || order.deliveryStatus !== "scheduled" || order.handoverStatus !== "not_handed_over" || !worker) return state;
+  if (!checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd, order.id).eligible) return state;
   const activeAssignment = {
     start: order.periodStart,
     expectedReturn: order.periodEnd,

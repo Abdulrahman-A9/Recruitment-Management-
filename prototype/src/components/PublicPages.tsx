@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { DEMO_DATE } from "@/fixtures/demo-data";
 import {
   checkWorkerEligibility,
@@ -18,6 +19,7 @@ export interface PublicPageProps {
   state: DemoState;
   onRoleChange: (role: DemoRole) => void;
   onCreateAccount: (input: { name: string; contact: string; email?: string }) => void;
+  onUpdateCustomer: (customerId: string, changes: { name?: string; contact?: string; email?: string }) => void;
   onSubmitRequest: (input: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string; customerName: string; customerContact: string; paymentMethod?: PaymentMethod }) => string | null;
   onRequestReturn: (orderId: string) => void;
   onPreviewPayment: (orderId: string) => void;
@@ -293,6 +295,7 @@ function WorkersPage({ state }: { state: DemoState }) {
   const [eligibilityFilter, setEligibilityFilter] = useState<"all" | "eligible" | "review">("all");
   const [sort, setSort] = useState("experience-desc");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [page, setPage] = useState(1);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   useEffect(() => {
     const requestedService = new URLSearchParams(window.location.search).get("service");
@@ -311,7 +314,12 @@ function WorkersPage({ state }: { state: DemoState }) {
     const eligibilityMatch = eligibilityFilter === "all" || (eligibilityFilter === "eligible" ? result.eligible : !result.eligible);
     return searchMatch && nationalityMatch && experienceMatch && eligibilityMatch;
   }).sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "ar") : sort === "experience-asc" ? a.experienceYears - b.experienceYears : b.experienceYears - a.experienceYears);
+  const pageSize = 12;
+  const pageCount = Math.max(1, Math.ceil(workers.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageWorkers = workers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const resetFilters = () => {
+    setPage(1);
     setSearch("");
     setNationalities([]);
     setExperience("all");
@@ -328,22 +336,22 @@ function WorkersPage({ state }: { state: DemoState }) {
         <aside className={`worker-filters ${mobileFiltersOpen ? "worker-filters-open" : ""}`} aria-label="تصفية نتائج العاملات">
           <div className="worker-filter-heading"><div><Icon name="grid" size={18} /><h2>تصفية النتائج</h2></div><div className="worker-filter-heading-actions"><button type="button" className="worker-filter-mobile-toggle" aria-expanded={mobileFiltersOpen} aria-controls="worker-filter-body" onClick={() => setMobileFiltersOpen((open) => !open)}>{mobileFiltersOpen ? "إخفاء" : "فتح التصفية"}</button><button type="button" onClick={resetFilters}>إعادة الضبط</button></div></div>
           <div className="worker-filter-body" id="worker-filter-body">
-          <div className="worker-filter-section"><label className="field"><span>الخدمة</span><select value={currentServiceId} onChange={(event) => setServiceId(event.target.value)}>{visibleServices.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label></div>
-          <div className="worker-filter-section"><h3>الفترة المطلوبة</h3><label className="field"><span>من تاريخ</span><input type="date" value={start} min={DEMO_DATE} onChange={(event) => { setStart(event.target.value); if (event.target.value > end) setEnd(event.target.value); }} /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || DEMO_DATE} onChange={(event) => setEnd(event.target.value)} /></label></div>
-          <fieldset className="worker-filter-section worker-filter-choice"><legend>الجنسية</legend>{nationalityOptions.length ? nationalityOptions.map((nationality) => <label className="worker-check-option" key={nationality}><input type="checkbox" checked={nationalities.includes(nationality)} onChange={(event) => setNationalities((selected) => event.target.checked ? [...selected, nationality] : selected.filter((item) => item !== nationality))} /><span>{nationality}</span><small>{catalogWorkers.filter((worker) => worker.nationality === nationality).length}</small></label>) : <p className="worker-filter-empty">لا توجد ملفات متاحة.</p>}</fieldset>
-          <div className="worker-filter-section"><label className="field"><span>سنوات الخبرة</span><select value={experience} onChange={(event) => setExperience(event.target.value)}><option value="all">كل الخبرات</option><option value="under-3">أقل من 3 سنوات</option><option value="3-to-5">من 3 إلى 5 سنوات</option><option value="over-5">أكثر من 5 سنوات</option></select></label></div>
-          <fieldset className="worker-filter-section worker-filter-choice"><legend>نتيجة الأهلية الأولية</legend>{([ ["all", "كل النتائج"], ["eligible", "لا يظهر تعارض للفترة"], ["review", "تحتاج مراجعة"] ] as const).map(([value, label]) => <label className="worker-check-option" key={value}><input type="radio" name="worker-eligibility" checked={eligibilityFilter === value} onChange={() => setEligibilityFilter(value)} /><span>{label}</span></label>)}</fieldset>
+          <div className="worker-filter-section"><label className="field"><span>الخدمة</span><select value={currentServiceId} onChange={(event) => { setServiceId(event.target.value); setPage(1); }}>{visibleServices.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label></div>
+          <div className="worker-filter-section"><h3>الفترة المطلوبة</h3><label className="field"><span>من تاريخ</span><input type="date" value={start} min={DEMO_DATE} onChange={(event) => { setStart(event.target.value); if (event.target.value > end) setEnd(event.target.value); setPage(1); }} /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || DEMO_DATE} onChange={(event) => { setEnd(event.target.value); setPage(1); }} /></label></div>
+          <fieldset className="worker-filter-section worker-filter-choice"><legend>الجنسية</legend>{nationalityOptions.length ? nationalityOptions.map((nationality) => <label className="worker-check-option" key={nationality}><input type="checkbox" checked={nationalities.includes(nationality)} onChange={(event) => { setNationalities((selected) => event.target.checked ? [...selected, nationality] : selected.filter((item) => item !== nationality)); setPage(1); }} /><span>{nationality}</span><small>{catalogWorkers.filter((worker) => worker.nationality === nationality).length}</small></label>) : <p className="worker-filter-empty">لا توجد ملفات متاحة.</p>}</fieldset>
+          <div className="worker-filter-section"><label className="field"><span>سنوات الخبرة</span><select value={experience} onChange={(event) => { setExperience(event.target.value); setPage(1); }}><option value="all">كل الخبرات</option><option value="under-3">أقل من 3 سنوات</option><option value="3-to-5">من 3 إلى 5 سنوات</option><option value="over-5">أكثر من 5 سنوات</option></select></label></div>
+          <fieldset className="worker-filter-section worker-filter-choice"><legend>نتيجة الأهلية الأولية</legend>{([ ["all", "كل النتائج"], ["eligible", "لا يظهر تعارض للفترة"], ["review", "تحتاج مراجعة"] ] as const).map(([value, label]) => <label className="worker-check-option" key={value}><input type="radio" name="worker-eligibility" checked={eligibilityFilter === value} onChange={() => { setEligibilityFilter(value); setPage(1); }} /><span>{label}</span></label>)}</fieldset>
           <p className="worker-filter-note">تتغير النتيجة حسب الخدمة والتواريخ المختارة، ولا تؤكد توفرًا نهائيًا أو حجزًا.</p>
           </div>
         </aside>
         <section className="worker-catalog-results" aria-label="ملفات العاملات">
           <div className="worker-toolbar">
-            <label className="worker-search"><Icon name="search" size={20} /><span className="sr-only">ابحثي بالاسم أو الجنسية أو المهارة أو رقم الملف</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحثي بالاسم أو الجنسية أو المهارة..." /></label>
-            <div className="worker-toolbar-actions"><label className="worker-sort"><span>ترتيب حسب</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="experience-desc">الأكثر خبرة</option><option value="experience-asc">الأقل خبرة</option><option value="name">الاسم</option></select></label><div className="worker-view-switch" role="group" aria-label="طريقة عرض النتائج"><button type="button" className={viewMode === "grid" ? "is-active" : ""} aria-label="عرض شبكي" aria-pressed={viewMode === "grid"} onClick={() => setViewMode("grid")}><Icon name="grid" size={17} /></button><button type="button" className={viewMode === "list" ? "is-active" : ""} aria-label="عرض قائمة" aria-pressed={viewMode === "list"} onClick={() => setViewMode("list")}><Icon name="menu" size={18} /></button></div></div>
+            <label className="worker-search"><Icon name="search" size={20} /><span className="sr-only">ابحثي بالاسم أو الجنسية أو المهارة أو رقم الملف</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="ابحثي بالاسم أو الجنسية أو المهارة..." /></label>
+            <div className="worker-toolbar-actions"><label className="worker-sort"><span>ترتيب حسب</span><select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}><option value="experience-desc">الأكثر خبرة</option><option value="experience-asc">الأقل خبرة</option><option value="name">الاسم</option></select></label><div className="worker-view-switch" role="group" aria-label="طريقة عرض النتائج"><button type="button" className={viewMode === "grid" ? "is-active" : ""} aria-label="عرض شبكي" aria-pressed={viewMode === "grid"} onClick={() => setViewMode("grid")}><Icon name="grid" size={17} /></button><button type="button" className={viewMode === "list" ? "is-active" : ""} aria-label="عرض قائمة" aria-pressed={viewMode === "list"} onClick={() => setViewMode("list")}><Icon name="menu" size={18} /></button></div></div>
           </div>
-          <div className="catalog-summary"><span>عرض <strong>{workers.length}</strong> من {catalogWorkers.length} ملفًا</span><span>{serviceById(state.services, currentServiceId)?.name ?? "لا توجد خدمة ظاهرة"} · {formatDemoDate(start)} – {formatDemoDate(end)}</span></div>
+          <div className="catalog-summary"><span>عرض <strong>{workers.length ? (currentPage - 1) * pageSize + 1 : 0}–{Math.min(currentPage * pageSize, workers.length)}</strong> من {workers.length} ملفًا مطابقًا · إجمالي السجل {catalogWorkers.length}</span><span>{serviceById(state.services, currentServiceId)?.name ?? "لا توجد خدمة ظاهرة"} · {formatDemoDate(start)} – {formatDemoDate(end)}</span></div>
           <div className="catalog-result-note"><Icon name="shield" size={16} /><span>نتيجة الأهلية أولية للفترة والخدمة المختارتين، ولا تعني تأكيد الحجز أو تخصيص العاملة.</span></div>
-          {workers.length ? <div className={`worker-grid ${viewMode === "list" ? "worker-grid-list" : ""}`}>{workers.map((worker) => <WorkerCard key={worker.id} worker={worker} state={state} periodStart={start} periodEnd={end} serviceId={currentServiceId} viewMode={viewMode} />)}</div> : <EmptyState title="لا توجد ملفات مطابقة" description={visibleServices.length ? "أزيلي بعض عوامل التصفية أو اختاري فترة أخرى." : "لا توجد خدمة ظاهرة للاختيار حاليًا."} action={<button type="button" className="button button-outline" onClick={resetFilters}>مسح عوامل التصفية</button>} />}
+          {workers.length ? <><div className={`worker-grid ${viewMode === "list" ? "worker-grid-list" : ""}`}>{pageWorkers.map((worker) => <WorkerCard key={worker.id} worker={worker} state={state} periodStart={start} periodEnd={end} serviceId={currentServiceId} viewMode={viewMode} />)}</div>{pageCount > 1 ? <nav className="record-pagination" aria-label="صفحات ملفات العاملات"><button type="button" className="button button-outline button-small" disabled={currentPage === 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>السابق</button><span>صفحة <strong>{currentPage}</strong> من {pageCount}</span><button type="button" className="button button-outline button-small" disabled={currentPage === pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>التالي</button></nav> : null}</> : <EmptyState title="لا توجد ملفات مطابقة" description={visibleServices.length ? "أزيلي بعض عوامل التصفية أو اختاري فترة أخرى." : "لا توجد خدمة ظاهرة للاختيار حاليًا."} action={<button type="button" className="button button-outline" onClick={resetFilters}>مسح عوامل التصفية</button>} />}
         </section>
       </div>
     </main>
@@ -535,7 +543,7 @@ function LoginPage({ onRoleChange }: Pick<PublicPageProps, "onRoleChange">) {
       operations: "/demo/operations",
       finance: "/demo/finance",
       administrator: "/demo/staff",
-      manager: "/demo/orders",
+      manager: "/demo/manager",
       owner: "/demo/owner",
     };
     router.push(destination[role] ?? "/");
@@ -618,6 +626,25 @@ function AccountPage({ state, onRequestReturn }: Pick<PublicPageProps, "state" |
     </main>
   );
 }
+function CustomerProfilePage({ state, onUpdateCustomer, onToast }: Pick<PublicPageProps, "state" | "onUpdateCustomer" | "onToast">) {
+  const customer = state.customers.find((item) => item.id === state.currentCustomerId && !item.archived);
+  const [name, setName] = useState(customer?.name ?? "");
+  const [contact, setContact] = useState(customer?.contact ?? "");
+  const [email, setEmail] = useState(customer?.email ?? "");
+  const [error, setError] = useState("");
+  if (!customer) return <main className="page-container page-content"><EmptyState title="لا يوجد حساب معاينة مفتوح" description="أنشئي حسابًا محليًا أو اختاري حساب عميلة تجريبيًا قبل تعديل البيانات." action={<Link href="/register" className="button button-primary">إنشاء حساب معاينة</Link>} /></main>;
+  const save = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError("");
+    if (!name.trim() || !contact.trim()) { setError("أكملي الاسم ورقم التواصل."); return; }
+    const duplicate = state.customers.some((item) => item.id !== customer.id && !item.archived && item.contact === contact.trim());
+    if (duplicate) { setError("رقم التواصل مستخدم في سجل تجريبي آخر."); return; }
+    onUpdateCustomer(customer.id, { name, contact, email });
+    onToast("حُفظت بيانات الحساب في هذا المتصفح فقط.");
+  };
+  return <main className="page-container page-content customer-profile-form"><header className="customer-profile-heading"><span className="eyebrow">إعدادات الحساب</span><h1>بيانات التواصل</h1><p>راجعي بيانات حساب المعاينة التي تظهر على طلباتك.</p></header><section className="panel-card"><form className="manage-form" onSubmit={save}><label className="field"><span>الاسم الكامل</span><input value={name} maxLength={80} autoComplete="name" onChange={(event) => setName(event.target.value)} required /></label><label className="field"><span>رقم التواصل</span><input type="tel" value={contact} maxLength={30} autoComplete="tel" dir="ltr" onChange={(event) => setContact(event.target.value)} required /></label><label className="field"><span>البريد الإلكتروني، اختياري</span><input type="email" value={email} maxLength={120} autoComplete="email" dir="ltr" onChange={(event) => setEmail(event.target.value)} /></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><Link href="/account" className="button button-outline">العودة للحساب</Link><button type="submit" className="button button-primary">حفظ البيانات <Icon name="check" size={15} /></button></div></form><Notice tone="warning">بيانات العرض تُخزن في هذا المتصفح ولا يوجد تسجيل دخول أو مزامنة خادمية. استخدمي معلومات اصطناعية فقط.</Notice></section></main>;
+}
+
 function CustomerOrderPage({ path, state, onRequestReturn, onPreviewPayment }: Pick<PublicPageProps, "path" | "state" | "onRequestReturn" | "onPreviewPayment">) {
   const orderId = path.split("/").filter(Boolean).at(-1);
   const order = state.orders.find((item) => item.id === orderId);
@@ -767,6 +794,7 @@ export function PublicRoute(props: PublicPageProps) {
   if (path === "/login") return <LoginPage onRoleChange={props.onRoleChange} />;
   if (path === "/register") return <RegisterPage onCreateAccount={props.onCreateAccount} />;
   if (path === "/account") return <AccountPage state={props.state} onRequestReturn={props.onRequestReturn} />;
+  if (path === "/account/profile") return <CustomerProfilePage state={props.state} onUpdateCustomer={props.onUpdateCustomer} onToast={props.onToast} />;
   if (path.startsWith("/account/orders/")) return <CustomerOrderPage path={path} state={props.state} onRequestReturn={props.onRequestReturn} onPreviewPayment={props.onPreviewPayment} />;
   if (path === "/account/contracts") return <CustomerContractsPage state={props.state} />;
   if (path.startsWith("/account/contracts/")) return <ContractPage path={path} state={props.state} />;

@@ -8,7 +8,7 @@ import type {
   ServiceOffering,
 } from "@/types/demo";
 
-export const DEMO_DATE = "2026-12-13";
+export const DEMO_DATE = "2026-12-18";
 
 export const initialServices: ServiceOffering[] = [
   {
@@ -67,7 +67,7 @@ export const initialServices: ServiceOffering[] = [
   },
 ];
 
-export const initialWorkers: DemoWorker[] = [
+const featuredWorkers: DemoWorker[] = [
   {
     id: "w-201",
     reference: "AN-W-201",
@@ -202,6 +202,63 @@ export const initialWorkers: DemoWorker[] = [
     reservations: [],
     bio: "خبرة في ترتيب المساحات والتنظيف اليومي مع اهتمام بالتفاصيل.",
   },
+];
+
+const workerCohorts = [
+  { nationality: "الفلبين", firstNames: ["Elena", "Beatriz", "Lourdes", "Camila", "Nina", "Isabel", "Jessa", "Liza"], lastNames: ["Dela Cruz", "Garcia"], languages: ["الفلبينية", "الإنجليزية"] },
+  { nationality: "كينيا", firstNames: ["Wanjiku", "Akinyi", "Njeri", "Asha", "Zawadi", "Nyambura", "Mumbi", "Atieno"], lastNames: ["Kamau", "Otieno"], languages: ["السواحيلية", "الإنجليزية"] },
+  { nationality: "أوغندا", firstNames: ["Amina", "Nabirye", "Grace", "Ruth", "Sarah", "Joan", "Mariam", "Faith"], lastNames: ["Nakato", "Namuli"], languages: ["الإنجليزية", "اللوغندية"] },
+  { nationality: "إثيوبيا", firstNames: ["Hana", "Selam", "Marta", "Almaz", "Tigist", "Rahel", "Saba", "Mekdes"], lastNames: ["Tadesse", "Bekele"], languages: ["الأمهرية", "الإنجليزية"] },
+  { nationality: "إندونيسيا", firstNames: ["Sari", "Dewi", "Putri", "Ayu", "Rina", "Nia", "Wulan", "Indah"], lastNames: ["Santoso", "Pratama"], languages: ["الإندونيسية", "الإنجليزية"] },
+  { nationality: "بنغلاديش", firstNames: ["Fatima", "Ayesha", "Nusrat", "Mariam", "Sadia", "Razia", "Shila", "Farzana"], lastNames: ["Akter", "Begum"], languages: ["البنغالية", "الإنجليزية"] },
+  { nationality: "سريلانكا", firstNames: ["Anjali", "Kumari", "Nimali", "Ishara", "Amaya", "Sanduni", "Thilini", "Kavindi"], lastNames: ["Perera", "Silva"], languages: ["السنهالية", "الإنجليزية"] },
+] as const;
+
+const demoSkills = ["تنظيف المنزل", "ترتيب المساحات", "العناية بالملابس", "تحضير الوجبات", "رعاية الأطفال", "مساعدة منزلية"];
+
+export const initialWorkers: DemoWorker[] = [
+  ...featuredWorkers,
+  ...Array.from({ length: 112 }, (_, index): DemoWorker => {
+    const cohort = workerCohorts[index % workerCohorts.length];
+    const cohortIndex = Math.floor(index / workerCohorts.length);
+    const firstName = cohort.firstNames[cohortIndex % cohort.firstNames.length];
+    const lastName = cohort.lastNames[Math.floor(cohortIndex / cohort.firstNames.length)];
+    const workerNumber = 209 + index;
+    const neverAssigned = index % 5 === 4;
+    const assignedNow = !neverAssigned && index % 13 === 0;
+    const overdue = assignedNow && index % 39 === 0;
+    const reservations = assignedNow && overdue
+      ? [{ id: `res-${workerNumber}`, start: "2026-12-19", end: "2026-12-24", status: "confirmed" as const, label: "حجز مستقبلي مؤكد", risk: true }]
+      : !assignedNow && index % 17 === 3
+        ? [{ id: `res-${workerNumber}`, start: "2026-12-23", end: "2027-01-05", status: "confirmed" as const, label: "حجز مستقبلي مؤكد" }]
+        : [];
+    const serviceIds = index % 3 === 0
+      ? ["hourly", "daily", "weekly", "monthly", "long-term"]
+      : index % 3 === 1
+        ? ["daily", "weekly", "monthly"]
+        : ["weekly", "monthly", "long-term"];
+    const skillOffset = index % demoSkills.length;
+    const skills = [demoSkills[skillOffset], demoSkills[(skillOffset + 2) % demoSkills.length], demoSkills[(skillOffset + 4) % demoSkills.length]];
+    return {
+      id: `w-${workerNumber}`,
+      reference: `AN-W-${workerNumber}`,
+      name: `${firstName} ${lastName}`,
+      nationality: cohort.nationality,
+      languages: [...cohort.languages, ...(index % 4 === 0 ? ["العربية الأساسية"] : [])],
+      experienceYears: 1 + ((index * 7) % 11),
+      skills,
+      serviceIds,
+      portraitIndex: 8 + index,
+      previouslyAssigned: !neverAssigned,
+      physicalStatus: assignedNow ? "with_customer" : neverAssigned ? "not_assigned" : "returned_verified",
+      readiness: overdue ? "blocked" : (neverAssigned ? index % 6 === 3 : index % 7 === 1) ? "pending_review" : "ready",
+      activeAssignment: assignedNow
+        ? { start: "2026-12-10", expectedReturn: overdue ? "2026-12-16" : "2026-12-25", overdue }
+        : undefined,
+      reservations,
+      bio: "ملف تجريبي اصطناعي لعرض البحث والتصفية وإدارة سجل كبير من القوى العاملة.",
+    };
+  }),
 ];
 
 export const initialOrders: DemoOrder[] = [
