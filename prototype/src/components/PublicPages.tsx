@@ -5,14 +5,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { DEMO_DATE } from "@/fixtures/demo-data";
+import { getDemoDate } from "@/fixtures/demo-data";
 import {
   checkWorkerEligibility,
+  calculateServicePeriod,
   defaultPeriod,
   formatDemoDate,
+  safeDemoPromotionHref,
+  safeDemoPromotionImage,
+  validateBookingAppointments,
 } from "@/lib/demo-state";
 import type { DemoMessageInput, DemoRole, DemoState, DemoWorker, PaymentMethod, RequestStatus, ServiceOffering } from "@/types/demo";
 import { Badge, EmptyState, Icon, Notice, PageIntro, Portrait, SectionHeading, WorkerEligibility } from "@/components/ui";
+import { DemoOrderPreview } from "@/components/DemoOrderPreview";
 
 export interface PublicPageProps {
   path: string;
@@ -20,8 +25,10 @@ export interface PublicPageProps {
   onRoleChange: (role: DemoRole) => void;
   onCreateAccount: (input: { name: string; contact: string; email?: string }) => void;
   onUpdateCustomer: (customerId: string, changes: { name?: string; contact?: string; email?: string }) => void;
-  onSubmitRequest: (input: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string; customerName: string; customerContact: string; paymentMethod?: PaymentMethod }) => string | null;
+  onSubmitRequest: (input: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string; customerName: string; customerContact: string; paymentMethod?: PaymentMethod; durationAmount?: number; serviceStartTime?: string; serviceAddress?: string; handoverDate?: string; handoverTime?: string; returnAppointmentDate?: string; returnAppointmentTime?: string }) => string | null;
   onRequestReturn: (orderId: string) => void;
+  onRequestCancellation: (orderId: string) => void;
+  onRequestExtension: (orderId: string, endDate: string) => void;
   onPreviewPayment: (orderId: string) => void;
   onSendMessage: (input: DemoMessageInput) => void;
   onToast: (message: string) => void;
@@ -85,14 +92,19 @@ function WorkerCard({ worker, state, periodStart, periodEnd, serviceId, viewMode
   );
 }
 
+function campaignImage(promotion: DemoState["promotions"][number] | undefined, fallback: { src: string; alt: string }) {
+  return promotion ? { src: safeDemoPromotionImage(promotion.imageUrl), alt: "صورة ترويجية محلية من مكتبة المعاينة" } : fallback;
+}
+
 function HomePage({ state }: { state: DemoState }) {
   const [activePromotion, setActivePromotion] = useState(0);
-  const promotions = state.promotions.filter((promotion) => promotion.enabled);
+  const today = getDemoDate();
+  const promotions = state.promotions.filter((promotion) => promotion.enabled && promotion.start <= today && today <= promotion.end).sort((left, right) => (left.sortOrder ?? 999) - (right.sortOrder ?? 999));
   const [isHoveringCampaign, setIsHoveringCampaign] = useState(false);
   const [isFocusedCampaign, setIsFocusedCampaign] = useState(false);
   const [campaignPaused, setCampaignPaused] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(true);
-  const visibleServices = state.services.filter((service) => service.visible).slice(0, 4);
+  const visibleServices = state.services.filter((service) => service.visible);
   const featuredWorkers = state.workers.filter((worker) => !worker.archived).slice(0, 3);
   const campaignImages = [
     { src: "/demo-assets/services-hero.jpg", alt: "مساحة منزلية هادئة ومهيأة للحياة اليومية" },
@@ -105,7 +117,7 @@ function HomePage({ state }: { state: DemoState }) {
     { title: "ابدئي طلبك بخطوات واضحة", copy: "اختاري الخدمة وراجعي التفاصيل في مسار واحد.", cta: "ابدئي طلبك", href: "/book" },
   ];
   const campaignSlides = Array.from({ length: Math.max(campaignImages.length, promotions.length) }, (_, index) => ({
-    image: campaignImages[index % campaignImages.length],
+    image: campaignImage(promotions[index], campaignImages[index % campaignImages.length]),
     promotion: promotions[index],
     fallback: fallbackCampaigns[index % fallbackCampaigns.length],
   }));
@@ -115,9 +127,7 @@ function HomePage({ state }: { state: DemoState }) {
   const campaignTitle = currentPromotion?.title || currentCampaign.fallback.title;
   const campaignCopy = currentPromotion?.copy || currentCampaign.fallback.copy;
   const campaignCta = currentPromotion?.cta || currentCampaign.fallback.cta;
-  const campaignHref = currentPromotion
-    ? (currentPromotion.cta.includes("ملف") || currentPromotion.cta.includes("عاملة") ? "/workers" : "/services")
-    : currentCampaign.fallback.href;
+  const campaignHref = currentPromotion ? safeDemoPromotionHref(currentPromotion.href) : currentCampaign.fallback.href;
 
   useEffect(() => {
     const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -337,7 +347,7 @@ function WorkersPage({ state }: { state: DemoState }) {
           <div className="worker-filter-heading"><div><Icon name="grid" size={18} /><h2>تصفية النتائج</h2></div><div className="worker-filter-heading-actions"><button type="button" className="worker-filter-mobile-toggle" aria-expanded={mobileFiltersOpen} aria-controls="worker-filter-body" onClick={() => setMobileFiltersOpen((open) => !open)}>{mobileFiltersOpen ? "إخفاء" : "فتح التصفية"}</button><button type="button" onClick={resetFilters}>إعادة الضبط</button></div></div>
           <div className="worker-filter-body" id="worker-filter-body">
           <div className="worker-filter-section"><label className="field"><span>الخدمة</span><select value={currentServiceId} onChange={(event) => { setServiceId(event.target.value); setPage(1); }}>{visibleServices.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label></div>
-          <div className="worker-filter-section"><h3>الفترة المطلوبة</h3><label className="field"><span>من تاريخ</span><input type="date" value={start} min={DEMO_DATE} onChange={(event) => { setStart(event.target.value); if (event.target.value > end) setEnd(event.target.value); setPage(1); }} /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || DEMO_DATE} onChange={(event) => { setEnd(event.target.value); setPage(1); }} /></label></div>
+          <div className="worker-filter-section"><h3>الفترة المطلوبة</h3><label className="field"><span>من تاريخ</span><input type="date" value={start} min={getDemoDate()} onChange={(event) => { setStart(event.target.value); if (event.target.value > end) setEnd(event.target.value); setPage(1); }} /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || getDemoDate()} onChange={(event) => { setEnd(event.target.value); setPage(1); }} /></label></div>
           <fieldset className="worker-filter-section worker-filter-choice"><legend>الجنسية</legend>{nationalityOptions.length ? nationalityOptions.map((nationality) => <label className="worker-check-option" key={nationality}><input type="checkbox" checked={nationalities.includes(nationality)} onChange={(event) => { setNationalities((selected) => event.target.checked ? [...selected, nationality] : selected.filter((item) => item !== nationality)); setPage(1); }} /><span>{nationality}</span><small>{catalogWorkers.filter((worker) => worker.nationality === nationality).length}</small></label>) : <p className="worker-filter-empty">لا توجد ملفات متاحة.</p>}</fieldset>
           <div className="worker-filter-section"><label className="field"><span>سنوات الخبرة</span><select value={experience} onChange={(event) => { setExperience(event.target.value); setPage(1); }}><option value="all">كل الخبرات</option><option value="under-3">أقل من 3 سنوات</option><option value="3-to-5">من 3 إلى 5 سنوات</option><option value="over-5">أكثر من 5 سنوات</option></select></label></div>
           <fieldset className="worker-filter-section worker-filter-choice"><legend>نتيجة الأهلية الأولية</legend>{([ ["all", "كل النتائج"], ["eligible", "لا يظهر تعارض للفترة"], ["review", "تحتاج مراجعة"] ] as const).map(([value, label]) => <label className="worker-check-option" key={value}><input type="radio" name="worker-eligibility" checked={eligibilityFilter === value} onChange={() => { setEligibilityFilter(value); setPage(1); }} /><span>{label}</span></label>)}</fieldset>
@@ -403,7 +413,7 @@ function WorkerProfilePage({ path, state }: { path: string; state: DemoState }) 
         <div className="worker-profile-sections">
           <section className="panel-card profile-content-card"><span className="eyebrow">نبذة</span><h2>عن {worker.name}</h2><p>{worker.bio}</p><p>تُعرض المعلومات المتاحة في هذا الملف فقط. تفاصيل الخدمة والتوفر النهائي تحدد بعد مراجعة الشركة للطلب.</p></section>
           <section className="panel-card profile-content-card"><span className="eyebrow">اللغات</span><h2>التواصل</h2><div className="profile-languages">{worker.languages.map((language) => <span key={language}><Icon name="message" size={17} />{language}</span>)}</div></section>
-          <section id="profile-availability" className="panel-card profile-availability-card"><div className="profile-availability-heading"><div><span className="eyebrow">فحص أولي</span><h2>اختاري الخدمة والفترة</h2><p>النتيجة تُعاد قراءتها عند متابعة الطلب، وقد تتغير بعد مراجعة الشركة.</p></div><span className="profile-availability-icon"><Icon name="calendar" size={21} /></span></div><div className="profile-availability-form"><label className="field"><span>الخدمة</span><select value={currentServiceId} onChange={(event) => setServiceId(event.target.value)}>{availableServices.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label><label className="field"><span>من تاريخ</span><input type="date" min={DEMO_DATE} value={start} onChange={(event) => setStart(event.target.value)} /></label><label className="field"><span>إلى تاريخ</span><input type="date" min={start || DEMO_DATE} value={end} onChange={(event) => setEnd(event.target.value)} /></label></div><WorkerEligibility result={result} /><div className="availability-criteria"><span><Icon name="check" size={15} /> نوع الخدمة</span><span><Icon name="calendar" size={15} /> الفترة المحددة</span><span><Icon name="shield" size={15} /> الجاهزية والتعارض</span></div></section>
+          <section id="profile-availability" className="panel-card profile-availability-card"><div className="profile-availability-heading"><div><span className="eyebrow">فحص أولي</span><h2>اختاري الخدمة والفترة</h2><p>النتيجة تُعاد قراءتها عند متابعة الطلب، وقد تتغير بعد مراجعة الشركة.</p></div><span className="profile-availability-icon"><Icon name="calendar" size={21} /></span></div><div className="profile-availability-form"><label className="field"><span>الخدمة</span><select value={currentServiceId} onChange={(event) => setServiceId(event.target.value)}>{availableServices.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label><label className="field"><span>من تاريخ</span><input type="date" min={getDemoDate()} value={start} onChange={(event) => setStart(event.target.value)} /></label><label className="field"><span>إلى تاريخ</span><input type="date" min={start || getDemoDate()} value={end} onChange={(event) => setEnd(event.target.value)} /></label></div><WorkerEligibility result={result} /><div className="availability-criteria"><span><Icon name="check" size={15} /> نوع الخدمة</span><span><Icon name="calendar" size={15} /> الفترة المحددة</span><span><Icon name="shield" size={15} /> الجاهزية والتعارض</span></div></section>
         </div>
         <aside className="profile-side-panel"><div className="profile-side-mark"><Icon name="users" /></div><span className="eyebrow">ما الذي تشمله النتيجة؟</span><h2>فحص مرتبط باختيارك</h2><ul><li>توافق الملف مع الخدمة المحددة.</li><li>جاهزية الملف للفترة المطلوبة.</li><li>وجود تعارضات أو حيازة فعلية قائمة.</li></ul><Notice>طلبك لا ينشئ تخصيصًا. وإذا سبق تخصيص الملف، يلزم التحقق من العودة الفعلية قبل إعادة النظر في إتاحته.</Notice><Link href="/account/support" className="text-link">تحتاجين مساعدة؟ <Icon name="arrow" size={15} /></Link></aside>
       </div>
@@ -412,7 +422,7 @@ function WorkerProfilePage({ path, state }: { path: string; state: DemoState }) 
   );
 }
 
-function BookingPage({ state, path, onSubmitRequest }: Pick<PublicPageProps, "state" | "path" | "onSubmitRequest">) {
+function BookingPage({ state, path, onRoleChange, onSubmitRequest }: Pick<PublicPageProps, "state" | "path" | "onRoleChange" | "onSubmitRequest">) {
   const router = useRouter();
   const routeParts = path.split("/").filter(Boolean);
   const requestedService = routeParts[1] && state.services.some((service) => service.id === routeParts[1]) ? routeParts[1] : "monthly";
@@ -420,86 +430,79 @@ function BookingPage({ state, path, onSubmitRequest }: Pick<PublicPageProps, "st
   const [workerId, setWorkerId] = useState(routeParts[2] ?? "");
   const initial = defaultPeriod();
   const [start, setStart] = useState(initial.start);
-  const [end, setEnd] = useState(initial.end);
+  const [durationAmount, setDurationAmount] = useState(1);
+  const [serviceStartTime, setServiceStartTime] = useState("");
   const [recruitmentNote, setRecruitmentNote] = useState("");
   const currentCustomer = state.customers.find((customer) => customer.id === state.currentCustomerId && !customer.archived);
   const [customerName, setCustomerName] = useState(currentCustomer?.name ?? "");
   const [customerContact, setCustomerContact] = useState(currentCustomer?.contact ?? "");
+  const [serviceAddress, setServiceAddress] = useState("");
+  const [handoverTime, setHandoverTime] = useState("");
+  const [returnAppointmentDate, setReturnAppointmentDate] = useState("");
+  const [returnAppointmentTime, setReturnAppointmentTime] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("mada");
   const [step, setStep] = useState(1);
+  const [demoGatePassed, setDemoGatePassed] = useState(state.signedIn && state.role === "customer");
   const [error, setError] = useState("");
   const service = state.services.find((item) => item.id === serviceId);
   const selectedWorker = state.workers.find((worker) => worker.id === workerId && !worker.archived);
-  const eligibility = selectedWorker ? checkWorkerEligibility(selectedWorker, serviceId, start, end) : undefined;
   const isRecruitment = service?.category === "recruitment";
-  const periodGuidance = service?.category === "long_term"
-    ? "أدخلي نطاقًا مبدئيًا للمراجعة فقط؛ لا يحدد هذا التاريخ مدة متفقًا عليها أو التزامًا لسنوات."
-    : service?.category === "weekly"
-      ? "أدخلي الفترة المطلوبة مبدئيًا؛ يراجع الفريق المدة والتوفر قبل أي تأكيد."
-      : "نتيجة الأهلية مرتبطة بهذه الخدمة والتواريخ، وقد تتغير بعد المراجعة.";
+  const period = service ? calculateServicePeriod(service.category, start, durationAmount, serviceStartTime) : null;
+  const end = period?.end ?? "";
+  const handoverDate = start;
+  const requestedReturnDate = returnAppointmentDate || end;
+  const eligibility = selectedWorker && period ? checkWorkerEligibility(selectedWorker, serviceId, start, end) : undefined;
+  const periodGuidance = "المدة في هذا النموذج توضيحية. النتيجة مبدئية وتخضع لمراجعة الشركة؛ لا تُنشئ التزامًا أو توفرًا مؤكدًا.";
+  const unitLabels = { hour: "ساعة", day: "يوم", week: "أسبوع", month: "شهر", year: "سنة" } as const;
+  const durationUnit = period?.unit;
   const price = service?.illustrativePrice ?? 0;
   const options: { id: PaymentMethod; label: string; detail: string }[] = [
-    { id: "mada", label: "مدى", detail: "بطاقة مدى" },
-    { id: "visa", label: "بطاقة بنكية", detail: "Visa" },
-    { id: "apple_pay", label: "Apple Pay", detail: "محفظة رقمية" },
+    { id: "mada", label: "مدى", detail: "معاينة محلية" },
+    { id: "visa", label: "بطاقة بنكية", detail: "معاينة محلية" },
+    { id: "apple_pay", label: "Apple Pay", detail: "معاينة محلية" },
   ];
 
   const goToPeriod = () => {
     setError("");
-    if (!isRecruitment && !selectedWorker) {
-      setError("اختاري عاملة لمتابعة طلب التأجير.");
-      return;
-    }
-    if (!isRecruitment && eligibility && !eligibility.eligible) {
-      setError(eligibility.reason);
+    if (!isRecruitment && !selectedWorker) { setError("اختاري ملفًا لمتابعة طلب الخدمة."); return; }
+    if (!isRecruitment && (!period || start < getDemoDate())) { setError("أدخلي بداية ومدة صالحتين للخدمة."); return; }
+    if (selectedWorker && period && !checkWorkerEligibility(selectedWorker, serviceId, start, end).eligible) {
+      setError(checkWorkerEligibility(selectedWorker, serviceId, start, end).reason);
       return;
     }
     setStep(2);
   };
 
-  const goToCustomer = () => {
+  const goToContact = () => {
     setError("");
-    if (isRecruitment) {
-      if (!recruitmentNote.trim()) {
-        setError("اكتبي نبذة قصيرة عن احتياجك.");
-        return;
-      }
-    } else if (!start || !end || start < DEMO_DATE || start > end) {
-      setError("اختاري فترة صحيحة تبدأ من اليوم أو بعده.");
+    if (isRecruitment && !recruitmentNote.trim()) { setError("اكتبي نبذة قصيرة عن احتياجك."); return; }
+    if (!isRecruitment && (!period || start < getDemoDate())) { setError("راجعي تاريخ البداية ووحدة المدة."); return; }
+    if (selectedWorker && period && !checkWorkerEligibility(selectedWorker, serviceId, start, end).eligible) {
+      setError(checkWorkerEligibility(selectedWorker, serviceId, start, end).reason);
       return;
-    }
-    if (selectedWorker) {
-      const currentEligibility = checkWorkerEligibility(selectedWorker, serviceId, start, end);
-      if (!currentEligibility.eligible) {
-        setError(currentEligibility.reason);
-        return;
-      }
     }
     setStep(3);
   };
 
   const goToReview = () => {
     setError("");
-    if (!customerName.trim() || !customerContact.trim()) {
-      setError("أكملي الاسم ورقم التواصل للمتابعة.");
-      return;
+    if (!customerName.trim() || !customerContact.trim()) { setError("أكملي الاسم ورقم التواصل للمتابعة."); return; }
+    if (!isRecruitment) {
+      const appointments = validateBookingAppointments({ serviceAddress, serviceStart: start, serviceEnd: end, handoverDate, handoverTime, returnAppointmentDate: requestedReturnDate, returnAppointmentTime });
+      if (!appointments.valid) { setError(appointments.reason); return; }
     }
     setStep(4);
   };
 
   const submit = () => {
     setError("");
-    if (!customerName.trim() || !customerContact.trim()) {
-      setError("أكملي الاسم ورقم التواصل قبل إرسال الطلب.");
-      setStep(3);
-      return;
+    if (!customerName.trim() || !customerContact.trim()) { setError("أكملي الاسم ورقم التواصل قبل الإرسال."); setStep(3); return; }
+    if (!isRecruitment && (!period || start < getDemoDate())) { setError("الفترة المختارة غير صحيحة. راجعي تاريخ البداية والمدة."); setStep(2); return; }
+    if (!isRecruitment) {
+      const appointments = validateBookingAppointments({ serviceAddress, serviceStart: start, serviceEnd: end, handoverDate, handoverTime, returnAppointmentDate: requestedReturnDate, returnAppointmentTime });
+      if (!appointments.valid) { setError(appointments.reason); setStep(3); return; }
     }
-    if (!isRecruitment && (!start || !end || start < DEMO_DATE || start > end)) {
-      setError("الفترة المختارة غير صحيحة. راجعي تاريخ البداية والنهاية.");
-      setStep(2);
-      return;
-    }
-    if (selectedWorker && !checkWorkerEligibility(selectedWorker, serviceId, start, end).eligible) {
+    if (selectedWorker && period && !checkWorkerEligibility(selectedWorker, serviceId, start, end).eligible) {
       setError(checkWorkerEligibility(selectedWorker, serviceId, start, end).reason);
       setStep(1);
       return;
@@ -509,26 +512,33 @@ function BookingPage({ state, path, onSubmitRequest }: Pick<PublicPageProps, "st
       workerId: selectedWorker?.id,
       periodStart: isRecruitment ? "" : start,
       periodEnd: isRecruitment ? "" : end,
+      durationAmount: isRecruitment ? undefined : durationAmount,
+      serviceStartTime: service?.category === "hourly" ? serviceStartTime : undefined,
+      serviceAddress: isRecruitment ? undefined : serviceAddress,
+      handoverDate: isRecruitment ? undefined : handoverDate,
+      handoverTime: isRecruitment ? undefined : handoverTime,
+       returnAppointmentDate: isRecruitment ? undefined : requestedReturnDate,
+      returnAppointmentTime: isRecruitment ? undefined : returnAppointmentTime,
       customerName,
       customerContact,
       paymentMethod: isRecruitment ? undefined : paymentMethod,
-      note: isRecruitment ? recruitmentNote.trim() : "تُراجع تفاصيل الخدمة والفترة قبل أي تأكيد.",
+      note: isRecruitment ? recruitmentNote.trim() : "الفترة والمواعيد تفضيلات للمعاينة وتخضع لمراجعة الشركة.",
     });
     if (id) router.push("/account/orders/" + id);
   };
 
-  const stepNames = ["الخدمة والعاملة", "الفترة", "بيانات التواصل", "المراجعة والدفع"];
+  const stepNames = ["الخدمة والملف", "المدة", "جلسة العميل والتفاصيل", isRecruitment ? "المراجعة والإرسال" : "المراجعة والدفع"];
   return (
     <main className="page-container page-content booking-content">
-      <div className="booking-heading"><div><div className="eyebrow">ابدئي من هنا</div><h1>طلب الخدمة</h1><p>اختاري الخدمة، راجعي تفاصيلها، ثم أرسلي طلبك.</p></div><span className="step-counter" dir="ltr">{String(step).padStart(2, "0")} / 04</span></div>
+      <div className="booking-heading"><div><div className="eyebrow">مسار طلب تجريبي</div><h1>طلب الخدمة</h1><p>اختاري الخدمة والمدة، ثم راجعي بيانات الطلب قبل حفظه محليًا.</p></div><span className="step-counter" dir="ltr">{String(step).padStart(2, "0")} / 04</span></div>
       <nav className="booking-steps" aria-label="خطوات الطلب">{stepNames.map((name, index) => <span key={name} className={step === index + 1 ? "step-active" : step > index + 1 ? "step-complete" : ""} aria-current={step === index + 1 ? "step" : undefined}><i>{step > index + 1 ? "✓" : String(index + 1).padStart(2, "0")}</i><b>{name}</b></span>)}</nav>
       <div className="booking-layout"><section className="booking-form-card">
-        {step === 1 ? <><div className="eyebrow">01 · اختيار الخدمة</div><h2>ما الخدمة التي تناسبك؟</h2><label className="field"><span>نوع الخدمة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); setWorkerId(""); setError(""); }}>{state.services.filter((item) => item.visible).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>{isRecruitment ? <p className="form-intro">خدمات الاستقدام تسير كطلب مستقل عن جدولة التأجير.</p> : <><label className="field"><span>اختاري العاملة</span><select value={workerId} onChange={(event) => { setWorkerId(event.target.value); setError(""); }}><option value="">اختيار عاملة</option>{state.workers.filter((worker) => !worker.archived && worker.serviceIds.includes(serviceId)).map((worker) => { const result = checkWorkerEligibility(worker, serviceId, start, end); return <option key={worker.id} value={worker.id}>{worker.name} · {result.eligible ? "تظهر ملائمة مبدئيًا" : "تحتاج مراجعة"}</option>; })}</select></label>{eligibility ? <WorkerEligibility result={eligibility} /> : <p className="field-hint">تتحدد الأهلية بعد فحص الخدمة والفترة والجاهزية والتعارضات.</p>}</>}<button type="button" className="button button-primary button-wide" onClick={goToPeriod}>متابعة <Icon name="arrow" /></button></> : null}
-        {step === 2 ? <><div className="eyebrow">02 · الفترة المطلوبة</div><h2>{isRecruitment ? "صفي احتياج الاستقدام" : "حددي فترة الخدمة"}</h2>{isRecruitment ? <><p className="form-intro">تراجع الشركة الطلب وتحدد الإجراءات والتكلفة بعد استلام التفاصيل.</p><label className="field"><span>نبذة عن احتياجك</span><textarea rows={5} maxLength={280} value={recruitmentNote} onChange={(event) => setRecruitmentNote(event.target.value)} placeholder="اكتبي وصفًا مختصرًا" /></label></> : <><p className="form-intro">{periodGuidance}</p><div className="form-grid-two"><label className="field"><span>من تاريخ</span><input type="date" value={start} min={DEMO_DATE} onChange={(event) => setStart(event.target.value)} required /></label><label className="field"><span>إلى تاريخ</span><input type="date" value={end} min={start || DEMO_DATE} onChange={(event) => setEnd(event.target.value)} required /></label></div>{selectedWorker ? <WorkerEligibility result={checkWorkerEligibility(selectedWorker, serviceId, start, end)} /> : null}</>}<div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(1); }}>رجوع</button><button type="button" className="button button-primary" onClick={goToCustomer}>متابعة <Icon name="arrow" /></button></div></> : null}
-        {step === 3 ? <><div className="eyebrow">03 · بيانات التواصل</div><h2>كيف يمكننا التواصل معك؟</h2><p className="form-intro">تبقى هذه البيانات في هذا المتصفح ولا تُرسل إلى جهة خارجية.</p><div className="form-grid-two"><label className="field"><span>الاسم الكامل</span><input value={customerName} maxLength={80} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" placeholder="الاسم" /></label><label className="field"><span>رقم التواصل</span><input type="tel" value={customerContact} maxLength={30} onChange={(event) => setCustomerContact(event.target.value)} autoComplete="tel" dir="ltr" placeholder="05X XXX XXXX" /></label></div><div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(2); }}>رجوع</button><button type="button" className="button button-primary" onClick={goToReview}>مراجعة الطلب <Icon name="arrow" /></button></div></> : null}
-        {step === 4 ? <><div className="eyebrow">04 · مراجعة الطلب</div><h2>راجعي تفاصيلك قبل الإرسال</h2><div className="review-list"><div><span>الخدمة</span><strong>{service?.name}</strong></div>{selectedWorker ? <div><span>العاملة</span><strong>{selectedWorker.name} · {selectedWorker.nationality}</strong></div> : null}{!isRecruitment ? <div><span>الفترة المطلوبة</span><strong>{formatDemoDate(start)} – {formatDemoDate(end)}</strong></div> : <div><span>احتياجك</span><strong>{recruitmentNote}</strong></div>}<div><span>الاسم</span><strong>{customerName}</strong></div><div><span>رقم التواصل</span><strong dir="ltr">{customerContact}</strong></div>{!isRecruitment ? <div><span>التكلفة التقديرية</span><strong>{price ? price.toLocaleString("en-US") + " ر.س" : "تحدد بعد مراجعة الطلب"}</strong></div> : null}</div>{isRecruitment ? <Notice>تُحدد التكلفة وطريقة السداد بعد مراجعة طلب الاستقدام.</Notice> : <><fieldset className="payment-choice"><legend>طريقة الدفع</legend><div className="payment-method-grid">{options.map((option) => <label className={paymentMethod === option.id ? "payment-method payment-method-selected" : "payment-method"} key={option.id}><input type="radio" name="payment-method" value={option.id} checked={paymentMethod === option.id} onChange={() => setPaymentMethod(option.id)} /><span className="payment-method-check">{paymentMethod === option.id ? "✓" : ""}</span><strong>{option.label}</strong><small>{option.detail}</small></label>)}</div></fieldset><Notice tone="warning">لن يتم خصم أي مبلغ. بوابة الدفع غير متصلة.</Notice></>}<p className="local-data-note">إرسال الطلب يحفظه في هذا المتصفح فقط؛ لا ينشئ حجزًا مؤكدًا أو عقدًا أو دفعة.</p>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(3); }}>تعديل البيانات</button><button type="button" className="button button-primary" onClick={submit}>إرسال الطلب للمراجعة <Icon name="arrow" /></button></div></> : null}
+        {step === 1 ? <><div className="eyebrow">01 · اختيار الخدمة</div><h2>ما الخدمة التي تناسبك؟</h2><label className="field"><span>نوع الخدمة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); setWorkerId(""); setDurationAmount(1); setServiceStartTime(""); setError(""); }}>{state.services.filter((item) => item.visible).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>{isRecruitment ? <p className="form-intro">طلب الاستقدام منفصل عن جدولة خدمات التأجير. تراجع الشركة التفاصيل والتكلفة لاحقًا.</p> : <><label className="field"><span>اختيار ملف عاملة</span><select value={workerId} onChange={(event) => { setWorkerId(event.target.value); setError(""); }}><option value="">اختاري ملفًا</option>{state.workers.filter((worker) => !worker.archived && worker.serviceIds.includes(serviceId)).map((worker) => { const result = checkWorkerEligibility(worker, serviceId, start, period?.end ?? start); return <option key={worker.id} value={worker.id}>{worker.name} · {result.eligible ? "لا يظهر تعارض مبدئي" : "تحتاج مراجعة"}</option>; })}</select></label>{eligibility ? <WorkerEligibility result={eligibility} /> : <p className="field-hint">الأهلية مرتبطة بالخدمة والفترة والجاهزية والتعارض، وليست تأكيدًا للتوفر.</p>}</>}<button type="button" className="button button-primary button-wide" onClick={goToPeriod}>متابعة <Icon name="arrow" /></button></> : null}
+        {step === 2 ? <><div className="eyebrow">02 · تحديد المدة</div><h2>{isRecruitment ? "صفي احتياج الاستقدام" : "حددي بداية الخدمة ومدتها"}</h2>{isRecruitment ? <><p className="form-intro">لا تعرض المعاينة سياسة أو مدة ملزمة لخدمة الاستقدام.</p><label className="field"><span>نبذة عن احتياجك</span><textarea rows={5} maxLength={280} value={recruitmentNote} onChange={(event) => setRecruitmentNote(event.target.value)} placeholder="اكتبي وصفًا مختصرًا" /></label></> : <><p className="form-intro">{periodGuidance}</p><div className="form-grid-two"><label className="field"><span>تاريخ بداية الخدمة</span><input type="date" value={start} min={getDemoDate()} onChange={(event) => setStart(event.target.value)} required /></label>{service?.category === "hourly" ? <label className="field"><span>وقت بداية الخدمة</span><input type="time" value={serviceStartTime} onChange={(event) => setServiceStartTime(event.target.value)} required /></label> : null}<label className="field"><span>المدة ({durationUnit ? unitLabels[durationUnit] : "وحدة"})</span><input type="number" min="1" step="1" value={durationAmount} onChange={(event) => setDurationAmount(Number(event.target.value))} required /></label></div>{period ? <div className="calculated-period"><span>نهاية الفترة المحسوبة</span><strong>{formatDemoDate(period.end)}</strong><small>{durationAmount} {unitLabels[period.unit]} · تقدير أولي للمعاينة</small></div> : <p className="form-error" role="status">أدخلي مدة صحيحة{service?.category === "hourly" ? " ووقت بداية" : ""} لعرض نهاية الفترة.</p>}{selectedWorker && period ? <WorkerEligibility result={checkWorkerEligibility(selectedWorker, serviceId, start, end)} /> : null}</>}<div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(1); }}>رجوع</button><button type="button" className="button button-primary" onClick={goToContact}>متابعة <Icon name="arrow" /></button></div></> : null}
+        {step === 3 ? <><div className="eyebrow">03 · جلسة العميل وبيانات الطلب</div><h2>أكملي بيانات الطلب</h2>{!((state.signedIn && state.role === "customer") || demoGatePassed) ? <div className="demo-signin-gate"><span className="aside-mark"><Icon name="users" /></span><h3>ابدئي بجلسة عميلة تجريبية</h3><p>لا يوجد تسجيل دخول حقيقي. الجلسة تحفظ دور العرض محليًا وتبقي الخدمة والملف والمدة التي اخترتها.</p><button type="button" className="button button-primary" onClick={() => { onRoleChange("customer"); setDemoGatePassed(true); }}>متابعة بجلسة تجريبية</button></div> : <><p className="form-intro">تُحفظ بيانات التواصل التي تراجعينها مع الطلب كما هي. لا تُرسل إلى خدمة خارجية.</p><div className="form-grid-two"><label className="field"><span>الاسم المستخدم في هذا الطلب</span><input value={customerName} maxLength={80} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" required /></label><label className="field"><span>رقم التواصل لهذا الطلب</span><input type="tel" value={customerContact} maxLength={30} onChange={(event) => setCustomerContact(event.target.value)} autoComplete="tel" dir="ltr" placeholder="05X XXX XXXX" required /></label></div>{!isRecruitment ? <><label className="field"><span>عنوان الخدمة</span><textarea rows={2} maxLength={240} value={serviceAddress} onChange={(event) => setServiceAddress(event.target.value)} placeholder="المدينة والحي والعنوان" required /></label><div className="booking-appointment-grid"><fieldset className="booking-appointment"><legend>تفضيل موعد التسليم</legend><label className="field"><span>التاريخ</span><input type="date" value={handoverDate} readOnly aria-label="تاريخ بداية الفترة المختارة" /></label><label className="field"><span>الوقت</span><input type="time" value={handoverTime} onChange={(event) => setHandoverTime(event.target.value)} required /></label></fieldset><fieldset className="booking-appointment"><legend>تفضيل موعد العودة</legend><label className="field"><span>التاريخ</span><input type="date" min={end || getDemoDate()} value={requestedReturnDate} onChange={(event) => setReturnAppointmentDate(event.target.value)} required /></label><label className="field"><span>الوقت</span><input type="time" value={returnAppointmentTime} onChange={(event) => setReturnAppointmentTime(event.target.value)} required /></label></fieldset></div><Notice>هذه تفضيلات للمراجعة فقط. لا تؤكد الموعد أو التسليم أو العودة الفعلية.</Notice></> : null}</>}{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(2); }}>رجوع</button><button type="button" className="button button-primary" disabled={!((state.signedIn && state.role === "customer") || demoGatePassed)} onClick={goToReview}>مراجعة الطلب <Icon name="arrow" /></button></div></> : null}
+        {step === 4 ? <><div className="eyebrow">04 · مراجعة الطلب</div><h2>راجعي التفاصيل كما ستُحفظ</h2><div className="review-list"><div><span>الخدمة</span><strong>{service?.name}</strong></div>{selectedWorker ? <div><span>العاملة المختارة</span><strong>{selectedWorker.name} · {selectedWorker.nationality}</strong></div> : null}{!isRecruitment ? <><div><span>المدة</span><strong>{durationAmount} {durationUnit ? unitLabels[durationUnit] : ""}{service?.category === "hourly" ? ` · ${serviceStartTime}` : ""}</strong></div><div><span>فترة الخدمة المطلوبة</span><strong>{formatDemoDate(start)} – {formatDemoDate(end)}</strong></div><div><span>عنوان الخدمة</span><strong>{serviceAddress}</strong></div><div><span>موعدا التسليم والعودة المفضلان</span><strong>{handoverDate} · {handoverTime} / {requestedReturnDate} · {returnAppointmentTime}</strong></div></> : <div><span>احتياجك</span><strong>{recruitmentNote}</strong></div>}<div><span>اسم التواصل في الطلب</span><strong>{customerName}</strong></div><div><span>رقم التواصل في الطلب</span><strong dir="ltr">{customerContact}</strong></div>{!isRecruitment ? <div><span>قيمة العرض التوضيحية</span><strong>{price ? price.toLocaleString("en-US") + " ر.س" : "تحدد بعد المراجعة"}</strong></div> : null}</div>{isRecruitment ? <Notice>تحدد الشركة التفاصيل والتكلفة لاحقًا. الإرسال لا ينشئ عقدًا أو دفعًا.</Notice> : <><fieldset className="payment-choice"><legend>اختيار وسيلة للمعاينة فقط</legend><div className="payment-method-grid">{options.map((option) => <label className={paymentMethod === option.id ? "payment-method payment-method-selected" : "payment-method"} key={option.id}><input type="radio" name="payment-method" value={option.id} checked={paymentMethod === option.id} onChange={() => setPaymentMethod(option.id)} /><span className="payment-method-check">{paymentMethod === option.id ? "✓" : ""}</span><strong>{option.label}</strong><small>{option.detail}</small></label>)}</div></fieldset><Notice tone="warning">لا تُحصّل أموال ولا تتغير حالة الدفع. هذا اختيار واجهة فقط.</Notice></>}<p className="local-data-note">حفظ محلي فقط. لا ينشئ حجزًا مؤكدًا أو تخصيصًا أو عقدًا أو دفعة.</p>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button type="button" className="button button-outline" onClick={() => { setError(""); setStep(3); }}>تعديل البيانات</button><button type="button" className="button button-primary" onClick={submit}>إرسال للمراجعة <Icon name="arrow" /></button></div></> : null}
         {error && step !== 4 ? <p className="form-error" role="alert">{error}</p> : null}
-      </section><aside className="booking-aside"><div className="aside-mark"><Icon name="calendar" size={23} /></div><h3>ملخص الطلب</h3><div className="aside-summary"><span>الخدمة</span><strong>{service?.name ?? "اختاري الخدمة"}</strong></div>{selectedWorker ? <div className="aside-summary"><span>العاملة</span><strong>{selectedWorker.name}</strong></div> : null}{!isRecruitment ? <div className="aside-summary"><span>الفترة</span><strong>{formatDemoDate(start)} — {formatDemoDate(end)}</strong></div> : null}<div className="aside-divider" /><div className="aside-summary"><span>حالة الطلب</span><strong>بانتظار المراجعة</strong></div><div className="aside-summary"><span>التكلفة</span><strong>{price ? price.toLocaleString("en-US") + " ر.س" : "بعد المراجعة"}</strong></div><div className="aside-summary"><span>الدفع</span><strong>لا يتم تحصيل أي مبلغ</strong></div></aside></div>
+      </section><aside className="booking-aside"><div className="aside-mark"><Icon name="calendar" size={23} /></div><h3>ملخص الطلب</h3><div className="aside-summary"><span>الخدمة</span><strong>{service?.name ?? "اختاري الخدمة"}</strong></div>{selectedWorker ? <div className="aside-summary"><span>العاملة</span><strong>{selectedWorker.name}</strong></div> : null}{!isRecruitment && period ? <div className="aside-summary"><span>المدة والفترة</span><strong>{durationAmount} {durationUnit ? unitLabels[durationUnit] : ""} · {formatDemoDate(start)} — {formatDemoDate(end)}</strong></div> : null}<div className="aside-divider" /><div className="aside-summary"><span>حالة الطلب</span><strong>بانتظار المراجعة</strong></div><div className="aside-summary"><span>قيمة المعاينة</span><strong>{price ? price.toLocaleString("en-US") + " ر.س" : "بعد المراجعة"}</strong><small>ليست مبلغًا مستحقًا</small></div><div className="aside-summary"><span>الدفع</span><strong>محاكاة واجهة فقط</strong></div></aside></div>
     </main>
   );
 }
@@ -645,7 +655,8 @@ function CustomerProfilePage({ state, onUpdateCustomer, onToast }: Pick<PublicPa
   return <main className="page-container page-content customer-profile-form"><header className="customer-profile-heading"><span className="eyebrow">إعدادات الحساب</span><h1>بيانات التواصل</h1><p>راجعي بيانات حساب المعاينة التي تظهر على طلباتك.</p></header><section className="panel-card"><form className="manage-form" onSubmit={save}><label className="field"><span>الاسم الكامل</span><input value={name} maxLength={80} autoComplete="name" onChange={(event) => setName(event.target.value)} required /></label><label className="field"><span>رقم التواصل</span><input type="tel" value={contact} maxLength={30} autoComplete="tel" dir="ltr" onChange={(event) => setContact(event.target.value)} required /></label><label className="field"><span>البريد الإلكتروني، اختياري</span><input type="email" value={email} maxLength={120} autoComplete="email" dir="ltr" onChange={(event) => setEmail(event.target.value)} /></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><Link href="/account" className="button button-outline">العودة للحساب</Link><button type="submit" className="button button-primary">حفظ البيانات <Icon name="check" size={15} /></button></div></form><Notice tone="warning">بيانات العرض تُخزن في هذا المتصفح ولا يوجد تسجيل دخول أو مزامنة خادمية. استخدمي معلومات اصطناعية فقط.</Notice></section></main>;
 }
 
-function CustomerOrderPage({ path, state, onRequestReturn, onPreviewPayment }: Pick<PublicPageProps, "path" | "state" | "onRequestReturn" | "onPreviewPayment">) {
+function CustomerOrderPage({ path, state, onRequestReturn, onRequestCancellation, onRequestExtension, onPreviewPayment }: Pick<PublicPageProps, "path" | "state" | "onRequestReturn" | "onRequestCancellation" | "onRequestExtension" | "onPreviewPayment">) {
+  const [extensionEnd, setExtensionEnd] = useState("");
   const orderId = path.split("/").filter(Boolean).at(-1);
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return <main className="page-container page-content"><EmptyState title="الطلب غير موجود" description="لم نعثر على الطلب المطلوب." action={<Link href="/account" className="button button-primary">العودة إلى حسابي</Link>} /></main>;
@@ -665,6 +676,7 @@ function CustomerOrderPage({ path, state, onRequestReturn, onPreviewPayment }: P
     { title: "حالة الطلب", done: order.status !== "submitted" && order.status !== "under_review", current: false, note: requestLabel(order.status) },
   ];
   const facts = [
+    { title: "بيانات التواصل في هذا الطلب", value: order.customerName, note: order.customerContact || "لا يوجد رقم تواصل مسجل", icon: "users" },
     { title: "الطلب", value: requestLabel(order.status), note: `رقم ${order.id} · ${order.createdLabel}`, icon: "file" },
     { title: "العقد", value: contractLabel, note: "حالة مستقلة؛ لا يوجد توقيع إلكتروني", icon: "file" },
     { title: "الدفع", value: paymentLabel, note: order.paymentMethod ? `وسيلة مختارة للمعاينة: ${paymentMethod}` : "لا توجد وسيلة مختارة", icon: "wallet" },
@@ -687,6 +699,7 @@ function CustomerOrderPage({ path, state, onRequestReturn, onPreviewPayment }: P
           <section className="panel-card customer-request-progress"><div className="customer-panel-heading"><div><span className="eyebrow">المسار</span><h2>تقدم الطلب</h2><p>يعرض هذا المسار حالة الطلب فقط، ولا يؤكد خطوات العقد أو الدفع.</p></div><Badge tone={order.status === "active" ? "warning" : order.status === "finished" ? "success" : "neutral"}>{requestLabel(order.status)}</Badge></div><ol className="customer-request-timeline">{requestSteps.map((step, index) => <li className={`${step.done ? "timeline-step-done" : ""} ${step.current ? "timeline-step-current" : ""}`} key={step.title}><span>{step.done ? <Icon name="check" size={16} /> : String(index + 1).padStart(2, "0")}</span><div><strong>{step.title}</strong><small>{step.note}</small></div></li>)}</ol></section>
           <section className="customer-order-facts-section"><div className="customer-panel-heading"><div><span className="eyebrow">متابعة منفصلة</span><h2>كل حالة في مكانها</h2><p>لا تعني حالة أي عنصر اكتمال العناصر الأخرى.</p></div></div><div className="customer-order-fact-list">{facts.map((fact) => <article className="customer-order-fact" key={fact.title}><span className="order-fact-icon"><Icon name={fact.icon} size={18} /></span><div><strong>{fact.title}</strong><small>{fact.note}</small></div><b>{fact.value}</b>{fact.title === "العقد" ? <Link href={`/account/contracts/${order.id}`} aria-label="عرض حالة العقد">عرض</Link> : null}{fact.title === "تخصيص العاملة" && worker ? <Link href={`/workers/${worker.id}`} aria-label="عرض الملف العام">الملف</Link> : null}</article>)}</div></section>
           {order.assignmentStatus === "active" && order.actualReturnStatus === "with_customer" ? <section className="customer-return-panel"><div className="return-panel-icon"><Icon name="shield" size={21} /></div><div><span className="eyebrow">طلب مراجعة العودة</span><h2>{task?.status === "pending" ? "طلبك لدى الفريق" : task?.status === "rejected" ? "لم يُثبت الاستلام في المراجعة السابقة" : "هل انتهت الخدمة؟"}</h2><p>{task?.status === "pending" ? "ينتظر الفريق التحقق من الاستلام الفعلي. لا يغيّر الطلب حيازة العاملة." : "يمكنك إبلاغ الفريق بطلب المراجعة. الإبلاغ أو أي رمز لا يثبت الاستلام المادي."}</p></div><button type="button" className="button button-outline" disabled={task?.status === "pending"} onClick={() => onRequestReturn(order.id)}>{task?.status === "pending" ? "بانتظار التحقق" : task?.status === "rejected" ? "إعادة الطلب" : "إبلاغ الفريق"}</button></section> : null}
+          <section className="customer-follow-up-panel"><div><span className="eyebrow">تغييرات على الطلب · معاينة محلية</span><h2>طلب مراجعة إلغاء أو تمديد</h2><p>هذه الطلبات لا تغيّر الفترة أو الحالة أو الحيازة تلقائيًا. الإلغاء والتمديد يحتاجان سياسة واعتمادًا تشغيليًا منفصلًا.</p></div><div className="customer-follow-up-actions"><button type="button" className="button button-outline" disabled={Boolean(order.cancellationFollowUp) || ["finished", "cancelled"].includes(order.status)} onClick={() => onRequestCancellation(order.id)}>{order.cancellationFollowUp ? order.cancellationFollowUp.status === "under_review" ? "الإلغاء قيد المراجعة" : "وصل طلب مراجعة الإلغاء" : "طلب مراجعة الإلغاء"}</button>{order.assignmentStatus === "active" && order.periodEnd ? <label className="field"><span>تاريخ نهاية مقترح للتمديد</span><input type="date" min={order.periodEnd} value={extensionEnd} onChange={(event) => setExtensionEnd(event.target.value)} /></label> : null}{order.assignmentStatus === "active" && order.periodEnd ? <button type="button" className="button button-outline" disabled={!extensionEnd || Boolean(order.extensionFollowUp && order.extensionFollowUp.status !== "conflict")} onClick={() => onRequestExtension(order.id, extensionEnd)}>طلب مراجعة التمديد</button> : null}</div>{order.cancellationFollowUp ? <Notice tone="info">طلب الإلغاء {order.cancellationFollowUp.status === "requested" ? "وصل وينتظر المراجعة" : "قيد المراجعة"}. لم تتغير حالة الطلب أو التخصيص أو الحيازة.</Notice> : null}{order.extensionFollowUp ? <Notice tone={order.extensionFollowUp.status === "conflict" ? "warning" : "info"}>{order.extensionFollowUp.status === "conflict" ? "يتعارض التاريخ المقترح مع التزام محفوظ؛ لم تُمدد الفترة الحالية." : order.extensionFollowUp.status === "under_review" ? "طلب التمديد قيد المراجعة، والفترة الحالية كما هي." : "وصل طلب التمديد للمراجعة. لا يُعد التمديد مؤكدًا."}</Notice> : null}</section>
            <div className="customer-order-payment-preview"><div><strong>{order.paymentSimulationStatus === "previewed" ? "تم استعراض خيارات الدفع في المعاينة" : "خطوة الدفع غير متصلة"}</strong><small>لا يتم تحصيل أي مبلغ، ولا تتغير حالة الدفع المسجلة.</small></div>{order.paymentSimulationStatus === "previewed" ? <Badge tone="neutral">معاينة فقط</Badge> : <button type="button" className="button button-outline" onClick={() => onPreviewPayment(order.id)}>استعراض خيارات الدفع <Icon name="wallet" size={15} /></button>}</div>
            <div className="customer-order-detail-actions"><Link href="/account/support" className="button button-outline"><Icon name="message" size={16} /> تواصلي مع مركز المساعدة</Link><Link href="/account" className="text-link">العودة إلى طلباتي <Icon name="arrow" size={15} /></Link></div>
         </div>
@@ -705,7 +718,13 @@ function ContractPage({ path, state }: Pick<PublicPageProps, "path" | "state">) 
   const service = order ? serviceById(state.services, order.serviceId) : undefined;
   if (!order) return <main className="page-container page-content"><EmptyState title="الطلب غير موجود" description="لا يوجد سجل عقد مرتبط بالطلب المطلوب." action={<Link href="/account" className="button button-primary">العودة إلى الحساب</Link>} /></main>;
   const contractStatus = order.contractStatus === "none" ? "لا يوجد عقد مسجل" : order.contractStatus === "draft" ? "مسودة في سجل العرض" : order.contractStatus === "issued" ? "إصدار مسجل" : order.contractStatus === "approved" ? "اعتماد مسجل في بيانات العرض" : "منتهي في سجل العرض";
-  return <main className="page-container page-content contract-workspace"><div className="breadcrumbs"><Link href="/account">حسابي</Link><Icon name="chevron" size={14} /><Link href={`/account/orders/${order.id}`}>{order.id}</Link><Icon name="chevron" size={14} /><span>حالة العقد</span></div><header className="contract-workspace-heading"><div><span className="eyebrow">المستندات · {order.id}</span><h1>حالة العقد</h1><p>{service?.name ?? "طلب خدمة"} · {order.customerName}</p></div><Link href={`/account/orders/${order.id}`} className="button button-outline">العودة إلى تفاصيل الطلب <Icon name="arrow" size={15} /></Link></header><div className="contract-workspace-grid"><section className="contract-record-card"><div className="contract-record-top"><span className="contract-status-icon"><Icon name="file" size={24} /></span><Badge tone={order.contractStatus === "approved" ? "success" : order.contractStatus === "none" ? "neutral" : "warning"}>{contractStatus}</Badge></div><span className="eyebrow">حالة محفوظة في بيانات العرض</span><h2>{order.contractStatus === "none" ? "لم يُسجل عقد لهذا الطلب" : "لا توجد نسخة عقد متاحة للعرض"}</h2><p>تُظهر هذه الصفحة حالة حقل العقد فقط. لا يوجد توقيع أو مستند قانوني أو تكامل خارجي في هذا النموذج.</p><div className="contract-watermark">عرض غير معتمد</div></section><aside className="contract-record-summary"><span className="eyebrow">مرجع الطلب</span><h2>{order.id}</h2><div><span>الخدمة</span><strong>{service?.name ?? "طلب خدمة"}</strong></div><div><span>الفترة</span><strong>{order.periodStart ? `${formatDemoDate(order.periodStart)}${order.periodEnd ? ` — ${formatDemoDate(order.periodEnd)}` : ""}` : "تُحدد بعد مراجعة الطلب"}</strong></div><div><span>حالة الطلب</span><strong>{requestLabel(order.status)}</strong></div><div><span>القيمة المعروضة</span><strong>{order.totalLabel}</strong><small>توضيحية وليست مبلغًا مستحقًا</small></div><Link href={`/account/orders/${order.id}`} className="text-link">عرض جميع حالات الطلب <Icon name="arrow" size={15} /></Link></aside></div><Notice>إرسال الطلب لا ينشئ عقدًا أو يوافق على شروط غير معتمدة. لا تستخدم هذه الصفحة كوثيقة أو مرجع قانوني.</Notice></main>;
+  const worker = state.workers.find((item) => item.id === order.requestedWorkerId);
+  return <main className="page-container page-content contract-workspace">
+    <div className="breadcrumbs"><Link href="/account">حسابي</Link><Icon name="chevron" size={14} /><Link href={`/account/orders/${order.id}`}>{order.id}</Link><Icon name="chevron" size={14} /><span>معاينة المستند</span></div>
+    <header className="contract-workspace-heading"><div><span className="eyebrow">المستندات · {order.id}</span><h1>ملخص الطلب</h1><p>حالة السجل: {contractStatus} · {service?.name ?? "طلب خدمة"}</p></div><div className="button-row"><button type="button" className="button button-outline" onClick={() => window.print()}>طباعة المعاينة <Icon name="file" size={15} /></button><Link href={`/account/orders/${order.id}`} className="button button-outline">تفاصيل الطلب <Icon name="arrow" size={15} /></Link></div></header>
+    <DemoOrderPreview order={order} serviceName={service?.name ?? "طلب خدمة"} workerName={worker?.name} />
+    <Notice tone="warning">هذه معاينة توضيحية للبيانات المحفوظة، وليست عقدًا أو عرض سعر معتمدًا أو إثبات دفع. لا تتضمن شروطًا قانونية أو توقيعًا إلكترونيًا.</Notice>
+  </main>;
 }
 
 function CustomerContractsPage({ state }: { state: DemoState }) {
@@ -790,12 +809,12 @@ export function PublicRoute(props: PublicPageProps) {
   if (path === "/services") return <ServicesPage state={props.state} />;
   if (path === "/workers") return <WorkersPage state={props.state} />;
   if (path.startsWith("/workers/")) return <WorkerProfilePage path={path} state={props.state} />;
-  if (path === "/book" || path.startsWith("/book/")) return <BookingPage path={path} state={props.state} onSubmitRequest={props.onSubmitRequest} />;
+  if (path === "/book" || path.startsWith("/book/")) return <BookingPage path={path} state={props.state} onRoleChange={props.onRoleChange} onSubmitRequest={props.onSubmitRequest} />;
   if (path === "/login") return <LoginPage onRoleChange={props.onRoleChange} />;
   if (path === "/register") return <RegisterPage onCreateAccount={props.onCreateAccount} />;
   if (path === "/account") return <AccountPage state={props.state} onRequestReturn={props.onRequestReturn} />;
   if (path === "/account/profile") return <CustomerProfilePage state={props.state} onUpdateCustomer={props.onUpdateCustomer} onToast={props.onToast} />;
-  if (path.startsWith("/account/orders/")) return <CustomerOrderPage path={path} state={props.state} onRequestReturn={props.onRequestReturn} onPreviewPayment={props.onPreviewPayment} />;
+  if (path.startsWith("/account/orders/")) return <CustomerOrderPage path={path} state={props.state} onRequestReturn={props.onRequestReturn} onRequestCancellation={props.onRequestCancellation} onRequestExtension={props.onRequestExtension} onPreviewPayment={props.onPreviewPayment} />;
   if (path === "/account/contracts") return <CustomerContractsPage state={props.state} />;
   if (path.startsWith("/account/contracts/")) return <ContractPage path={path} state={props.state} />;
   if (path === "/account/support") return <SupportPage state={props.state} onSendMessage={props.onSendMessage} onToast={props.onToast} />;

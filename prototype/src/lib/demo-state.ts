@@ -1,4 +1,4 @@
-import { createInitialState, DEMO_DATE } from "@/fixtures/demo-data";
+import { createInitialState, DEMO_BASE_DATE, getDemoDate, initialDocumentReviews, rebaseDemoStateDate } from "@/fixtures/demo-data";
 import type {
   DemoMessageInput,
   DemoOrder,
@@ -9,10 +9,95 @@ import type {
   Reservation,
   ReturnTask,
   ServiceOffering,
+  ServiceDurationUnit,
   Promotion,
+  RequestStatus,
 } from "@/types/demo";
 
 export const DEMO_STORAGE_KEY = "an-local-prototype-v2";
+export const DEMO_PROMOTION_IMAGES = [
+  "/demo-assets/services-hero.jpg",
+  "/demo-assets/service-scenes.jpg",
+  "/demo-assets/hero-interior.jpg",
+] as const;
+
+export function safeDemoPromotionImage(imageUrl?: string) {
+  return DEMO_PROMOTION_IMAGES.includes(imageUrl as typeof DEMO_PROMOTION_IMAGES[number])
+    ? imageUrl as typeof DEMO_PROMOTION_IMAGES[number]
+    : DEMO_PROMOTION_IMAGES[0];
+}
+
+export function safeDemoPromotionHref(href?: string): "/services" | "/workers" | "/book" {
+  return href === "/workers" || href === "/book" ? href : "/services";
+}
+
+const durationUnitByCategory: Partial<Record<ServiceOffering["category"], ServiceDurationUnit>> = {
+  hourly: "hour",
+  daily: "day",
+  weekly: "week",
+  monthly: "month",
+  long_term: "year",
+};
+
+function isValidDateKey(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T12:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function calculateServicePeriod(category: ServiceOffering["category"], start: string, amount: number, startTime?: string) {
+  const unit = durationUnitByCategory[category];
+  if (!unit || !isValidDateKey(start) || !Number.isSafeInteger(amount) || amount < 1) return null;
+  const anchor = new Date(`${start}T12:00:00.000Z`);
+  if (unit === "hour") {
+    if (!startTime || !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) return null;
+    const [hours, minutes] = startTime.split(":").map(Number);
+    const durationMinutes = amount * 60;
+    if (!Number.isSafeInteger(durationMinutes)) return null;
+    const calendarDays = Math.floor((hours * 60 + minutes + durationMinutes) / 1440);
+    if (!Number.isSafeInteger(calendarDays)) return null;
+    anchor.setUTCDate(anchor.getUTCDate() + calendarDays);
+  } else if (unit === "day" || unit === "week") {
+    const durationDays = unit === "day" ? amount : amount * 7;
+    if (!Number.isSafeInteger(durationDays)) return null;
+    anchor.setUTCDate(anchor.getUTCDate() + durationDays - 1);
+  } else {
+    const months = unit === "month" ? amount : amount * 12;
+    if (!Number.isSafeInteger(months)) return null;
+    const year = anchor.getUTCFullYear();
+    const month = anchor.getUTCMonth() + months;
+    const day = anchor.getUTCDate();
+    const targetYear = year + Math.floor(month / 12);
+    const targetMonth = month % 12;
+    if (targetYear > 9999) return null;
+    const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+    anchor.setUTCFullYear(targetYear, targetMonth, Math.min(day, lastDay));
+    anchor.setUTCDate(anchor.getUTCDate() - 1);
+  }
+  if (!Number.isFinite(anchor.getTime())) return null;
+  const end = anchor.toISOString().slice(0, 10);
+  return { end, unit, amount };
+}
+
+export function validateBookingAppointments(input: {
+  serviceAddress: string;
+  serviceStart: string;
+  serviceEnd: string;
+  handoverDate: string;
+  handoverTime: string;
+  returnAppointmentDate: string;
+  returnAppointmentTime: string;
+}, today = getDemoDate()) {
+  if (!input.serviceAddress.trim()) return { valid: false, reason: "أدخلي عنوان الخدمة في الطلب التجريبي." };
+  const timeIsValid = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if (!isValidDateKey(input.serviceStart) || !isValidDateKey(input.serviceEnd) || input.serviceStart > input.serviceEnd) return { valid: false, reason: "فترة الخدمة المحددة غير صالحة." };
+  if (!isValidDateKey(input.handoverDate) || input.handoverDate < today || !timeIsValid(input.handoverTime)) return { valid: false, reason: "اختاري تفضيل موعد تسليم صالحًا من تاريخ اليوم أو بعده." };
+  if (input.handoverDate !== input.serviceStart) return { valid: false, reason: "موعد التسليم المفضل يجب أن يوافق بداية الفترة المطلوبة." };
+  if (!isValidDateKey(input.returnAppointmentDate) || input.returnAppointmentDate < today || !timeIsValid(input.returnAppointmentTime)) return { valid: false, reason: "اختاري تفضيل موعد عودة صالحًا من تاريخ اليوم أو بعده." };
+  if (input.returnAppointmentDate < input.serviceEnd) return { valid: false, reason: "موعد العودة المفضل لا يسبق نهاية الفترة المطلوبة." };
+  if (input.returnAppointmentDate === input.handoverDate && input.returnAppointmentTime <= input.handoverTime) return { valid: false, reason: "وقت العودة المفضل يكون بعد وقت التسليم في اليوم نفسه." };
+  return { valid: true, reason: "" };
+}
 
 function intervalsOverlap(startA: string, endA: string, startB: string, endB: string) {
   return startA <= endB && startB <= endA;
@@ -24,11 +109,12 @@ export function checkWorkerEligibility(
   periodStart: string,
   periodEnd: string,
   excludeReservationId?: string,
+  today = getDemoDate(),
 ): EligibilityResult {
   if (!periodStart || !periodEnd || periodStart > periodEnd) {
     return { eligible: false, reason: "اختر فترة صحيحة قبل عرض النتيجة." };
   }
-  if (periodStart < DEMO_DATE) {
+  if (periodStart < today) {
     return { eligible: false, reason: "اختر فترة تبدأ من تاريخ العرض أو بعده." };
   }
 
@@ -150,10 +236,11 @@ export function readDemoState(): DemoState {
           ...saved.workers.filter((worker) => !deletedWorkerIds.includes(worker.id) && !baseline.workers.some((baseWorker) => baseWorker.id === worker.id)),
         ]
       : baseline.workers.filter((worker) => !deletedWorkerIds.includes(worker.id));
-    return {
+    const restored: DemoState = {
       ...baseline,
       ...saved,
-      schemaVersion: 3,
+      schemaVersion: 4,
+      demoDate: saved.demoDate ?? DEMO_BASE_DATE,
       currentCustomerId: customers.some((customer) => customer.id === saved.currentCustomerId)
         ? saved.currentCustomerId
         : customers.find((customer) => rawOrders.some((order) => order.createdByCurrentCustomer && order.customerName === customer.name))?.id ?? baseline.currentCustomerId,
@@ -164,9 +251,18 @@ export function readDemoState(): DemoState {
       orders: savedOrders,
       returnTasks: Array.isArray(saved.returnTasks) ? saved.returnTasks : baseline.returnTasks,
       services,
-      promotions: Array.isArray(saved.promotions) ? saved.promotions : baseline.promotions,
+      promotions: Array.isArray(saved.promotions)
+        ? saved.promotions.map((promotion, index) => ({
+            ...promotion,
+            sortOrder: Number.isSafeInteger(promotion.sortOrder) && (promotion.sortOrder ?? 0) > 0 ? promotion.sortOrder : index + 1,
+            href: safeDemoPromotionHref(promotion.href),
+            imageUrl: safeDemoPromotionImage(promotion.imageUrl),
+          }))
+        : baseline.promotions,
       supportConversations: Array.isArray(saved.supportConversations) ? saved.supportConversations : baseline.supportConversations,
+      documentReviews: Array.isArray(saved.documentReviews) ? saved.documentReviews : initialDocumentReviews,
     };
+    return rebaseDemoStateDate(restored, getDemoDate());
   } catch {
     return baseline;
   }
@@ -366,12 +462,33 @@ export function submitDemoRequest(
     customerName: string;
     customerContact: string;
     paymentMethod?: "mada" | "visa" | "apple_pay";
+    durationAmount?: number;
+    serviceStartTime?: string;
+    serviceAddress?: string;
+    handoverDate?: string;
+    handoverTime?: string;
+    returnAppointmentDate?: string;
+    returnAppointmentTime?: string;
   },
 ): DemoState {
   const service = state.services.find((item) => item.id === input.serviceId && item.visible);
   if (!service) return state;
   const isRecruitment = service.category === "recruitment";
-  if (!isRecruitment && (!input.periodStart || !input.periodEnd || input.periodStart < DEMO_DATE || input.periodStart > input.periodEnd)) return state;
+  if (!input.customerName.trim() || !input.customerContact.trim()) return state;
+  const servicePeriod = isRecruitment
+    ? null
+    : calculateServicePeriod(service.category, input.periodStart, input.durationAmount ?? Number.NaN, input.serviceStartTime);
+  if (!isRecruitment && (!input.periodStart || !input.periodEnd || input.periodStart < getDemoDate() || input.periodStart > input.periodEnd)) return state;
+  if (!isRecruitment && (!servicePeriod || servicePeriod.end !== input.periodEnd)) return state;
+  if (!isRecruitment && !validateBookingAppointments({
+    serviceAddress: input.serviceAddress ?? "",
+    serviceStart: input.periodStart,
+    serviceEnd: input.periodEnd,
+    handoverDate: input.handoverDate ?? "",
+    handoverTime: input.handoverTime ?? "",
+    returnAppointmentDate: input.returnAppointmentDate ?? "",
+    returnAppointmentTime: input.returnAppointmentTime ?? "",
+  }).valid) return state;
   const requestedWorker = input.workerId ? state.workers.find((worker) => worker.id === input.workerId) : undefined;
   if (input.workerId && !requestedWorker) return state;
   if (requestedWorker) {
@@ -380,10 +497,10 @@ export function submitDemoRequest(
   }
 
   const orderId = nextOrderId(state.orders);
-  let customer = state.customers.find((item) => item.id === state.currentCustomerId && !item.archived);
-  if (state.role !== "customer" || !state.signedIn) {
-    customer = state.customers.find((item) => !item.archived && item.contact === input.customerContact.trim());
-  }
+  const signedInCustomer = state.role === "customer" && state.signedIn
+    ? state.customers.find((item) => item.id === state.currentCustomerId && !item.archived)
+    : undefined;
+  const customer = signedInCustomer ?? state.customers.find((item) => !item.archived && item.contact === input.customerContact.trim());
   const nextCustomer = customer ?? {
     id: nextSequence("customer-", state.customers),
     name: input.customerName.trim().slice(0, 80),
@@ -393,12 +510,20 @@ export function submitDemoRequest(
   const order: DemoOrder = {
     id: orderId,
     customerId: nextCustomer.id,
-    customerName: customer?.name ?? input.customerName.trim(),
-    customerContact: customer?.contact ?? input.customerContact.trim(),
+    customerName: input.customerName.trim().slice(0, 80),
+    customerContact: input.customerContact.trim().slice(0, 30),
     serviceId: input.serviceId,
     requestedWorkerId: requestedWorker?.id,
     periodStart: input.periodStart,
     periodEnd: input.periodEnd,
+    durationAmount: isRecruitment ? undefined : input.durationAmount,
+    durationUnit: servicePeriod?.unit,
+    serviceStartTime: input.serviceStartTime,
+    serviceAddress: input.serviceAddress?.trim().slice(0, 240),
+    handoverDate: input.handoverDate,
+    handoverTime: input.handoverTime,
+    returnAppointmentDate: input.returnAppointmentDate,
+    returnAppointmentTime: input.returnAppointmentTime,
     status: "submitted",
     contractStatus: "none",
     paymentStatus: "not_started",
@@ -418,7 +543,7 @@ export function submitDemoRequest(
 
   return {
     ...state,
-    currentCustomerId: state.role === "customer" && state.signedIn ? state.currentCustomerId : nextCustomer.id,
+    currentCustomerId: signedInCustomer?.id ?? nextCustomer.id,
     role: "customer",
     signedIn: true,
     customers: customer ? state.customers : [nextCustomer, ...state.customers],
@@ -426,15 +551,100 @@ export function submitDemoRequest(
   };
 }
 
+export function requestDemoCancellationFollowUp(state: DemoState, orderId: string, note = "") {
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order || ["cancelled", "finished"].includes(order.status) || order.cancellationFollowUp?.status === "requested") return state;
+  return {
+    ...state,
+    orders: state.orders.map((item) => item.id === orderId
+      ? { ...item, cancellationFollowUp: { status: "requested" as const, note: note.trim().slice(0, 160) } }
+      : item),
+  };
+}
+
+export function requestDemoExtensionFollowUp(state: DemoState, orderId: string, requestedEnd: string): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order || order.assignmentStatus !== "active" || order.actualReturnStatus !== "with_customer" || !order.periodEnd || requestedEnd <= order.periodEnd) return state;
+  const worker = order.requestedWorkerId ? state.workers.find((item) => item.id === order.requestedWorkerId) : undefined;
+  const extensionStart = new Date(`${order.periodEnd}T12:00:00.000Z`);
+  extensionStart.setUTCDate(extensionStart.getUTCDate() + 1);
+  const extensionStartDate = extensionStart.toISOString().slice(0, 10);
+  const hasReservationConflict = Boolean(worker?.reservations.some((reservation) =>
+    reservation.id !== order.id
+    && reservation.status === "confirmed"
+    && intervalsOverlap(extensionStartDate, requestedEnd, reservation.start, reservation.end),
+  ));
+  const hasOrderConflict = Boolean(worker && state.orders.some((other) =>
+    other.id !== order.id
+    && other.requestedWorkerId === worker.id
+    && other.status !== "cancelled"
+    && other.periodStart
+    && other.periodEnd
+    && intervalsOverlap(extensionStartDate, requestedEnd, other.periodStart, other.periodEnd),
+  ));
+    const status: "conflict" | "requested" = hasReservationConflict || hasOrderConflict ? "conflict" : "requested";
+  return {
+    ...state,
+    orders: state.orders.map((item) => item.id === orderId
+      ? { ...item, extensionFollowUp: { requestedEnd, status } }
+      : item),
+  };
+}
+
+export function markDemoFollowUpUnderReview(state: DemoState, orderId: string, kind: "cancellation" | "extension"): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order) return state;
+  if (kind === "cancellation" && order.cancellationFollowUp?.status === "requested") {
+      return { ...state, orders: state.orders.map((item) => item.id === orderId ? { ...item, cancellationFollowUp: { ...item.cancellationFollowUp!, status: "under_review" as const } } : item) };
+  }
+  if (kind === "extension" && order.extensionFollowUp?.status === "requested") {
+      return { ...state, orders: state.orders.map((item) => item.id === orderId ? { ...item, extensionFollowUp: { ...item.extensionFollowUp!, status: "under_review" as const } } : item) };
+  }
+  return state;
+}
+
+export function getDemoDashboardMetrics(state: DemoState, serviceId: string, periodStart: string, periodEnd: string, today = getDemoDate()) {
+  const overlap = (start: string, end: string) => Boolean(start && end && intervalsOverlap(periodStart, periodEnd, start, end));
+  const periodOrders = state.orders.filter((order) => overlap(order.periodStart, order.periodEnd));
+  const overdueWorkerIds = new Set(state.workers.filter((worker) => worker.activeAssignment && worker.activeAssignment.expectedReturn < today).map((worker) => worker.id));
+  const atRisk = periodOrders.filter((order) => {
+    if (!order.requestedWorkerId) return false;
+    const worker = state.workers.find((item) => item.id === order.requestedWorkerId);
+    return Boolean(worker && (overdueWorkerIds.has(worker.id) || worker.reservations.some((item) => item.risk && item.status === "confirmed" && overlap(item.start, item.end))));
+  });
+  const eligibleWorkers = state.workers.filter((worker) => checkWorkerEligibility(worker, serviceId, periodStart, periodEnd, undefined, today).eligible).length;
+  const readinessPending = state.workers.filter((worker) => worker.physicalStatus === "returned_verified" && worker.readiness === "pending_review").length;
+  const reviews = state.documentReviews ?? [];
+  const reviewLimit = new Date(`${today}T12:00:00.000Z`);
+  reviewLimit.setUTCDate(reviewLimit.getUTCDate() + 30);
+  const reviewLimitDate = reviewLimit.toISOString().slice(0, 10);
+  return {
+    orderStages: Object.fromEntries(["submitted", "under_review", "approved", "active", "finished", "cancelled"].map((status) => [status, state.orders.filter((order) => order.status === status).length])) as Record<RequestStatus, number>,
+    requestsToReview: state.orders.filter((order) => order.status === "submitted" || order.status === "under_review").length,
+    activeAssignments: state.orders.filter((order) => order.assignmentStatus === "active").length,
+    overdueAssignments: overdueWorkerIds.size,
+    pendingReturns: state.returnTasks.filter((task) => task.status === "pending").length,
+    riskReservations: atRisk.length,
+    eligibleWorkers,
+    readinessPending,
+    openSupport: state.supportConversations.filter((conversation) => conversation.status === "open").length,
+    documentReviewsDue: reviews.filter((item) => item.status === "pending" && item.reviewDate <= reviewLimitDate).length,
+    documentReviewsOverdue: reviews.filter((item) => item.status === "pending" && item.reviewDate < today).length,
+    periodOrderCount: periodOrders.length,
+  };
+}
+
 export function createDemoOrderForCustomer(
   state: DemoState,
-  input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string },
+  input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string },
 ): DemoState {
   const customer = state.customers.find((item) => item.id === input.customerId && !item.archived);
   const service = state.services.find((item) => item.id === input.serviceId && item.visible);
   const worker = input.workerId ? state.workers.find((item) => item.id === input.workerId && !item.archived) : undefined;
   if (!customer || !service || input.workerId && !worker) return state;
-  if (service.category !== "recruitment" && (!input.periodStart || !input.periodEnd || input.periodStart < DEMO_DATE || input.periodStart > input.periodEnd)) return state;
+  if (service.category === "recruitment" && input.workerId) return state;
+  const period = service.category === "recruitment" ? null : calculateServicePeriod(service.category, input.periodStart, input.durationAmount ?? Number.NaN, input.serviceStartTime);
+  if (service.category !== "recruitment" && (!input.periodStart || input.periodStart < getDemoDate() || !period || period.end !== input.periodEnd)) return state;
   if (worker && !checkWorkerEligibility(worker, service.id, input.periodStart, input.periodEnd).eligible) return state;
   const order: DemoOrder = {
     id: nextOrderId(state.orders),
@@ -443,8 +653,11 @@ export function createDemoOrderForCustomer(
     customerContact: customer.contact,
     serviceId: service.id,
     requestedWorkerId: worker?.id,
-    periodStart: input.periodStart,
-    periodEnd: input.periodEnd,
+    periodStart: service.category === "recruitment" ? "" : input.periodStart,
+    periodEnd: service.category === "recruitment" ? "" : input.periodEnd,
+    durationAmount: period?.amount,
+    durationUnit: period?.unit,
+    serviceStartTime: service.category === "hourly" ? input.serviceStartTime : undefined,
     status: "submitted",
     contractStatus: "none",
     paymentStatus: "not_started",
@@ -473,14 +686,16 @@ export function canDeleteDemoOrder(order: DemoOrder, state: DemoState) {
 export function updateDemoOrderRequest(
   state: DemoState,
   orderId: string,
-  changes: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string },
+  changes: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string },
 ): DemoState {
   const order = state.orders.find((item) => item.id === orderId);
   const service = state.services.find((item) => item.id === changes.serviceId && item.visible);
   const worker = changes.workerId ? state.workers.find((item) => item.id === changes.workerId && !item.archived) : undefined;
   if (!order || !service || !["submitted", "under_review"].includes(order.status)
     || order.assignmentStatus !== "not_assigned" || order.contractStatus !== "none" || order.paymentStatus !== "not_started") return state;
-  if (service.category !== "recruitment" && (!changes.periodStart || !changes.periodEnd || changes.periodStart < DEMO_DATE || changes.periodStart > changes.periodEnd)) return state;
+  if (service.category === "recruitment" && changes.workerId) return state;
+  const period = service.category === "recruitment" ? null : calculateServicePeriod(service.category, changes.periodStart, changes.durationAmount ?? Number.NaN, changes.serviceStartTime);
+  if (service.category !== "recruitment" && (!changes.periodStart || changes.periodStart < getDemoDate() || !period || period.end !== changes.periodEnd)) return state;
   if (changes.workerId && !worker) return state;
   if (worker && !checkWorkerEligibility(worker, service.id, changes.periodStart, changes.periodEnd).eligible) return state;
   return {
@@ -489,8 +704,11 @@ export function updateDemoOrderRequest(
       ...item,
       serviceId: service.id,
       requestedWorkerId: worker?.id,
-      periodStart: changes.periodStart,
-      periodEnd: changes.periodEnd,
+       periodStart: service.category === "recruitment" ? "" : changes.periodStart,
+       periodEnd: service.category === "recruitment" ? "" : changes.periodEnd,
+       durationAmount: period?.amount,
+       durationUnit: period?.unit,
+       serviceStartTime: service.category === "hourly" ? changes.serviceStartTime : undefined,
       readinessStatus: worker?.readiness ?? item.readinessStatus,
       totalLabel: service.illustrativePrice ? `${service.illustrativePrice.toLocaleString("en-US")} ر.س` : "يحدد بعد مراجعة الطلب",
       note: changes.note.trim().slice(0, 280),
@@ -731,21 +949,45 @@ export function deleteDemoService(state: DemoState, serviceId: string): DemoStat
 
 export function createDemoPromotion(
   state: DemoState,
-  input: Pick<Promotion, "title" | "copy" | "kind" | "cta">,
+  input: Pick<Promotion, "title" | "copy" | "kind" | "cta"> & Partial<Pick<Promotion, "href" | "imageUrl" | "sortOrder" | "start" | "end">>,
 ): DemoState {
   const title = input.title.trim().slice(0, 64);
-  if (!title) return state;
+  const start = input.start ?? getDemoDate();
+  const end = input.end ?? start;
+  if (!title || !isValidDateKey(start) || !isValidDateKey(end) || end < start) return state;
   const promotion: Promotion = {
     id: nextSequence("promo-", state.promotions),
     title,
     copy: input.copy.trim().slice(0, 120),
     kind: input.kind,
     enabled: false,
-    start: DEMO_DATE,
-    end: DEMO_DATE,
+    start,
+    end,
     cta: input.cta.trim().slice(0, 50) || "استكشاف الخدمات",
+    href: safeDemoPromotionHref(input.href),
+    imageUrl: safeDemoPromotionImage(input.imageUrl),
+    sortOrder: Number.isSafeInteger(input.sortOrder) && (input.sortOrder ?? 0) > 0 ? input.sortOrder : state.promotions.length + 1,
   };
   return { ...state, promotions: [promotion, ...state.promotions] };
+}
+
+export function updateDemoPromotion(state: DemoState, promotionId: string, changes: Partial<Promotion>): DemoState {
+  const current = state.promotions.find((item) => item.id === promotionId);
+  if (!current) return state;
+  const next = { ...current, ...changes };
+  if (!next.title.trim() || !isValidDateKey(next.start) || !isValidDateKey(next.end) || next.end < next.start) return state;
+  return {
+    ...state,
+    promotions: state.promotions.map((item) => item.id === promotionId ? {
+      ...next,
+      title: next.title.trim().slice(0, 64),
+      copy: next.copy.trim().slice(0, 120),
+      cta: next.cta.trim().slice(0, 50),
+      href: safeDemoPromotionHref(next.href),
+      imageUrl: safeDemoPromotionImage(next.imageUrl),
+      sortOrder: Number.isSafeInteger(next.sortOrder) && (next.sortOrder ?? 0) > 0 ? next.sortOrder : item.sortOrder ?? 1,
+    } : item),
+  };
 }
 
 export function deleteDemoPromotion(state: DemoState, promotionId: string): DemoState {
@@ -789,7 +1031,7 @@ export function confirmDemoHandover(state: DemoState, orderId: string): DemoStat
   const activeAssignment = {
     start: order.periodStart,
     expectedReturn: order.periodEnd,
-    overdue: order.periodEnd < DEMO_DATE,
+    overdue: order.periodEnd < getDemoDate(),
   };
   return {
     ...state,
@@ -809,11 +1051,14 @@ export function formatDemoDate(value: string) {
 }
 
 export function defaultPeriod() {
-  return { start: "2026-12-18", end: "2026-12-20" };
+  const start = getDemoDate();
+  const end = new Date(`${start}T12:00:00.000Z`);
+  end.setUTCDate(end.getUTCDate() + 2);
+  return { start, end: end.toISOString().slice(0, 10) };
 }
 
 export function isAfterDemoDate(value: string) {
-  return value > DEMO_DATE;
+  return value > getDemoDate();
 }
 
 export function findTaskForOrder(tasks: ReturnTask[], orderId: string) {

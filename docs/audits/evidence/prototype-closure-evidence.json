@@ -1,0 +1,459 @@
+{
+    "assessmentDate":  "2026-12-20",
+    "browserEvidenceTimestamp":  "2026-12-19T23:56:14+03:00",
+    "environment":  "optimized local production build",
+    "base":  "http://127.0.0.1:3002",
+    "browser":  "Microsoft Edge via Playwright",
+    "routeSmoke":  {
+                       "total":  30,
+                       "pass":  30,
+                       "routes":  [
+                                      {
+                                          "route":  "/",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/services",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/workers",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/workers/w-223",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/book",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/book/monthly/w-223",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/login",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/register",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/account",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/account/orders/AN-2504",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/account/profile",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/account/contracts",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/account/contracts/AN-2504",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/account/support",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/operations",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/manager",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/orders",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/orders/AN-2504",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/schedule",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/workforce",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/returns",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/customers",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/contracts",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/finance",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/support",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/cms",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/staff",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/owner",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      },
+                                      {
+                                          "route":  "/demo/import",
+                                          "status":  200,
+                                          "headingPresent":  true
+                                      }
+                                  ]
+                   },
+    "responsive":  {
+                       "checks":  20,
+                       "pass":  20,
+                       "viewports":  [
+                                         "1440x960",
+                                         "1280x900",
+                                         "768x1024",
+                                         "390x844"
+                                     ],
+                       "routes":  [
+                                      "/",
+                                      "/workers",
+                                      "/book/monthly/w-223",
+                                      "/demo/operations",
+                                      "/demo/owner"
+                                  ],
+                       "measurements":  [
+                                            {
+                                                "viewport":  "desktop",
+                                                "route":  "/",
+                                                "clientWidth":  1440,
+                                                "scrollWidth":  1440,
+                                                "bodyWidth":  1440,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "desktop",
+                                                "route":  "/workers",
+                                                "clientWidth":  1440,
+                                                "scrollWidth":  1440,
+                                                "bodyWidth":  1440,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "desktop",
+                                                "route":  "/book/monthly/w-223",
+                                                "clientWidth":  1440,
+                                                "scrollWidth":  1440,
+                                                "bodyWidth":  1440,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "desktop",
+                                                "route":  "/demo/operations",
+                                                "clientWidth":  1440,
+                                                "scrollWidth":  1440,
+                                                "bodyWidth":  1440,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "desktop",
+                                                "route":  "/demo/owner",
+                                                "clientWidth":  1440,
+                                                "scrollWidth":  1440,
+                                                "bodyWidth":  1440,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "laptop",
+                                                "route":  "/",
+                                                "clientWidth":  1280,
+                                                "scrollWidth":  1280,
+                                                "bodyWidth":  1280,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "laptop",
+                                                "route":  "/workers",
+                                                "clientWidth":  1280,
+                                                "scrollWidth":  1280,
+                                                "bodyWidth":  1280,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "laptop",
+                                                "route":  "/book/monthly/w-223",
+                                                "clientWidth":  1280,
+                                                "scrollWidth":  1280,
+                                                "bodyWidth":  1280,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "laptop",
+                                                "route":  "/demo/operations",
+                                                "clientWidth":  1280,
+                                                "scrollWidth":  1280,
+                                                "bodyWidth":  1280,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "laptop",
+                                                "route":  "/demo/owner",
+                                                "clientWidth":  1280,
+                                                "scrollWidth":  1280,
+                                                "bodyWidth":  1280,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "tablet",
+                                                "route":  "/",
+                                                "clientWidth":  768,
+                                                "scrollWidth":  768,
+                                                "bodyWidth":  768,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "tablet",
+                                                "route":  "/workers",
+                                                "clientWidth":  768,
+                                                "scrollWidth":  768,
+                                                "bodyWidth":  768,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "tablet",
+                                                "route":  "/book/monthly/w-223",
+                                                "clientWidth":  768,
+                                                "scrollWidth":  768,
+                                                "bodyWidth":  768,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "tablet",
+                                                "route":  "/demo/operations",
+                                                "clientWidth":  768,
+                                                "scrollWidth":  768,
+                                                "bodyWidth":  768,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "tablet",
+                                                "route":  "/demo/owner",
+                                                "clientWidth":  768,
+                                                "scrollWidth":  768,
+                                                "bodyWidth":  768,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "mobile",
+                                                "route":  "/",
+                                                "clientWidth":  390,
+                                                "scrollWidth":  390,
+                                                "bodyWidth":  390,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "mobile",
+                                                "route":  "/workers",
+                                                "clientWidth":  390,
+                                                "scrollWidth":  390,
+                                                "bodyWidth":  390,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "mobile",
+                                                "route":  "/book/monthly/w-223",
+                                                "clientWidth":  390,
+                                                "scrollWidth":  390,
+                                                "bodyWidth":  390,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "mobile",
+                                                "route":  "/demo/operations",
+                                                "clientWidth":  390,
+                                                "scrollWidth":  390,
+                                                "bodyWidth":  390,
+                                                "overflow":  false
+                                            },
+                                            {
+                                                "viewport":  "mobile",
+                                                "route":  "/demo/owner",
+                                                "clientWidth":  390,
+                                                "scrollWidth":  390,
+                                                "bodyWidth":  390,
+                                                "overflow":  false
+                                            }
+                                        ]
+                   },
+    "errors":  [
+
+               ],
+    "screenshots":  [
+                        "closure-home-1440.png",
+                        "closure-workers-mobile-390.png",
+                        "closure-operations-1280.png",
+                        "closure-booking-review-1440.png"
+                    ],
+    "journeys":  {
+                     "customerBooking":  {
+                                             "gateRequired":  true,
+                                             "reviewRetainsSnapshot":  true,
+                                             "orderId":  "AN-2600",
+                                             "customerSnapshotVisible":  true,
+                                             "persistedAfterReload":  true,
+                                             "staffSnapshot":  true,
+                                             "nonbindingPreviewVisible":  true,
+                                             "previewSnapshotMatches":  true,
+                                             "state":  {
+                                                           "status":  "submitted",
+                                                           "assignment":  "not_assigned",
+                                                           "contract":  "none",
+                                                           "payment":  "not_started",
+                                                           "simulation":  "not_started",
+                                                           "duration":  1,
+                                                           "unit":  "month",
+                                                           "periodStart":  "2026-12-29",
+                                                           "periodEnd":  "2027-01-28"
+                                                       }
+                                         },
+                     "staffOrderCreation":  {
+                                                "start":  "2027-01-18",
+                                                "calculatedEnd":  "2027-01-20",
+                                                "saved":  {
+                                                              "service":  "daily",
+                                                              "duration":  3,
+                                                              "unit":  "day",
+                                                              "start":  "2027-01-18",
+                                                              "end":  "2027-01-20",
+                                                              "status":  "submitted"
+                                                          }
+                                            },
+                     "cms":  {
+                                 "editorCount":  3,
+                                 "image":  "/demo-assets/service-scenes.jpg",
+                                 "href":  "/book",
+                                 "sortOrder":  1,
+                                 "campaignPropagated":  true,
+                                 "serviceCount":  6,
+                                 "campaignLink":  "/book"
+                             },
+                     "followUps":  {
+                                       "extension":  {
+                                                         "status":  "conflict",
+                                                         "end":  "2026-12-09",
+                                                         "assignment":  "active"
+                                                     },
+                                       "cancellation":  {
+                                                            "followUp":  "requested",
+                                                            "status":  "active",
+                                                            "assignment":  "active",
+                                                            "periodEnd":  "2026-12-09",
+                                                            "physical":  "with_customer"
+                                                        }
+                                   }
+                 },
+    "homeLayout":  {
+                       "heroHeight":  462,
+                       "campaignWidth":  240,
+                       "serviceSectionTop":  864,
+                       "serviceSectionTopIn900pxViewport":  true,
+                       "serviceCount":  6,
+                       "blur":  "blur(4px) saturate(1.18)",
+                       "viewportWidth":  1440,
+                       "horizontalOverflow":  false
+                   },
+    "mobileWorkerGrid":  {
+                             "columns":  "178px 178px",
+                             "cards":  [
+                                           {
+                                               "x":  200,
+                                               "y":  571
+                                           },
+                                           {
+                                               "x":  12,
+                                               "y":  571
+                                           },
+                                           {
+                                               "x":  200,
+                                               "y":  975
+                                           },
+                                           {
+                                               "x":  12,
+                                               "y":  975
+                                           }
+                                       ]
+                         },
+    "mobileWorkerListClass":  "worker-grid worker-grid-list",
+    "operations":  {
+                       "documentQueue":  true,
+                       "supportQueue":  true,
+                       "syntheticLabels":  true
+                   },
+    "owner":  {
+                  "kpis":  5,
+                  "stages":  6,
+                  "financeDisclaimer":  true,
+                  "dateBasis":  true
+              },
+    "routeSmokePass":  true,
+    "responsivePass":  true,
+    "errorCount":  0,
+    "lastProductionBuildTimestamp":  "2026-12-20T00:12:01+03:00",
+    "browserMatrixTimestamp":  "2026-12-20T00:12:01+03:00",
+    "journeyEvidenceTimestamp":  "2026-12-19T23:56:14+03:00",
+    "navigationWaitStrategy":  "Final matrix waited for HTTP response commit and attached H1; all routes passed. One earlier DOMContentLoaded navigation timed out on /demo/staff, then passed in the final run."
+}

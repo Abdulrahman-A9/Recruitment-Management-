@@ -1,0 +1,26 @@
+{
+  "environment": "local optimized production build via next start",
+  "routes": {
+    "passed": 30,
+    "total": 30,
+    "failures": []
+  },
+  "responsive": {
+    "checked": 36,
+    "overflows": []
+  },
+  "pageErrors": [],
+  "failedResponses": [],
+  "brokenImages": [],
+  "unlabeledControls": 0,
+  "screenshots": [
+    "home-desktop-1440.png",
+    "services-desktop-1280.png",
+    "workers-desktop-1440.png",
+    "booking-desktop-1280.png",
+    "operations-desktop-1280.png",
+    "owner-desktop-1280.png",
+    "workers-mobile-390.png",
+    "account-mobile-390.png"
+  ]
+}

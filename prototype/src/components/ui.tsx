@@ -52,7 +52,7 @@ export function Portrait({ worker, size = "card" }: { worker: DemoWorker; size?:
   const initials = worker.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("");
   return (
     <div
-      aria-label={`صورة ${worker.name}`}
+      aria-label={generated ? `تمثيل بصري تجريبي لملف ${worker.name}` : `صورة تمثيلية تجريبية لملف ${worker.name}`}
       role="img"
       className={`portrait portrait-${size} ${generated ? "portrait-generated" : `portrait-${worker.portraitIndex}`}`}
       style={generated ? { backgroundImage: "none", backgroundColor: `hsl(${(worker.portraitIndex * 47) % 360} 24% 76%)` } : { backgroundPosition: positions[worker.portraitIndex] }}

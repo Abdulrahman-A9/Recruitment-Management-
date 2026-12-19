@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- The test harness registers Node's TypeScript alias loader without adding a runtime dependency. */
+/* eslint-disable @typescript-eslint/no-require-imports -- The harness uses TypeScript's existing compiler without a runtime dependency. */
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -20,71 +20,206 @@ require.extensions[".ts"] = (module, filename) => {
   module._compile(output, filename);
 };
 
-const { createInitialState, DEMO_DATE } = require("../src/fixtures/demo-data.ts");
+const { createInitialState, DEMO_BASE_DATE, DEMO_DATE, getDemoDate } = require("../src/fixtures/demo-data.ts");
 const {
+  calculateServicePeriod,
   checkWorkerEligibility,
   clearOperationalReadiness,
   confirmDemoHandover,
   confirmDemoReceipt,
   createDemoOrderForCustomer,
+  createDemoPromotion,
+  getDemoDashboardMetrics,
+  markDemoFollowUpUnderReview,
   planDemoAssignment,
+  readDemoState,
+  requestDemoCancellationFollowUp,
+  requestDemoExtensionFollowUp,
   requestReturnVerification,
+  safeDemoPromotionHref,
+  safeDemoPromotionImage,
   scheduleDemoDelivery,
   submitDemoRequest,
+  updateDemoPromotion,
+  updateDemoOrderRequest,
+  validateBookingAppointments,
 } = require("../src/lib/demo-state.ts");
 
+const today = getDemoDate();
 const initial = createInitialState();
-assert.equal(DEMO_DATE, "2026-12-18");
+const addDays = (date, amount) => {
+  const shifted = new Date(`${date}T12:00:00.000Z`);
+  shifted.setUTCDate(shifted.getUTCDate() + amount);
+  return shifted.toISOString().slice(0, 10);
+};
+const assertChanged = (next, before, message) => assert.notStrictEqual(next, before, message);
+
+assert.equal(DEMO_DATE, today, "the visible fixture date must follow the Riyadh demo clock");
+assert.equal(initial.demoDate, today, "fresh state records its displayed demo date");
+assert.equal(initial.schemaVersion, 4, "fresh state uses the current local storage schema");
 assert.equal(initial.workers.length, 120, "the demo workforce should exercise large-catalogue flows");
+
+const shiftedState = createInitialState(addDays(today, 3));
+assert.equal(shiftedState.demoDate, addDays(today, 3));
+assert.equal(
+  shiftedState.workers.find((worker) => worker.id === "w-201").activeAssignment.expectedReturn,
+  addDays(initial.workers.find((worker) => worker.id === "w-201").activeAssignment.expectedReturn, 3),
+  "changing the demo date rebases operational dates without changing their relative scenario",
+);
 
 const neverAssigned = initial.workers.find((worker) => !worker.previouslyAssigned && worker.readiness === "ready" && worker.serviceIds.includes("monthly") && worker.reservations.length === 0);
 assert.ok(neverAssigned, "fixture should include a never-assigned, ready worker");
-assert.equal(checkWorkerEligibility(neverAssigned, "monthly", "2026-12-18", "2026-12-20").eligible, true, "a never-assigned worker does not need a nonexistent return record");
-assert.equal(checkWorkerEligibility(initial.workers.find((worker) => worker.id === "w-201"), "monthly", "2026-12-18", "2026-12-20").eligible, false, "an overdue physical assignment remains blocked");
+assert.equal(checkWorkerEligibility(neverAssigned, "monthly", today, addDays(today, 4)).eligible, true, "a never-assigned worker does not need a nonexistent return record");
+assert.equal(checkWorkerEligibility(initial.workers.find((worker) => worker.id === "w-201"), "monthly", today, addDays(today, 4)).eligible, false, "an overdue physical assignment remains blocked");
 
 const waitingForReadiness = initial.workers.find((worker) => worker.previouslyAssigned && worker.physicalStatus === "returned_verified" && worker.readiness === "pending_review" && worker.serviceIds.includes("monthly"));
 assert.ok(waitingForReadiness, "fixture should include a returned worker awaiting readiness review");
-assert.equal(checkWorkerEligibility(waitingForReadiness, "monthly", "2026-12-18", "2026-12-20").eligible, false, "physical return does not substitute for operational readiness");
-const reserved = initial.workers.find((worker) => worker.physicalStatus === "returned_verified" && worker.readiness === "ready" && worker.serviceIds.includes("monthly") && worker.reservations.some((item) => item.status === "confirmed" && item.start <= "2026-12-20" && item.end >= "2026-12-18"));
+assert.equal(checkWorkerEligibility(waitingForReadiness, "monthly", today, addDays(today, 4)).eligible, false, "physical return does not substitute for operational readiness");
+const reserved = initial.workers.find((worker) => worker.physicalStatus === "returned_verified" && worker.readiness === "ready" && worker.serviceIds.includes("monthly") && worker.reservations.some((item) => item.status === "confirmed" && item.start <= addDays(today, 3) && item.end >= today));
 assert.ok(reserved, "fixture should include a confirmed reservation conflict");
-assert.equal(checkWorkerEligibility(reserved, "monthly", "2026-12-18", "2026-12-20").eligible, false, "a confirmed reservation blocks an overlapping period");
+assert.equal(checkWorkerEligibility(reserved, "monthly", today, addDays(today, 3)).eligible, false, "a confirmed reservation blocks an overlapping period");
 
 const overdueWorker = initial.workers.find((worker) => worker.id === "w-201");
 const riskReservation = overdueWorker.reservations.find((reservation) => reservation.risk);
 assert.ok(riskReservation, "the overdue scenario should preserve its future confirmed reservation");
+const overdueStart = addDays(today, 1);
+const overduePeriod = calculateServicePeriod("monthly", overdueStart, 1);
 const rejectedRequest = submitDemoRequest(initial, {
   serviceId: "monthly",
   workerId: overdueWorker.id,
-  periodStart: "2026-12-19",
-  periodEnd: "2026-12-24",
-  note: "synthetic test",
-  customerName: "Demo Customer",
-  customerContact: "0500000000",
+  periodStart: overdueStart,
+  periodEnd: overduePeriod.end,
+  durationAmount: 1,
+  serviceAddress: "عنوان اصطناعي للاختبار",
+  handoverDate: overdueStart,
+  handoverTime: "09:00",
+  returnAppointmentDate: overduePeriod.end,
+  returnAppointmentTime: "09:00",
+  note: "synthetic invariant test",
+  customerName: "Synthetic Audit Customer",
+  customerContact: "05500000001",
 });
-assert.strictEqual(rejectedRequest, initial, "an unverified return must not create a new commitment for the same worker");
+assert.strictEqual(rejectedRequest, initial, "an unverified return cannot create a new commitment for the same worker");
 assert.ok(overdueWorker.reservations.some((reservation) => reservation.id === riskReservation.id && reservation.risk), "a blocked attempt must preserve the existing at-risk reservation");
+
+const servicePeriodCases = [
+  ["daily", "2026-12-31", 1, undefined, "2026-12-31", "day"],
+  ["daily", "2026-12-31", 3, undefined, "2027-01-02", "day"],
+  ["weekly", "2026-12-31", 2, undefined, "2027-01-13", "week"],
+  ["monthly", "2027-01-31", 1, undefined, "2027-02-27", "month"],
+  ["monthly", "2028-01-31", 1, undefined, "2028-02-28", "month"],
+  ["long_term", "2027-03-01", 2, undefined, "2029-02-28", "year"],
+  ["hourly", "2026-12-31", 2, "22:30", "2027-01-01", "hour"],
+  ["hourly", "2026-12-31", 2, "09:00", "2026-12-31", "hour"],
+];
+for (const [category, start, amount, time, end, unit] of servicePeriodCases) {
+  assert.deepEqual(calculateServicePeriod(category, start, amount, time), { end, unit, amount }, `${category} duration uses its own unit and calendar rules`);
+}
+assert.equal(calculateServicePeriod("recruitment", today, 1), null, "recruitment does not acquire a service rental period");
+assert.equal(calculateServicePeriod("hourly", today, 1), null, "hourly requests require a start time");
+assert.equal(calculateServicePeriod("hourly", today, 1, "24:00"), null, "invalid clock times are rejected");
+assert.equal(calculateServicePeriod("daily", "2026-02-30", 1), null, "invalid calendar dates are rejected");
+assert.equal(calculateServicePeriod("daily", today, 0), null, "zero duration is rejected");
+assert.equal(calculateServicePeriod("daily", today, Number.MAX_SAFE_INTEGER), null, "dates outside the supported calendar range fail closed");
+assert.equal(calculateServicePeriod("monthly", today, Number.MAX_SAFE_INTEGER), null, "unsafe month arithmetic fails closed");
+
+const validAppointments = {
+  serviceAddress: "عنوان اصطناعي، حي الاختبار",
+  serviceStart: overdueStart,
+  serviceEnd: overduePeriod.end,
+  handoverDate: overdueStart,
+  handoverTime: "09:00",
+  returnAppointmentDate: overduePeriod.end,
+  returnAppointmentTime: "10:00",
+};
+assert.equal(validateBookingAppointments(validAppointments, today).valid, true);
+assert.equal(validateBookingAppointments({ ...validAppointments, serviceAddress: " " }, today).valid, false, "address cannot be blank");
+assert.equal(validateBookingAppointments({ ...validAppointments, handoverDate: addDays(overdueStart, 1) }, today).valid, false, "handover preference must match the requested period start");
+assert.equal(validateBookingAppointments({ ...validAppointments, returnAppointmentDate: addDays(overduePeriod.end, -1) }, today).valid, false, "return preference cannot precede the requested period end");
+assert.equal(validateBookingAppointments({ ...validAppointments, handoverDate: addDays(today, -1) }, today).valid, false, "past handover preferences are rejected");
+assert.equal(validateBookingAppointments({ ...validAppointments, handoverTime: "9:00" }, today).valid, false, "time input must use a valid 24-hour value");
+assert.equal(validateBookingAppointments({ ...validAppointments, serviceStart: "2026-02-30" }, today).valid, false, "invalid service dates are rejected");
+
+const validStart = addDays(today, 40);
+const validPeriod = calculateServicePeriod("monthly", validStart, 1);
+const validInput = {
+  serviceId: "monthly",
+  workerId: neverAssigned.id,
+  periodStart: validStart,
+  periodEnd: validPeriod.end,
+  durationAmount: 1,
+  serviceAddress: "عنوان اصطناعي، حي العرض",
+  handoverDate: validStart,
+  handoverTime: "09:30",
+  returnAppointmentDate: validPeriod.end,
+  returnAppointmentTime: "10:00",
+  note: "طلب تجريبي اصطناعي",
+  customerName: "Synthetic Customer Snapshot",
+  customerContact: "05500000002",
+  paymentMethod: "mada",
+};
+const submitted = submitDemoRequest(initial, validInput);
+assertChanged(submitted, initial, "a valid local request can be submitted");
+assert.equal(submitted.orders.length, initial.orders.length + 1);
+assert.equal(submitted.orders[0].customerName, validInput.customerName, "the review name is stored unchanged in the request snapshot");
+assert.equal(submitted.orders[0].customerContact, validInput.customerContact, "the review contact is stored unchanged in the request snapshot");
+assert.equal(submitted.customers.find((customer) => customer.id === submitted.orders[0].customerId).name, validInput.customerName);
+assert.equal(submitted.orders[0].durationAmount, 1);
+assert.equal(submitted.orders[0].durationUnit, "month");
+assert.equal(submitted.orders[0].periodEnd, validPeriod.end);
+assert.equal(submitted.orders[0].status, "submitted");
+assert.equal(submitted.orders[0].assignmentStatus, "not_assigned", "request submission does not assign a worker");
+assert.equal(submitted.orders[0].handoverStatus, "not_handed_over", "request submission does not record delivery");
+assert.equal(submitted.orders[0].contractStatus, "none", "request submission does not issue a contract");
+assert.equal(submitted.orders[0].paymentStatus, "not_started", "choosing a simulated payment method does not record payment");
+assert.equal(submitted.orders[0].paymentSimulationStatus, "not_started");
+
+const signedInEditedSnapshot = submitDemoRequest({ ...initial, role: "customer", signedIn: true, currentCustomerId: initial.customers[0].id }, validInput);
+assert.equal(signedInEditedSnapshot.orders[0].customerName, validInput.customerName, "editing the contact snapshot does not silently replace it with the selected account name");
+assert.equal(signedInEditedSnapshot.orders[0].customerContact, validInput.customerContact, "editing the contact snapshot does not silently replace it with the selected account phone");
+assert.equal(signedInEditedSnapshot.orders[0].customerId, initial.customers[0].id, "the order can still point to its signed-in local account");
+
+assert.strictEqual(submitDemoRequest(initial, { ...validInput, periodEnd: addDays(validStart, 1) }), initial, "duration and submitted date interval cannot disagree");
+assert.strictEqual(submitDemoRequest(initial, { ...validInput, serviceAddress: "" }), initial, "missing address blocks local submission");
+assert.strictEqual(submitDemoRequest(initial, { ...validInput, handoverDate: addDays(validStart, 1) }), initial, "mismatched handover preference blocks local submission");
+assert.strictEqual(submitDemoRequest(initial, { ...validInput, returnAppointmentDate: addDays(validPeriod.end, -1) }), initial, "early return preference blocks local submission");
+assert.strictEqual(submitDemoRequest(initial, { ...validInput, workerId: "missing-worker" }), initial, "unknown worker IDs fail closed");
+
+const staffPeriodStart = addDays(today, 70);
+const staffPeriod = calculateServicePeriod("monthly", staffPeriodStart, 1);
 const customerOrder = createDemoOrderForCustomer(initial, {
   customerId: initial.customers[0].id,
   serviceId: "monthly",
   workerId: neverAssigned.id,
-  periodStart: "2027-02-01",
-  periodEnd: "2027-02-05",
-  note: "synthetic test",
+  periodStart: staffPeriodStart,
+  periodEnd: staffPeriod.end,
+  durationAmount: 1,
+  note: "synthetic staff-created request",
 });
 assert.equal(customerOrder.orders.length, initial.orders.length + 1, "staff can add a request for an existing customer");
 assert.equal(customerOrder.orders[0].customerId, initial.customers[0].id);
 assert.equal(customerOrder.currentCustomerId, initial.customers[0].id, "the same local customer workspace can preview the staff-created request");
+assert.equal(customerOrder.orders[0].durationAmount, 1, "staff-created rental requests persist the entered duration");
+assert.equal(customerOrder.orders[0].durationUnit, "month");
+assert.equal(customerOrder.orders[0].periodEnd, staffPeriod.end);
+assert.strictEqual(createDemoOrderForCustomer(initial, { customerId: initial.customers[0].id, serviceId: "monthly", periodStart: staffPeriodStart, periodEnd: addDays(staffPeriodStart, 2), durationAmount: 1, note: "invalid duration" }), initial, "staff cannot create a rental request whose dates disagree with its service duration");
+const revisedStaffStart = addDays(today, 80);
+const revisedStaffPeriod = calculateServicePeriod("daily", revisedStaffStart, 3);
+const revisedStaffOrder = updateDemoOrderRequest(customerOrder, customerOrder.orders[0].id, { serviceId: "daily", periodStart: revisedStaffStart, periodEnd: revisedStaffPeriod.end, durationAmount: 3, note: "updated synthetic duration" });
+assert.equal(revisedStaffOrder.orders[0].durationAmount, 3, "editing a staff request updates its duration coherently");
+assert.equal(revisedStaffOrder.orders[0].durationUnit, "day");
+assert.equal(revisedStaffOrder.orders[0].periodEnd, revisedStaffPeriod.end);
+assert.strictEqual(updateDemoOrderRequest(customerOrder, customerOrder.orders[0].id, { serviceId: "daily", periodStart: revisedStaffStart, periodEnd: addDays(revisedStaffStart, 1), durationAmount: 3, note: "mismatched dates" }), customerOrder, "editing cannot bypass service duration validation");
 
-function approvedOrder(id, customer, workerId) {
+function approvedOrder(id, customer, periodStart, periodEnd) {
   return {
     id,
     customerId: customer.id,
     customerName: customer.name,
     customerContact: customer.contact,
     serviceId: "monthly",
-    requestedWorkerId: workerId,
-    periodStart: "2027-02-01",
-    periodEnd: "2027-02-05",
+    periodStart,
+    periodEnd,
     status: "approved",
     contractStatus: "none",
     paymentStatus: "not_started",
@@ -94,15 +229,17 @@ function approvedOrder(id, customer, workerId) {
     actualReturnStatus: "not_assigned",
     readinessStatus: "pending_review",
     returnRequested: false,
-    totalLabel: "تحدد بعد المراجعة",
+    totalLabel: "يحدد بعد المراجعة",
     createdLabel: "الآن",
     note: "طلب اصطناعي لاختبار تدفق المعاينة",
   };
 }
 
 const customer = initial.customers[0];
-const orderA = approvedOrder("DEMO-ASSIGN-A", customer);
-const orderB = approvedOrder("DEMO-ASSIGN-B", customer);
+const assignmentStart = addDays(today, 100);
+const assignmentEnd = addDays(assignmentStart, 4);
+const orderA = approvedOrder("DEMO-ASSIGN-A", customer, assignmentStart, assignmentEnd);
+const orderB = approvedOrder("DEMO-ASSIGN-B", customer, assignmentStart, assignmentEnd);
 const twoRequests = { ...initial, orders: [orderA, orderB, ...initial.orders] };
 const plannedA = planDemoAssignment(twoRequests, orderA.id, neverAssigned.id);
 assert.equal(plannedA.orders.find((order) => order.id === orderA.id).assignmentStatus, "planned", "assignment planning is a distinct pre-handover fact");
@@ -114,11 +251,42 @@ assert.strictEqual(planDemoAssignment(plannedA, orderA.id, neverAssigned.id), pl
 assert.strictEqual(scheduleDemoDelivery(twoRequests, orderA.id), twoRequests, "delivery cannot be scheduled before a planned assignment exists");
 
 const scheduled = scheduleDemoDelivery(plannedA, orderA.id);
-assert.equal(scheduled.orders.find((order) => order.id === orderA.id).deliveryStatus, "scheduled", "the assignment reservation allows its own delivery step");
-assert.equal(scheduled.orders.find((order) => order.id === orderA.id).handoverStatus, "not_handed_over", "scheduling a delivery is not a physical handover");
+assert.equal(scheduled.orders.find((order) => order.id === orderA.id).deliveryStatus, "scheduled", "assignment reservation allows a delivery scheduling step");
+assert.equal(scheduled.orders.find((order) => order.id === orderA.id).handoverStatus, "not_handed_over", "scheduling delivery is not a physical handover");
 const handedOver = confirmDemoHandover(scheduled, orderA.id);
 assert.equal(handedOver.orders.find((order) => order.id === orderA.id).assignmentStatus, "active");
 assert.equal(handedOver.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "with_customer");
+
+const extensionEnd = addDays(assignmentEnd, 3);
+const extensionReview = requestDemoExtensionFollowUp(handedOver, orderA.id, extensionEnd);
+assert.equal(extensionReview.orders.find((order) => order.id === orderA.id).extensionFollowUp.status, "requested", "a non-conflicting extension stays a request for review");
+assert.equal(extensionReview.orders.find((order) => order.id === orderA.id).periodEnd, assignmentEnd, "an extension request does not change the actual agreed period");
+assert.equal(extensionReview.orders.find((order) => order.id === orderA.id).assignmentStatus, "active");
+assert.equal(extensionReview.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "with_customer");
+assert.strictEqual(requestDemoExtensionFollowUp(handedOver, orderA.id, assignmentEnd), handedOver, "an extension cannot end before or at the current period end");
+const reservationEnd = addDays(assignmentEnd, 5);
+const conflictState = {
+  ...handedOver,
+  workers: handedOver.workers.map((worker) => worker.id === neverAssigned.id ? {
+    ...worker,
+    reservations: [...worker.reservations, { id: "DEMO-CONFLICT", start: addDays(assignmentEnd, 1), end: reservationEnd, status: "confirmed", label: "اختبار حجز محفوظ" }],
+  } : worker),
+};
+const extensionConflict = requestDemoExtensionFollowUp(conflictState, orderA.id, reservationEnd);
+assert.equal(extensionConflict.orders.find((order) => order.id === orderA.id).extensionFollowUp.status, "conflict", "a conflicting extension is held for review");
+assert.equal(extensionConflict.orders.find((order) => order.id === orderA.id).periodEnd, assignmentEnd, "a conflict does not rewrite the existing period");
+assert.equal(extensionConflict.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "with_customer");
+const extensionUnderReview = markDemoFollowUpUnderReview(extensionReview, orderA.id, "extension");
+assert.equal(extensionUnderReview.orders.find((order) => order.id === orderA.id).extensionFollowUp.status, "under_review");
+
+const cancellationRequest = requestDemoCancellationFollowUp(handedOver, orderA.id, "طلب اصطناعي للمراجعة");
+assert.equal(cancellationRequest.orders.find((order) => order.id === orderA.id).cancellationFollowUp.status, "requested");
+assert.equal(cancellationRequest.orders.find((order) => order.id === orderA.id).status, "active", "a cancellation request does not cancel the booking automatically");
+assert.equal(cancellationRequest.orders.find((order) => order.id === orderA.id).assignmentStatus, "active", "a cancellation request does not release the worker");
+assert.equal(cancellationRequest.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "with_customer", "a cancellation request does not alter physical custody");
+assert.strictEqual(requestDemoCancellationFollowUp(cancellationRequest, orderA.id), cancellationRequest, "repeating a pending cancellation request does not duplicate it");
+const cancellationUnderReview = markDemoFollowUpUnderReview(cancellationRequest, orderA.id, "cancellation");
+assert.equal(cancellationUnderReview.orders.find((order) => order.id === orderA.id).cancellationFollowUp.status, "under_review");
 
 const customerClaim = requestReturnVerification(handedOver, orderA.id);
 assert.equal(customerClaim.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "with_customer", "a customer return request does not establish physical return");
@@ -128,8 +296,67 @@ assert.ok(task);
 const verifiedReceipt = confirmDemoReceipt(customerClaim, task.id);
 assert.equal(verifiedReceipt.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "returned_verified");
 assert.equal(verifiedReceipt.workers.find((worker) => worker.id === neverAssigned.id).readiness, "pending_review");
-assert.equal(checkWorkerEligibility(verifiedReceipt.workers.find((worker) => worker.id === neverAssigned.id), "monthly", "2027-02-01", "2027-02-05").eligible, false, "verified return alone does not release a worker pending readiness clearance");
+assert.equal(checkWorkerEligibility(verifiedReceipt.workers.find((worker) => worker.id === neverAssigned.id), "monthly", addDays(today, 120), addDays(today, 124)).eligible, false, "verified return alone does not release a worker pending readiness clearance");
 const cleared = clearOperationalReadiness(verifiedReceipt, neverAssigned.id);
-assert.equal(checkWorkerEligibility(cleared.workers.find((worker) => worker.id === neverAssigned.id), "monthly", "2027-02-01", "2027-02-05").eligible, true, "reassignment becomes eligible only after return, readiness, service, date, and conflict checks pass");
+assert.equal(checkWorkerEligibility(cleared.workers.find((worker) => worker.id === neverAssigned.id), "monthly", addDays(today, 120), addDays(today, 124)).eligible, true, "reassignment needs return, readiness, service, date, and conflict checks");
 
-console.log("Prototype invariant scenarios passed: 120-profile catalogue, new-worker eligibility, return/readiness separation, preserved risk reservation, assignment collision, idempotency, delivery separation, and customer-claim handling.");
+const metrics = getDemoDashboardMetrics(initial, "monthly", today, addDays(today, 365), today);
+assert.equal(metrics.requestsToReview, initial.orders.filter((order) => order.status === "submitted" || order.status === "under_review").length, "owner queue totals match the visible request stages");
+assert.equal(metrics.openSupport, initial.supportConversations.filter((conversation) => conversation.status === "open").length, "owner support count matches the source list");
+assert.equal(metrics.activeAssignments, initial.orders.filter((order) => order.assignmentStatus === "active").length, "active work count is derived from assignment facts");
+assert.equal(metrics.overdueAssignments, initial.workers.filter((worker) => worker.activeAssignment && worker.activeAssignment.expectedReturn < today).length);
+assert.equal(metrics.documentReviewsOverdue, initial.documentReviews.filter((review) => review.status === "pending" && review.reviewDate < today).length);
+
+assert.equal(safeDemoPromotionHref("https://outside.example"), "/services", "campaign targets are restricted to approved local routes");
+assert.equal(safeDemoPromotionHref("/workers"), "/workers");
+assert.equal(safeDemoPromotionImage("https://outside.example/image.jpg"), "/demo-assets/services-hero.jpg", "campaign images are restricted to local reference assets");
+const createdPromotion = createDemoPromotion(initial, {
+  title: "حملة اصطناعية",
+  copy: "وصف محلي",
+  kind: "mixed",
+  cta: "عرض الخدمات",
+  start: today,
+  end: addDays(today, 7),
+  href: "https://outside.example",
+  imageUrl: "https://outside.example/banner.jpg",
+  sortOrder: 9,
+});
+assert.equal(createdPromotion.promotions[0].href, "/services");
+assert.equal(createdPromotion.promotions[0].imageUrl, "/demo-assets/services-hero.jpg");
+assert.equal(createdPromotion.promotions[0].enabled, false, "new campaigns stay unpublished in the local preview");
+assert.strictEqual(createDemoPromotion(initial, { title: "bad", copy: "", kind: "image", cta: "", start: "2026-02-30", end: "2026-03-01" }), initial, "invalid campaign dates do not mutate state");
+assert.strictEqual(updateDemoPromotion(initial, "promo-text", { end: "2026-02-30" }), initial, "invalid campaign edits fail closed");
+const safeUpdatedPromotion = updateDemoPromotion(initial, "promo-text", { title: "عنوان بديل", href: "https://outside.example", imageUrl: "https://outside.example/x" });
+assert.equal(safeUpdatedPromotion.promotions.find((promotion) => promotion.id === "promo-text").href, "/services");
+assert.equal(safeUpdatedPromotion.promotions.find((promotion) => promotion.id === "promo-text").imageUrl, "/demo-assets/services-hero.jpg");
+
+const legacyState = createInitialState(DEMO_BASE_DATE);
+legacyState.schemaVersion = 1;
+legacyState.services = legacyState.services.filter((service) => !["weekly", "long-term"].includes(service.id));
+legacyState.staff = legacyState.staff.slice(0, 4);
+legacyState.promotions = legacyState.promotions.map((promotion) => {
+  const legacyPromotion = { ...promotion };
+  delete legacyPromotion.href;
+  delete legacyPromotion.imageUrl;
+  delete legacyPromotion.sortOrder;
+  return legacyPromotion;
+});
+legacyState.promotions[0].href = "https://outside.example";
+legacyState.promotions[0].imageUrl = "https://outside.example/banner.jpg";
+legacyState.promotions[0].sortOrder = 0;
+delete legacyState.documentReviews;
+const previousWindow = global.window;
+global.window = { localStorage: { getItem: () => JSON.stringify(legacyState) } };
+const migrated = readDemoState();
+assert.equal(migrated.schemaVersion, 4, "old local data migrates to the current schema");
+assert.equal(migrated.demoDate, today, "old local data rebases to the current displayed date");
+assert.ok(migrated.services.some((service) => service.id === "weekly") && migrated.services.some((service) => service.id === "long-term"), "legacy catalogues receive the added local service options");
+assert.ok(migrated.staff.length > 4, "legacy workforce views receive the current demo staff roster");
+assert.ok(migrated.promotions.every((promotion) => promotion.href === "/services" && promotion.imageUrl === "/demo-assets/services-hero.jpg" && Number.isSafeInteger(promotion.sortOrder)), "legacy campaign records receive safe local defaults");
+assert.equal(migrated.documentReviews.length, 3, "legacy data receives synthetic document review examples");
+global.window = { localStorage: { getItem: () => "invalid-json" } };
+assert.equal(readDemoState().demoDate, today, "corrupt browser data falls back to a fresh safe demo state");
+if (previousWindow === undefined) delete global.window;
+else global.window = previousWindow;
+
+console.log("Prototype acceptance scenarios passed: dynamic date migration; 120 worker profiles; duration/date validation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; and legacy-state recovery.");

@@ -3,12 +3,57 @@ import type {
   DemoState,
   DemoCustomer,
   DemoStaffMember,
+  DemoDocumentReview,
   DemoWorker,
   Promotion,
   ServiceOffering,
 } from "@/types/demo";
 
-export const DEMO_DATE = "2026-12-18";
+export const DEMO_BASE_DATE = "2026-12-18";
+
+export function getDemoDate() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "00";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+export const DEMO_DATE = getDemoDate();
+
+const DATE_FIELDS = new Set(["start", "end", "periodStart", "periodEnd", "expectedReturn", "reviewDate", "handoverDate", "returnAppointmentDate", "requestedEnd"]);
+
+function shiftDate(value: string, offsetDays: number) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value || !Number.isSafeInteger(offsetDays)) return value;
+  date.setUTCDate(date.getUTCDate() + offsetDays);
+  if (!Number.isFinite(date.getTime())) return value;
+  return date.toISOString().slice(0, 10);
+}
+
+function shiftDateFields(value: unknown, offsetDays: number, field = ""): unknown {
+  if (typeof value === "string" && DATE_FIELDS.has(field)) return shiftDate(value, offsetDays);
+  if (Array.isArray(value)) return value.map((item) => shiftDateFields(item, offsetDays));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shiftDateFields(item, offsetDays, key)]));
+  }
+  return value;
+}
+
+export function rebaseDemoStateDate(state: DemoState, demoDate = getDemoDate()): DemoState {
+  const sourceDate = state.demoDate ?? DEMO_BASE_DATE;
+  if (sourceDate === demoDate) return { ...state, demoDate };
+  const source = new Date(`${sourceDate}T00:00:00.000Z`);
+  const target = new Date(`${demoDate}T00:00:00.000Z`);
+  if (!Number.isFinite(source.getTime()) || !Number.isFinite(target.getTime()) || source.toISOString().slice(0, 10) !== sourceDate || target.toISOString().slice(0, 10) !== demoDate) return { ...state, demoDate };
+  const offsetDays = Math.round((target.getTime() - source.getTime()) / 86_400_000);
+  if (!Number.isSafeInteger(offsetDays)) return { ...state, demoDate };
+  return { ...(shiftDateFields(structuredClone(state), offsetDays) as DemoState), demoDate };
+}
 
 export const initialServices: ServiceOffering[] = [
   {
@@ -477,6 +522,9 @@ export const initialPromotions: Promotion[] = [
     start: "2026-12-01",
     end: "2026-12-31",
     cta: "اكتشف الخدمات",
+    href: "/services",
+    imageUrl: "/demo-assets/services-hero.jpg",
+    sortOrder: 1,
   },
   {
     id: "promo-image",
@@ -487,6 +535,9 @@ export const initialPromotions: Promotion[] = [
     start: "2026-12-01",
     end: "2027-01-15",
     cta: "عرض الملفات",
+    href: "/workers",
+    imageUrl: "/demo-assets/service-scenes.jpg",
+    sortOrder: 2,
   },
   {
     id: "promo-mixed",
@@ -497,12 +548,22 @@ export const initialPromotions: Promotion[] = [
     start: "2026-12-10",
     end: "2027-01-01",
     cta: "اعرف المزيد",
+    href: "/book",
+    imageUrl: "/demo-assets/hero-interior.jpg",
+    sortOrder: 3,
   },
 ];
 
-export function createInitialState(): DemoState {
-  return {
-    schemaVersion: 3,
+export const initialDocumentReviews: DemoDocumentReview[] = [
+  { id: "DR-01", workerId: "w-201", label: "وثيقة عينة · النوع غير محدد", reviewDate: "2026-12-16", status: "pending" },
+  { id: "DR-02", workerId: "w-204", label: "وثيقة عينة · النوع غير محدد", reviewDate: "2026-12-22", status: "pending" },
+  { id: "DR-03", workerId: "w-207", label: "وثيقة عينة · النوع غير محدد", reviewDate: "2027-01-05", status: "pending" },
+];
+
+export function createInitialState(demoDate = getDemoDate()): DemoState {
+  const state: DemoState = {
+    schemaVersion: 4,
+    demoDate: DEMO_BASE_DATE,
     role: "visitor",
     signedIn: false,
     currentCustomerId: customerIdByName.get(initialOrders.find((order) => order.id === "AN-2504")?.customerName ?? ""),
@@ -518,6 +579,7 @@ export function createInitialState(): DemoState {
     ],
     services: structuredClone(initialServices),
     promotions: structuredClone(initialPromotions),
+    documentReviews: structuredClone(initialDocumentReviews),
     settings: {
       displayName: "AN",
       heroTitle: "خدمات منزلية تُدار بثقة ووضوح",
@@ -549,4 +611,5 @@ export function createInitialState(): DemoState {
       },
     ],
   };
+  return rebaseDemoStateDate(state, demoDate);
 }

@@ -13,7 +13,9 @@ import {
   createDemoService,
   createDemoStaffMember,
   createDemoWorker,
-  checkWorkerEligibility,
+  requestDemoCancellationFollowUp,
+  requestDemoExtensionFollowUp,
+  markDemoFollowUpUnderReview,
   deleteDemoContractDraft,
   deleteDemoCustomer,
   deleteDemoOrder,
@@ -42,6 +44,7 @@ import {
   updateDemoService,
   updateDemoStaffMember,
   updateDemoWorkerProfile,
+  updateDemoPromotion,
   toggleDemoStaffPermission,
 } from "@/lib/demo-state";
 import type { DemoMessageInput, DemoRole, DemoState, PaymentMethod, Promotion, SiteSettings } from "@/types/demo";
@@ -184,24 +187,22 @@ export function DemoApp() {
     return () => window.cancelAnimationFrame(frame);
   }, [isAdmin, pathname, state.role]);
 
-  const handleSubmitRequest = (input: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string; customerName: string; customerContact: string; paymentMethod?: PaymentMethod }) => {
-    const worker = input.workerId ? state.workers.find((item) => item.id === input.workerId) : undefined;
-    if (worker) {
-      const eligibility = checkWorkerEligibility(worker, input.serviceId, input.periodStart, input.periodEnd);
-      if (!eligibility.eligible) {
-        showToast(eligibility.reason);
-        return null;
-      }
+  const handleSubmitRequest = (input: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string; customerName: string; customerContact: string; paymentMethod?: PaymentMethod; durationAmount?: number; serviceStartTime?: string; serviceAddress?: string; handoverDate?: string; handoverTime?: string; returnAppointmentDate?: string; returnAppointmentTime?: string }) => {
+    const requestState = { ...state, role: "customer" as const, signedIn: true };
+    const nextState = submitDemoRequest(requestState, input);
+    const createdOrder = nextState.orders[0];
+    if (nextState === requestState || nextState.orders.length !== requestState.orders.length + 1 || !createdOrder || !createdOrder.createdByCurrentCustomer) {
+      showToast("تعذر حفظ الطلب. راجعي بيانات المدة والأهلية والمواعيد.");
+      return null;
     }
-    const highestNumber = state.orders.reduce((max, order) => {
-      const match = order.id.match(/^AN-(\d+)$/);
-      return match ? Math.max(max, Number(match[1])) : max;
-    }, 2599);
-    const orderId = `AN-${highestNumber + 1}`;
-    setState((current) => submitDemoRequest({ ...current, role: "customer", signedIn: true }, input));
-    showToast("حُفظ طلبك في هذا المتصفح.");
-    return orderId;
+    setState(nextState);
+    showToast("حُفظ الطلب محليًا ببيانات المراجعة نفسها؛ لم ينشأ حجز أو دفع مؤكد.");
+    return createdOrder.id;
   };
+
+  const requestCancellation = (orderId: string) => setState((current) => requestDemoCancellationFollowUp(current, orderId));
+  const requestExtension = (orderId: string, endDate: string) => setState((current) => requestDemoExtensionFollowUp(current, orderId, endDate));
+  const markFollowUpUnderReview = (orderId: string, kind: "cancellation" | "extension") => setState((current) => markDemoFollowUpUnderReview(current, orderId, kind));
 
   const requestReturn = (orderId: string) => {
     setState((current) => requestReturnVerification(current, orderId));
@@ -216,9 +217,7 @@ export function DemoApp() {
     setState((current) => ({ ...current, services: current.services.map((service) => service.id === serviceId ? { ...service, visible } : service) }));
   };
 
-  const updatePromotion = (promotionId: string, changes: Partial<Promotion>) => {
-    setState((current) => ({ ...current, promotions: current.promotions.map((promotion) => promotion.id === promotionId ? { ...promotion, ...changes } : promotion) }));
-  };
+  const updatePromotion = (promotionId: string, changes: Partial<Promotion>) => setState((current) => updateDemoPromotion(current, promotionId, changes));
 
   const createCustomer = (input: { name: string; contact: string; email?: string }) => {
     if (state.customers.some((customer) => !customer.archived && customer.contact === input.contact.trim())) {
@@ -254,7 +253,7 @@ export function DemoApp() {
     router.push("/");
   };
 
-  const publicContent = <PublicRoute path={pathname} state={state} onRoleChange={setRole} onCreateAccount={createAccount} onUpdateCustomer={(customerId, changes) => setState((current) => updateDemoCustomer(current, customerId, changes))} onSubmitRequest={handleSubmitRequest} onRequestReturn={requestReturn} onPreviewPayment={(orderId) => { setState((current) => previewDemoPayment(current, orderId)); showToast("تم استعراض خيارات الدفع محليًا؛ لم تتم أي معالجة أو عملية خصم."); }} onSendMessage={(input) => setState((current) => sendDemoSupportMessage(current, input))} onToast={showToast} />;
+  const publicContent = <PublicRoute path={pathname} state={state} onRoleChange={setRole} onCreateAccount={createAccount} onUpdateCustomer={(customerId, changes) => setState((current) => updateDemoCustomer(current, customerId, changes))} onSubmitRequest={handleSubmitRequest} onRequestReturn={requestReturn} onRequestCancellation={requestCancellation} onRequestExtension={requestExtension} onPreviewPayment={(orderId) => { setState((current) => previewDemoPayment(current, orderId)); showToast("تم استعراض خيارات الدفع محليًا؛ لم تتم أي معالجة أو عملية خصم."); }} onSendMessage={(input) => setState((current) => sendDemoSupportMessage(current, input))} onToast={showToast} />;
 
   if (!hydrated) {
     return <main className="demo-hydration" aria-live="polite"><span className="brand-mark">AN</span><p>جارٍ تحميل بيانات المعاينة المحلية…</p></main>;
@@ -296,6 +295,7 @@ export function DemoApp() {
             onDeleteContractDraft={(orderId) => setState((current) => deleteDemoContractDraft(current, orderId))}
             onScheduleDelivery={(orderId) => setState((current) => scheduleDemoDelivery(current, orderId))}
             onConfirmHandover={(orderId) => setState((current) => confirmDemoHandover(current, orderId))}
+            onMarkFollowUpUnderReview={markFollowUpUnderReview}
             onConfirmReceipt={(taskId) => setState((current) => confirmDemoReceipt(current, taskId))}
             onRejectReturn={(taskId, reason) => setState((current) => rejectDemoReturn(current, taskId, reason))}
             onClearReadiness={(workerId) => setState((current) => clearOperationalReadiness(current, workerId))}

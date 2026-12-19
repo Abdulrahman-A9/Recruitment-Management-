@@ -1,24 +1,27 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { checkWorkerEligibility, defaultPeriod, formatDemoDate, canDeleteDemoOrder, canDeleteDemoService, canDeleteDemoWorker } from "@/lib/demo-state";
-import { DEMO_DATE } from "@/fixtures/demo-data";
+import { calculateServicePeriod, checkWorkerEligibility, defaultPeriod, formatDemoDate, canDeleteDemoOrder, canDeleteDemoService, canDeleteDemoWorker, getDemoDashboardMetrics, DEMO_PROMOTION_IMAGES, safeDemoPromotionImage } from "@/lib/demo-state";
+import { getDemoDate } from "@/fixtures/demo-data";
 import type { DemoCustomer, DemoMessageInput, DemoOrder, DemoStaffMember, DemoState, DemoSupportConversation, DemoWorker, Promotion, ReadinessStatus, RequestStatus, ServiceOffering, SiteSettings } from "@/types/demo";
 import { Badge, EmptyState, Icon, MetricCard, Notice, PageIntro, Portrait, SectionHeading } from "@/components/ui";
+import { DemoOrderPreview } from "@/components/DemoOrderPreview";
 
 export interface AdminPageProps {
   path: string;
   state: DemoState;
   onUpdateOrderStatus: (orderId: string, status: RequestStatus) => void;
   onAssignWorker: (orderId: string, workerId: string) => void;
-  onCreateOrderForCustomer: (input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string }) => void;
-  onUpdateOrderRequest: (orderId: string, changes: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string }) => void;
+  onCreateOrderForCustomer: (input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string }) => void;
+  onUpdateOrderRequest: (orderId: string, changes: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string }) => void;
   onDeleteOrder: (orderId: string) => void;
   onRecordContractDraft: (orderId: string) => void;
   onScheduleDelivery: (orderId: string) => void;
   onConfirmHandover: (orderId: string) => void;
+  onMarkFollowUpUnderReview: (orderId: string, kind: "cancellation" | "extension") => void;
   onConfirmReceipt: (taskId: string) => void;
   onRejectReturn: (taskId: string, reason: string) => void;
   onClearReadiness: (workerId: string) => void;
@@ -28,7 +31,7 @@ export interface AdminPageProps {
   onUpdateService: (serviceId: string, changes: Partial<Pick<ServiceOffering, "name" | "category" | "duration" | "description" | "illustrativePrice" | "visible">>) => void;
   onDeleteService: (serviceId: string) => void;
   onUpdatePromotion: (promotionId: string, changes: Partial<Promotion>) => void;
-  onCreatePromotion: (input: Pick<Promotion, "title" | "copy" | "kind" | "cta">) => void;
+  onCreatePromotion: (input: Pick<Promotion, "title" | "copy" | "kind" | "cta"> & Partial<Pick<Promotion, "href" | "imageUrl" | "sortOrder" | "start" | "end">>) => void;
   onDeletePromotion: (promotionId: string) => void;
   onUpdateContractNote: (orderId: string, note: string) => void;
   onDeleteContractDraft: (orderId: string) => void;
@@ -132,20 +135,26 @@ function orderRisk(order: DemoOrder, state: DemoState) {
     && order.periodStart <= reservation.end
     && reservation.start <= order.periodEnd,
   );
-  return Boolean(worker.activeAssignment?.overdue || periodConflictsWithRisk);
+  return Boolean((worker.activeAssignment && worker.activeAssignment.expectedReturn < getDemoDate()) || periodConflictsWithRisk);
 }
 
 function OperationsHome({ state }: { state: DemoState }) {
-  const overdue = state.workers.filter((worker) => worker.activeAssignment?.overdue).length;
+  const today = getDemoDate();
+  const next30 = new Date(`${today}T12:00:00.000Z`);
+  next30.setUTCDate(next30.getUTCDate() + 30);
+  const metrics = getDemoDashboardMetrics(state, "monthly", today, next30.toISOString().slice(0, 10), today);
+  const overdue = metrics.overdueAssignments;
   const openReturns = state.returnTasks.filter((task) => task.status === "pending").length;
   const newRequests = state.orders.filter((order) => order.status === "submitted" || order.status === "under_review").length;
   const scheduled = state.orders.filter((order) => order.deliveryStatus === "scheduled" && order.handoverStatus !== "handed_over").length;
-  const active = state.orders.filter((order) => order.assignmentStatus === "active").length;
+  const active = metrics.activeAssignments;
+  const documentReviews = (state.documentReviews ?? []).filter((item) => item.status === "pending" && item.reviewDate <= next30.toISOString().slice(0, 10)).sort((left, right) => left.reviewDate.localeCompare(right.reviewDate));
+  const openSupport = state.supportConversations.filter((conversation) => conversation.status === "open");
   const riskOrders = state.orders.filter((order) => orderRisk(order, state));
   const actionOrders = state.orders.filter((order) => order.status === "submitted" || order.status === "under_review").slice(0, 5);
   return (
     <main className="operations-dashboard">
-      <header className="ops-welcome-band"><div><span className="eyebrow">مساحة العمليات</span><h1>صباح الخير، فريق العمل</h1><p>نظرة على الطلبات والعودة الفعلية والالتزامات القادمة.</p></div><div className="ops-date-block"><span>تاريخ بيانات العرض</span><strong>18 ديسمبر 2026</strong></div></header>
+      <header className="ops-welcome-band"><div><span className="eyebrow">مساحة العمليات</span><h1>صباح الخير، فريق العمل</h1><p>نظرة على الطلبات والعودة الفعلية والالتزامات القادمة.</p></div><div className="ops-date-block"><span>تاريخ بيانات العرض</span><strong>{formatDemoDate(today)}</strong></div></header>
       <div className="metric-grid ops-kpis"><MetricCard label="طلبات جديدة" value={newRequests} note="تحتاج مراجعة" icon="file" /><MetricCard label="طلبات عودة" value={openReturns} note="بانتظار تحقق الاستلام" icon="shield" tone="sand" /><MetricCard label="تسليمات مجدولة" value={scheduled} note="موعد التسليم منفصل عن الخدمة" icon="calendar" /><MetricCard label="عمليات جارية" value={active} note="تخصيص فعلي" icon="users" /><MetricCard label="حالات متأخرة" value={overdue} note="الحيازة ما زالت قائمة" icon="warning" tone="dark" /></div>
       <div className="ops-dashboard-grid">
         <section className="panel-card ops-work-queue"><div className="panel-heading"><div><span className="eyebrow">ابدئي بهذه المهام</span><h2>طلبات تحتاج مراجعة</h2><p>كل طلب يحتفظ بحالته وتفاصيله بصورة مستقلة.</p></div><Link href="/demo/orders" className="text-link">سجل الطلبات <Icon name="arrow" size={16} /></Link></div>{actionOrders.length ? <div className="ops-task-list">{actionOrders.map((order) => <Link href={"/demo/orders/" + order.id} className="ops-task-row" key={order.id}><span className="ops-task-icon"><Icon name="file" /></span><span className="ops-task-copy"><strong>{order.customerName}</strong><small>{order.id} · {serviceName(state, order.serviceId)}</small></span><span className="ops-task-state">{requestText(order.status)}</span><Icon name="chevron" size={17} /></Link>)}</div> : <EmptyState title="لا توجد طلبات للمراجعة" description="ستظهر هنا الطلبات الجديدة." />}</section>
@@ -153,6 +162,10 @@ function OperationsHome({ state }: { state: DemoState }) {
       </div>
       <section className="ops-shortcuts"><div className="panel-heading"><div><span className="eyebrow">تنقل سريع</span><h2>مساحات العمل</h2></div></div><div className="ops-shortcut-grid"><Link href="/demo/schedule"><Icon name="calendar" /><span><strong>الجدولة</strong><small>الفترات والتعارضات</small></span><Icon name="arrow" /></Link><Link href="/demo/workforce"><Icon name="users" /><span><strong>العاملات</strong><small>الجاهزية والتخصيص</small></span><Icon name="arrow" /></Link><Link href="/demo/returns"><Icon name="shield" /><span><strong>العودة الفعلية</strong><small>التحقق ثم الجاهزية</small></span><Icon name="arrow" /></Link><Link href="/demo/finance"><Icon name="wallet" /><span><strong>المالية</strong><small>سجل الالتزامات</small></span><Icon name="arrow" /></Link></div></section>
       <div className="dashboard-lower-grid"><section className="panel-card"><SectionHeading eyebrow="المواعيد" title="تسليمات قادمة" /><div className="compact-list">{state.orders.filter((order) => order.deliveryStatus === "scheduled" && order.handoverStatus !== "handed_over").slice(0, 3).map((order) => <Link href={"/demo/orders/" + order.id} className="compact-row" key={order.id}><span className="compact-icon"><Icon name="calendar" /></span><span><strong>{order.customerName}</strong><small>{order.periodStart ? formatDemoDate(order.periodStart) : "بانتظار تحديد الفترة"} · {order.id}</small></span><Badge tone={orderRisk(order, state) ? "danger" : "warning"}>{orderRisk(order, state) ? "مخاطرة" : "مطلوب"}</Badge></Link>)}</div></section><section className="panel-card"><SectionHeading eyebrow="الفريق" title="طلبات العودة" /><div className="compact-list">{state.returnTasks.filter((task) => task.status === "pending").slice(0, 3).map((task) => { const worker = state.workers.find((item) => item.id === task.workerId); return <Link href="/demo/returns" className="compact-row" key={task.id}><span className="compact-icon"><Icon name="shield" /></span><span><strong>{worker?.name ?? "عاملة"}</strong><small>{task.id} · يلزم التحقق من الاستلام</small></span><Badge tone="warning">معلّق</Badge></Link>; })}</div></section></div>
+      <section className="ops-reference-queues"><div className="panel-heading"><div><span className="eyebrow">متابعة مساندة</span><h2>الوثائق التجريبية والدعم المفتوح</h2><p>تواريخ الوثائق عينة للمراجعة؛ لا تحدد مستندًا حكوميًا أو إجراءً نظاميًا.</p></div></div><div className="ops-reference-grid">
+        <section className="panel-card"><div className="ops-reference-title"><span className="compact-icon"><Icon name="file" /></span><div><strong>تواريخ مراجعة وثائق العيّنة</strong><small>{documentReviews.length} سجل خلال الثلاثين يومًا، منها {metrics.documentReviewsOverdue} متأخر</small></div></div>{documentReviews.length ? <div className="compact-list">{documentReviews.slice(0, 4).map((item) => { const worker = state.workers.find((record) => record.id === item.workerId); return <Link href="/demo/workforce" className="compact-row" key={item.id}><span className="compact-icon"><Icon name="calendar" /></span><span><strong>{worker?.name ?? "ملف عاملة"}</strong><small>{item.label} · {formatDemoDate(item.reviewDate)}</small></span><Badge tone={item.reviewDate < today ? "danger" : "warning"}>{item.reviewDate < today ? "متأخر" : "مطلوب قريبًا"}</Badge></Link>; })}</div> : <EmptyState title="لا توجد مراجعات وثائق قريبة" description="لا توجد تواريخ عينة تحتاج متابعة الآن." />}</section>
+        <section className="panel-card"><div className="ops-reference-title"><span className="compact-icon"><Icon name="message" /></span><div><strong>محادثات الدعم المفتوحة</strong><small>{openSupport.length} محادثة مفتوحة في سجل العرض</small></div></div>{openSupport.length ? <div className="compact-list">{openSupport.slice(0, 4).map((conversation) => <Link href="/demo/support" className="compact-row" key={conversation.id}><span className="compact-icon"><Icon name="message" /></span><span><strong>{conversation.subject}</strong><small>{conversation.id} · {conversation.messages.length} رسائل</small></span><Badge tone="warning">مفتوحة</Badge></Link>)}</div> : <EmptyState title="لا توجد محادثات مفتوحة" description="لا توجد عناصر دعم تحتاج متابعة في البيانات الحالية." />}</section>
+      </div></section>
     </main>
   );
 }
@@ -161,7 +174,7 @@ function RequestEditorModal({ state, order, defaultCustomerId, onClose, onSave }
   order?: DemoOrder;
   defaultCustomerId?: string;
   onClose: () => void;
-  onSave: (input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string }) => void;
+  onSave: (input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string }) => void;
 }) {
   const defaultDates = defaultPeriod();
   const availableCustomers = state.customers.filter((customer) => !customer.archived);
@@ -170,10 +183,13 @@ function RequestEditorModal({ state, order, defaultCustomerId, onClose, onSave }
   const [serviceId, setServiceId] = useState(order?.serviceId ?? visibleServices.find((service) => service.category !== "recruitment")?.id ?? visibleServices[0]?.id ?? "");
   const [workerId, setWorkerId] = useState(order?.requestedWorkerId ?? "");
   const [periodStart, setPeriodStart] = useState(order?.periodStart ?? defaultDates.start);
-  const [periodEnd, setPeriodEnd] = useState(order?.periodEnd ?? defaultDates.end);
+  const [durationAmount, setDurationAmount] = useState(order?.durationAmount ?? 1);
+  const [serviceStartTime, setServiceStartTime] = useState(order?.serviceStartTime ?? "09:00");
   const [note, setNote] = useState(order?.note ?? "");
   const [error, setError] = useState("");
   const service = state.services.find((item) => item.id === serviceId);
+  const period = service && service.category !== "recruitment" ? calculateServicePeriod(service.category, periodStart, durationAmount, serviceStartTime) : null;
+  const periodEnd = period?.end ?? "";
   const selectedWorker = state.workers.find((worker) => worker.id === workerId);
   const eligibleWorkers = state.workers.filter((worker) => !worker.archived && worker.serviceIds.includes(serviceId));
   const result = selectedWorker && service?.category !== "recruitment"
@@ -182,17 +198,18 @@ function RequestEditorModal({ state, order, defaultCustomerId, onClose, onSave }
   const save = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!customerId || !service) { setError("اختاري عميلة وخدمة ظاهرة."); return; }
-    if (service.category !== "recruitment" && (!periodStart || !periodEnd || periodStart > periodEnd)) { setError("تحققي من تاريخي بداية الخدمة ونهايتها."); return; }
+    if (service.category !== "recruitment" && (!period || periodStart < getDemoDate())) { setError("راجعي تاريخ البداية ووحدة المدة ووقتها إذا كانت الخدمة بالساعة."); return; }
     if (result && !result.eligible) { setError(result.reason); return; }
-    onSave({ customerId, serviceId, workerId: workerId || undefined, periodStart: service.category === "recruitment" ? "" : periodStart, periodEnd: service.category === "recruitment" ? "" : periodEnd, note });
+    onSave({ customerId, serviceId, workerId: workerId || undefined, periodStart: service.category === "recruitment" ? "" : periodStart, periodEnd: service.category === "recruitment" ? "" : periodEnd, durationAmount: service.category === "recruitment" ? undefined : durationAmount, serviceStartTime: service.category === "hourly" ? serviceStartTime : undefined, note });
   };
   return <ManageModal title={order ? `تعديل الطلب ${order.id}` : "إضافة طلب لعميلة مسجلة"} description="يُحفظ كطلب للمراجعة فقط؛ لا ينشئ تخصيصًا أو عقدًا أو دفعة أو موعد تسليم." onClose={onClose}>
     <form className="manage-form" onSubmit={save}>
       <label className="field"><span>العميلة المسجلة</span><select disabled={Boolean(order)} value={customerId} onChange={(event) => setCustomerId(event.target.value)} required><option value="">اختاري عميلة</option>{availableCustomers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></label>
-      <label className="field"><span>الخدمة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); setWorkerId(""); }} required>{visibleServices.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="field"><span>الخدمة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); setWorkerId(""); setDurationAmount(1); setServiceStartTime("09:00"); }} required>{visibleServices.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       {service?.category !== "recruitment" ? <>
         <label className="field"><span>ملف العاملة المطلوب، اختياري</span><select value={workerId} onChange={(event) => setWorkerId(event.target.value)}><option value="">دون اختيار ملف</option>{eligibleWorkers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name} · {worker.archived ? "مؤرشف" : readinessText(worker.readiness)}</option>)}</select></label>
-        <div className="form-grid-two"><label className="field"><span>بداية الفترة</span><input type="date" value={periodStart} min={DEMO_DATE} onChange={(event) => setPeriodStart(event.target.value)} required /></label><label className="field"><span>نهاية الفترة</span><input type="date" value={periodEnd} min={periodStart || DEMO_DATE} onChange={(event) => setPeriodEnd(event.target.value)} required /></label></div>
+        <div className="form-grid-two"><label className="field"><span>بداية الفترة</span><input type="date" value={periodStart} min={getDemoDate()} onChange={(event) => setPeriodStart(event.target.value)} required /></label><label className="field"><span>المدة ({period?.unit === "hour" ? "ساعة" : period?.unit === "day" ? "يوم" : period?.unit === "week" ? "أسبوع" : period?.unit === "month" ? "شهر" : period?.unit === "year" ? "سنة" : "وحدة"})</span><input type="number" min="1" step="1" value={durationAmount} onChange={(event) => setDurationAmount(Number(event.target.value))} required /></label>{service?.category === "hourly" ? <label className="field"><span>وقت بداية الخدمة</span><input type="time" value={serviceStartTime} onChange={(event) => setServiceStartTime(event.target.value)} required /></label> : null}<label className="field"><span>نهاية الفترة المحسوبة</span><input type="date" value={periodEnd} readOnly aria-label="نهاية الفترة المحسوبة" /></label></div>
+        {period ? <p className="field-hint">الفترة محسوبة بوحدة الخدمة المختارة، وتبقى طلبًا للمراجعة ولا تنشئ التزامًا.</p> : <p className="form-error" role="status">أدخلي تاريخ بداية ووحدة مدة صالحة؛ وللخدمة بالساعة أدخلي وقتًا صحيحًا.</p>}
         {result ? <Notice tone={result.eligible ? "success" : "warning"}>{result.reason} النتيجة مرتبطة بهذه الفترة فقط ولا تؤكد حجزًا.</Notice> : null}
       </> : <Notice>يُسجل طلب الاستقدام دون تاريخ أو تعهد إجرائي؛ تراجع الشركة التفاصيل لاحقًا.</Notice>}
       <label className="field"><span>ملاحظة الطلب</span><textarea rows={3} maxLength={280} value={note} onChange={(event) => setNote(event.target.value)} /></label>
@@ -288,7 +305,7 @@ function CustomerDirectoryPage({ state, onCreateCustomer, onUpdateCustomer, onDe
   </>;
 }
 
-function StaffOrderDetail({ state, path, onUpdateOrderStatus, onAssignWorker, onRecordContractDraft, onScheduleDelivery, onConfirmHandover, onToast }: Pick<AdminPageProps, "state" | "path" | "onUpdateOrderStatus" | "onAssignWorker" | "onRecordContractDraft" | "onScheduleDelivery" | "onConfirmHandover" | "onToast">) {
+function StaffOrderDetail({ state, path, onUpdateOrderStatus, onAssignWorker, onRecordContractDraft, onScheduleDelivery, onConfirmHandover, onMarkFollowUpUnderReview, onToast }: Pick<AdminPageProps, "state" | "path" | "onUpdateOrderStatus" | "onAssignWorker" | "onRecordContractDraft" | "onScheduleDelivery" | "onConfirmHandover" | "onMarkFollowUpUnderReview" | "onToast">) {
   const [assignmentWorkerId, setAssignmentWorkerId] = useState("");
   const [assignmentSearch, setAssignmentSearch] = useState("");
   const orderId = path.split("/").filter(Boolean).at(-1);
@@ -328,6 +345,8 @@ function StaffOrderDetail({ state, path, onUpdateOrderStatus, onAssignWorker, on
       <main className="staff-order-main">
         <section className="panel-card staff-request-progress"><div className="panel-heading"><div><span className="eyebrow">تقدم الطلب فقط</span><h2>مراجعة الطلب</h2><p>هذا المسار لا يحدّث العقد أو الدفع أو التسليم أو التخصيص.</p></div><Badge>{requestText(order.status)}</Badge></div><ol className="staff-request-timeline">{requestSteps.map((step, index) => <li key={step.title} className={`${step.done ? "step-done" : ""} ${step.current ? "step-current" : ""}`}><span>{step.done ? <Icon name="check" size={16} /> : String(index + 1).padStart(2, "0")}</span><div><strong>{step.title}</strong><small>{step.note}</small></div></li>)}</ol></section>
         <section className="staff-order-state-section"><div className="panel-heading"><div><span className="eyebrow">حقائق تشغيلية مستقلة</span><h2>حالة كل جزء من الطلب</h2><p>لا تعني حالة أي جزء تلقائيًا اكتمال الأجزاء الأخرى.</p></div></div><div className="staff-order-state-list">{states.map((item) => <article className="staff-order-state-row" key={item.title}><span className="staff-state-icon"><Icon name={item.icon} size={18} /></span><div><strong>{item.title}</strong><small>{item.note}</small></div><b>{item.value}</b></article>)}</div></section>
+        <details className="staff-order-preview"><summary>فتح معاينة ملخص الطلب غير التعاقدية</summary><DemoOrderPreview order={order} serviceName={serviceName(state, order.serviceId)} workerName={worker?.name} /></details>
+        {order.cancellationFollowUp || order.extensionFollowUp ? <section className="panel-card staff-follow-up-review"><div className="panel-heading"><div><span className="eyebrow">طلبات العميل</span><h2>مراجعة التغيير المقترح</h2><p>تسجيل بدء المراجعة لا يعني الموافقة ولا يغيّر التزامًا أو حيازة.</p></div></div>{order.cancellationFollowUp ? <div className="staff-follow-up-row"><div><strong>طلب مراجعة الإلغاء</strong><small>{order.cancellationFollowUp.note || "لم يُرفق سبب"} · {order.cancellationFollowUp.status === "requested" ? "وصل للفريق" : "قيد المراجعة"}</small></div><button type="button" className="button button-outline button-compact" disabled={order.cancellationFollowUp.status === "under_review"} onClick={() => onMarkFollowUpUnderReview(order.id, "cancellation")}>{order.cancellationFollowUp.status === "under_review" ? "قيد المراجعة" : "بدء المراجعة"}</button></div> : null}{order.extensionFollowUp ? <div className="staff-follow-up-row"><div><strong>طلب تمديد إلى {formatDemoDate(order.extensionFollowUp.requestedEnd)}</strong><small>{order.extensionFollowUp.status === "conflict" ? "يتعارض مع حجز محفوظ؛ لم تتغير الفترة الحالية." : order.extensionFollowUp.status === "requested" ? "بانتظار مراجعة بشرية؛ لم تتغير الفترة الحالية." : "قيد المراجعة؛ لم تتغير الفترة الحالية."}</small></div>{order.extensionFollowUp.status === "conflict" ? <Badge tone="danger">تعارض</Badge> : <button type="button" className="button button-outline button-compact" disabled={order.extensionFollowUp.status === "under_review"} onClick={() => onMarkFollowUpUnderReview(order.id, "extension")}>{order.extensionFollowUp.status === "under_review" ? "قيد المراجعة" : "بدء المراجعة"}</button>}</div> : null}<Notice>أي تغيير فعلي في الإلغاء أو المدة يحتاج قرارًا تشغيليًا موثقًا خارج هذا النموذج.</Notice></section> : null}
         {worker ? <section className="panel-card staff-selected-worker"><div className="staff-worker-identity"><Portrait worker={worker} size="small" /><div><span className="eyebrow">ملف العاملـة المختارة</span><h2>{worker.name}</h2><p>{worker.nationality} · {worker.reference} · {worker.experienceYears} سنوات خبرة</p></div><Link href={`/workers/${worker.id}`} className="text-link">الملف العام <Icon name="arrow" size={15} /></Link></div><div className="staff-worker-eligibility"><span><strong>{worker.previouslyAssigned ? "سبق تخصيصها" : "لم يسبق تخصيصها"}</strong><small>{worker.physicalStatus === "with_customer" ? "الحيازة مع العميلة" : worker.physicalStatus === "returned_verified" ? "العودة موثقة" : "لا توجد حيازة سابقة"}</small></span><span><strong>{readinessText(worker.readiness)}</strong><small>يلزم فحص الخدمة والفترة والتعارض قبل التخصيص.</small></span></div>{risk ? <Notice tone="warning">إشارة الخطر تحفظ الحجز المؤكد وتمنع التسليم المتعارض. لا تغيّر حالة هذا الطلب أو الحيازة.</Notice> : null}</section> : null}
       </main>
       <aside className="staff-order-aside">
@@ -445,7 +464,7 @@ function SchedulePage({ state }: { state: DemoState }) {
   const services = state.services.filter((service) => service.category !== "recruitment");
   const selectedServiceId = services.some((service) => service.id === serviceId) ? serviceId : services[0]?.id ?? "";
   const service = services.find((item) => item.id === selectedServiceId);
-  const scheduleAnchor = start || DEMO_DATE;
+  const scheduleAnchor = start || getDemoDate();
   const days = Array.from({ length: 10 }, (_, index) => {
     const date = new Date(scheduleAnchor + "T12:00:00");
     date.setDate(date.getDate() + index);
@@ -475,7 +494,7 @@ function SchedulePage({ state }: { state: DemoState }) {
     <section className="panel-card schedule-panel">
       <div className="schedule-controls">
         <label className="field"><span>الخدمة المطلوبة</span><select value={selectedServiceId} onChange={(event) => { setServiceId(event.target.value); setPage(1); }}>{services.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-        <label className="field"><span>بداية الفترة</span><input type="date" min={DEMO_DATE} value={start} onChange={(event) => setStartDate(event.target.value)} /></label>
+        <label className="field"><span>بداية الفترة</span><input type="date" min={getDemoDate()} value={start} onChange={(event) => setStartDate(event.target.value)} /></label>
         <label className="field"><span>نهاية الفترة</span><input type="date" min={start} value={end} onChange={(event) => { setEnd(event.target.value); setPage(1); }} /></label>
         <label className="field"><span>بحث في السجل</span><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="اسم أو رقم الملف" /></label>
       </div>
@@ -588,17 +607,28 @@ function ServiceEditorModal({ service, onClose, onSave }: {
 
 function PromotionEditorModal({ onClose, onSave }: {
   onClose: () => void;
-  onSave: (input: Pick<Promotion, "title" | "copy" | "kind" | "cta">) => void;
+  onSave: (input: Pick<Promotion, "title" | "copy" | "kind" | "cta"> & Partial<Pick<Promotion, "href" | "imageUrl" | "sortOrder" | "start" | "end">>) => void;
 }) {
   const [title, setTitle] = useState("");
   const [copy, setCopy] = useState("");
   const [kind, setKind] = useState<Promotion["kind"]>("text");
   const [cta, setCta] = useState("استكشاف الخدمات");
-  return <ManageModal title="إضافة محتوى ترويجي" description="شريحة محلية غير منشورة؛ لا يوجد رفع صورة أو نشر خارجي في هذه المعاينة." onClose={onClose}>
-    <form className="manage-form" onSubmit={(event) => { event.preventDefault(); onSave({ title, copy, kind, cta }); }}>
+  const [href, setHref] = useState<Promotion["href"]>("/services");
+  const [imageUrl, setImageUrl] = useState<string>(DEMO_PROMOTION_IMAGES[0]);
+  const [start, setStart] = useState(getDemoDate());
+  const [end, setEnd] = useState(() => { const date = new Date(`${getDemoDate()}T12:00:00.000Z`); date.setUTCDate(date.getUTCDate() + 14); return date.toISOString().slice(0, 10); });
+  const [sortOrder, setSortOrder] = useState("1");
+  const [error, setError] = useState("");
+  return <ManageModal title="إضافة محتوى ترويجي" description="اختيار صورة محلية وترتيب ومدة عرض داخل المعاينة؛ لا يوجد رفع أو نشر خارجي." onClose={onClose}>
+    <form className="manage-form" onSubmit={(event) => { event.preventDefault(); if (end < start) { setError("تاريخ النهاية يسبق تاريخ البداية."); return; } onSave({ title, copy, kind, cta, href, imageUrl, sortOrder: Number(sortOrder), start, end }); }}>
       <label className="field"><span>العنوان</span><input value={title} maxLength={64} onChange={(event) => setTitle(event.target.value)} required /></label>
       <label className="field"><span>النص</span><textarea rows={3} maxLength={120} value={copy} onChange={(event) => setCopy(event.target.value)} /></label>
-      <div className="form-grid-two"><label className="field"><span>نوع الشريحة المعروض</span><select value={kind} onChange={(event) => setKind(event.target.value as Promotion["kind"])}><option value="text">نصية</option><option value="image">صورة، دون رفع ملف</option><option value="mixed">نص وصورة، دون رفع ملف</option></select></label><label className="field"><span>نص الزر</span><input value={cta} maxLength={50} onChange={(event) => setCta(event.target.value)} /></label></div>
+      <div className="form-grid-two"><label className="field"><span>نوع الشريحة</span><select value={kind} onChange={(event) => setKind(event.target.value as Promotion["kind"])}><option value="text">نصية</option><option value="image">صورة فقط</option><option value="mixed">صورة ونص</option></select></label><label className="field"><span>نص الزر</span><input value={cta} maxLength={50} onChange={(event) => setCta(event.target.value)} /></label></div>
+      <div className="form-grid-two"><label className="field"><span>الصورة من مكتبة المعاينة</span><select value={imageUrl} onChange={(event) => setImageUrl(event.target.value)}>{DEMO_PROMOTION_IMAGES.map((image, index) => <option key={image} value={image}>{["مساحة منزلية", "مشاهد الخدمة", "الواجهة الداخلية"][index]}</option>)}</select></label><label className="field"><span>وجهة الزر الداخلية</span><select value={href} onChange={(event) => setHref(event.target.value as Promotion["href"])}><option value="/services">الخدمات</option><option value="/workers">ملفات العاملات</option><option value="/book">بدء الطلب</option></select></label></div>
+      <div className="form-grid-two"><label className="field"><span>تاريخ بدء العرض</span><input type="date" min={getDemoDate()} value={start} onChange={(event) => { setStart(event.target.value); setError(""); }} required /></label><label className="field"><span>تاريخ انتهاء العرض</span><input type="date" min={start || getDemoDate()} value={end} onChange={(event) => { setEnd(event.target.value); setError(""); }} required /></label></div>
+      <label className="field"><span>ترتيب الشريحة</span><input type="number" min="1" step="1" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} required /></label>
+      <div className="promotion-media-preview"><Image src={safeDemoPromotionImage(imageUrl)} alt="معاينة صورة العرض المحددة" fill sizes="(max-width: 640px) 90vw, 420px" /></div>
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">إضافة الشريحة</button></div>
     </form>
   </ManageModal>;
@@ -610,6 +640,7 @@ function CmsPage({ state, onSettingsChange, onToggleService, onCreateService, on
   const [editingService, setEditingService] = useState<ServiceOffering | null>(null);
   const [creatingService, setCreatingService] = useState(false);
   const [creatingPromotion, setCreatingPromotion] = useState(false);
+  const previewPromotion = [...state.promotions].filter((promotion) => promotion.enabled && promotion.start <= getDemoDate() && getDemoDate() <= promotion.end).sort((left, right) => (left.sortOrder ?? 999) - (right.sortOrder ?? 999))[0];
   return <>
     <PageIntro eyebrow="إدارة محتوى الموقع" title="الموقع والعروض الترويجية" description="تغييرات المحتوى تظهر محليًا على الصفحة الرئيسية، ولا تُنشر إلى موقع شركة." side={<button type="button" className="button button-outline" onClick={() => { setSaved(true); onToast("تم تحديث معاينة المحتوى محليًا فقط."); }}>تحديث المعاينة</button>} />
     {saved ? <Notice tone="success">المعاينة محدّثة على هذا الجهاز فقط. لم يتم النشر إلى موقع حقيقي.</Notice> : null}
@@ -626,31 +657,48 @@ function CmsPage({ state, onSettingsChange, onToggleService, onCreateService, on
         {state.services.map((service) => <div className="cms-managed-row" key={service.id}><label className="toggle-row"><span><strong>{service.name}</strong><small>{service.category} · {service.visible ? "ظاهرة" : "مخفية"}</small></span><input type="checkbox" checked={service.visible} onChange={(event) => onToggleService(service.id, event.target.checked)} /></label><div className="row-actions"><button type="button" className="button button-outline button-compact" onClick={() => setEditingService(service)}>تعديل</button><button type="button" className="button button-danger button-compact" disabled={!canDeleteDemoService(state, service.id)} title={canDeleteDemoService(state, service.id) ? "حذف خدمة غير مرتبطة" : "تُخفى الخدمة بدل حذفها لوجود طلبات أو ملفات عاملة مرتبطة"} onClick={() => { if (window.confirm(`حذف الخدمة ${service.name} من المعاينة؟`)) { onDeleteService(service.id); onToast("حُذفت خدمة غير مرتبطة بسجلات."); } }}>حذف</button></div></div>)}
       </section>
       <section className="cms-right">
-        <div className="panel-card"><div className="cms-section-title"><SectionHeading eyebrow="العروض" title="محتوى الترويج" description="تتغير حالة الشرائح ونصوصها محليًا في هذا النموذج." /><button type="button" className="button button-outline button-compact" onClick={() => setCreatingPromotion(true)}>إضافة شريحة</button></div>{state.promotions.map((promotion) => <div className="cms-promotion-row" key={promotion.id}><PromotionEditor promotion={promotion} onUpdate={onUpdatePromotion} /><button type="button" className="button button-danger button-compact" onClick={() => { if (window.confirm(`حذف الشريحة ${promotion.title} من المعاينة؟`)) { onDeletePromotion(promotion.id); onToast("حُذفت الشريحة من المعاينة المحلية."); } }}>حذف الشريحة</button></div>)}<p className="cms-local-hint">لا يُنشر محتوى إلى أي خدمة خارجية، وحقول الصور لا ترفع ملفات.</p></div>
-        <div className="live-preview"><div className="preview-topline"><span>معاينة مباشرة من بيانات العرض</span><span className="live-preview-dot">● غير منشور</span></div><div className="preview-brand"><span className="brand-mark">{state.settings.displayName || "AN"}</span><span>الرئيسية　 الخدمات　 العاملات</span></div><div className="preview-copy"><small>مقدمة الموقع</small><strong>{state.settings.heroTitle || "عنوان الصفحة"}</strong><p>{state.settings.heroCopy || "نص مساند"}</p><button type="button" style={{ backgroundColor: state.settings.primaryColor }}>استعرض الخدمات</button></div><div className="preview-service-list">{state.services.filter((service) => service.visible).slice(0, 3).map((service) => <span key={service.id}>{service.name}</span>)}{!state.services.some((service) => service.visible) ? <span>لا توجد خدمات ظاهرة</span> : null}</div><div className="preview-promotion">{state.promotions.find((promotion) => promotion.enabled) ? <><small>شريحة مفعّلة في المعاينة</small><strong>{state.promotions.find((promotion) => promotion.enabled)?.title}</strong><span>{state.promotions.find((promotion) => promotion.enabled)?.copy}</span></> : <span>لا توجد شريحة ترويجية مفعّلة.</span>}</div><div className="preview-footer">{state.settings.footerCopy}</div></div>
+        <div className="panel-card"><div className="cms-section-title"><SectionHeading eyebrow="العروض" title="محتوى الترويج" description="إدارة ترتيب الشرائح وصورها ومواعيد عرضها، محليًا فقط." /><button type="button" className="button button-outline button-compact" onClick={() => setCreatingPromotion(true)}>إضافة شريحة</button></div>{[...state.promotions].sort((left, right) => (left.sortOrder ?? 999) - (right.sortOrder ?? 999)).map((promotion) => <div className="cms-promotion-row" key={promotion.id}><PromotionEditor promotion={promotion} onUpdate={onUpdatePromotion} /><button type="button" className="button button-danger button-compact" onClick={() => { if (window.confirm(`حذف الشريحة ${promotion.title} من المعاينة؟`)) { onDeletePromotion(promotion.id); onToast("حُذفت الشريحة من المعاينة المحلية."); } }}>حذف الشريحة</button></div>)}<p className="cms-local-hint">الصور اختيار من مكتبة ملفات محلية ثابتة. لا يوجد رفع ملفات أو نشر خارجي.</p></div>
+        <div className="live-preview"><div className="preview-topline"><span>معاينة مباشرة من بيانات العرض</span><span className="live-preview-dot">● غير منشور</span></div><div className="preview-brand"><span className="brand-mark">{state.settings.displayName || "AN"}</span><span>الرئيسية　 الخدمات　 العاملات</span></div><div className="preview-copy"><small>مقدمة الموقع</small><strong>{state.settings.heroTitle || "عنوان الصفحة"}</strong><p>{state.settings.heroCopy || "نص مساند"}</p><button type="button" style={{ backgroundColor: state.settings.primaryColor }}>استعرض الخدمات</button></div><div className="preview-service-list">{state.services.filter((service) => service.visible).slice(0, 3).map((service) => <span key={service.id}>{service.name}</span>)}{!state.services.some((service) => service.visible) ? <span>لا توجد خدمات ظاهرة</span> : null}</div><div className="preview-promotion">{previewPromotion ? <><small>الشريحة النشطة · الترتيب {previewPromotion.sortOrder ?? "—"}</small><strong>{previewPromotion.title}</strong><span>{previewPromotion.kind === "image" ? "شريحة صورة" : previewPromotion.copy}</span><small>{previewPromotion.start} — {previewPromotion.end}</small></> : <span>لا توجد شريحة نشطة ضمن التاريخ الحالي.</span>}</div><div className="preview-footer">{state.settings.footerCopy}</div></div>
       </section>
     </div>
     {creatingService ? <ServiceEditorModal onClose={() => setCreatingService(false)} onSave={(input) => { onCreateService(input); setCreatingService(false); onToast("أُضيفت خدمة إلى المعاينة المحلية."); }} /> : null}
     {editingService ? <ServiceEditorModal service={editingService} onClose={() => setEditingService(null)} onSave={(input) => { onUpdateService(editingService.id, input); setEditingService(null); onToast("حُفظت تغييرات الخدمة محليًا."); }} /> : null}
-    {creatingPromotion ? <PromotionEditorModal onClose={() => setCreatingPromotion(false)} onSave={(input) => { onCreatePromotion(input); setCreatingPromotion(false); onToast("أُضيفت شريحة غير منشورة إلى المعاينة."); }} /> : null}
+    {creatingPromotion ? <PromotionEditorModal onClose={() => setCreatingPromotion(false)} onSave={(input) => { onCreatePromotion({ ...input, sortOrder: state.promotions.length + 1 }); setCreatingPromotion(false); onToast("أُضيفت شريحة غير منشورة إلى المعاينة."); }} /> : null}
   </>;
 }
 
 function PromotionEditor({ promotion, onUpdate }: { promotion: Promotion; onUpdate: (id: string, changes: Partial<Promotion>) => void }) {
-  return <article className="promotion-editor"><div className="promotion-editor-head"><div><span className="micro-label">{promotion.kind === "text" ? "نصي" : promotion.kind === "image" ? "صورة" : "نص وصورة"} · {promotion.start} — {promotion.end}</span><strong>{promotion.title}</strong></div><input aria-label={`تفعيل ${promotion.title} في المعاينة`} type="checkbox" checked={promotion.enabled} onChange={(event) => onUpdate(promotion.id, { enabled: event.target.checked })} /></div><label className="field"><span>العنوان</span><input value={promotion.title} maxLength={64} onChange={(event) => onUpdate(promotion.id, { title: event.target.value })} /></label><label className="field"><span>النص</span><input value={promotion.copy} maxLength={120} onChange={(event) => onUpdate(promotion.id, { copy: event.target.value })} /></label><label className="field"><span>نص الزر</span><input value={promotion.cta} maxLength={50} onChange={(event) => onUpdate(promotion.id, { cta: event.target.value })} /></label></article>;
+  const today = getDemoDate();
+  const scheduleLabel = !promotion.enabled ? "متوقفة" : promotion.start > today ? "مجدولة" : promotion.end < today ? "انتهت" : "ظاهرة الآن";
+  return <article className="promotion-editor"><div className="promotion-editor-head"><div><span className="micro-label">{promotion.kind === "text" ? "نص" : promotion.kind === "image" ? "صورة" : "صورة ونص"} · الترتيب {promotion.sortOrder ?? "—"} · {scheduleLabel}</span><strong>{promotion.title}</strong></div><input aria-label={`تفعيل ${promotion.title} في المعاينة`} type="checkbox" checked={promotion.enabled} onChange={(event) => onUpdate(promotion.id, { enabled: event.target.checked })} /></div>
+    <div className="promotion-editor-preview"><Image src={safeDemoPromotionImage(promotion.imageUrl)} alt="معاينة صورة الشريحة" fill sizes="(max-width: 640px) 90vw, 360px" /><span>{promotion.kind === "image" ? "صورة فقط" : promotion.title}</span></div>
+    <label className="field"><span>العنوان</span><input value={promotion.title} maxLength={64} onChange={(event) => onUpdate(promotion.id, { title: event.target.value })} /></label>
+    {promotion.kind !== "image" ? <label className="field"><span>النص</span><input value={promotion.copy} maxLength={120} onChange={(event) => onUpdate(promotion.id, { copy: event.target.value })} /></label> : null}
+    <div className="form-grid-two"><label className="field"><span>الصورة المحلية</span><select value={safeDemoPromotionImage(promotion.imageUrl)} onChange={(event) => onUpdate(promotion.id, { imageUrl: event.target.value })}>{DEMO_PROMOTION_IMAGES.map((image, index) => <option key={image} value={image}>{["مساحة منزلية", "مشاهد الخدمة", "الواجهة الداخلية"][index]}</option>)}</select></label><label className="field"><span>وجهة الزر الداخلية</span><select value={promotion.href ?? "/services"} onChange={(event) => onUpdate(promotion.id, { href: event.target.value as Promotion["href"] })}><option value="/services">الخدمات</option><option value="/workers">ملفات العاملات</option><option value="/book">بدء الطلب</option></select></label></div>
+    <label className="field"><span>نص الزر</span><input value={promotion.cta} maxLength={50} onChange={(event) => onUpdate(promotion.id, { cta: event.target.value })} /></label>
+    <div className="form-grid-two"><label className="field"><span>بداية العرض</span><input type="date" min={today} value={promotion.start} onChange={(event) => onUpdate(promotion.id, { start: event.target.value, end: promotion.end < event.target.value ? event.target.value : promotion.end })} /></label><label className="field"><span>نهاية العرض</span><input type="date" min={promotion.start} value={promotion.end} onChange={(event) => onUpdate(promotion.id, { end: event.target.value })} /></label></div>
+    <label className="field"><span>ترتيب الظهور</span><input type="number" min="1" step="1" value={promotion.sortOrder ?? 1} onChange={(event) => onUpdate(promotion.id, { sortOrder: Number(event.target.value) })} /></label>
+  </article>;
 }
 
 function OwnerPage({ state }: { state: DemoState }) {
   const [period, setPeriod] = useState("all");
-  const periodOrders = state.orders.filter((order) => {
-    if (period === "december") return order.periodStart.startsWith("2026-12");
-    if (period === "week") return order.periodStart >= "2026-12-18" && order.periodStart <= "2026-12-25";
-    return true;
-  });
+  const today = getDemoDate();
+  const [eligibilityServiceId, setEligibilityServiceId] = useState(state.services.find((service) => service.category === "monthly")?.id ?? state.services.find((service) => service.category !== "recruitment")?.id ?? "");
+  const month = new Date(`${today}T12:00:00.000Z`);
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const monthEnd = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+  const weekEndDate = new Date(`${today}T12:00:00.000Z`);
+  weekEndDate.setUTCDate(weekEndDate.getUTCDate() + 6);
+  const weekEnd = weekEndDate.toISOString().slice(0, 10);
+  const dateRange = period === "month" ? { start: monthStart, end: monthEnd } : period === "week" ? { start: today, end: weekEnd } : undefined;
+  const periodOrders = state.orders.filter((order) => !dateRange || Boolean(order.periodStart && order.periodEnd && order.periodStart <= dateRange.end && order.periodEnd >= dateRange.start));
   const submitted = periodOrders.filter((order) => order.status === "submitted" || order.status === "under_review").length;
   const active = periodOrders.filter((order) => order.assignmentStatus === "active").length;
-  const overdue = state.workers.filter((worker) => worker.activeAssignment?.overdue).length;
-  const pendingReturns = state.returnTasks.filter((task) => task.status === "pending").length;
+  const eligibilityEnd = new Date(`${today}T12:00:00.000Z`);
+  eligibilityEnd.setUTCDate(eligibilityEnd.getUTCDate() + 29);
+  const eligibilityEndDate = eligibilityEnd.toISOString().slice(0, 10);
+  const metrics = getDemoDashboardMetrics(state, eligibilityServiceId, today, eligibilityEndDate, today);
   const reservationsAtRisk = periodOrders.filter((order) => orderRisk(order, state));
   const recentOrders = periodOrders.slice(0, 5);
   const paymentCounts = {
@@ -658,26 +706,26 @@ function OwnerPage({ state }: { state: DemoState }) {
     pending: periodOrders.filter((order) => order.paymentStatus === "pending").length,
     notStarted: periodOrders.filter((order) => order.paymentStatus === "not_started").length,
   };
-  const serviceBreakdown = state.services.map((service) => ({
-    id: service.id,
-    name: service.name,
-    count: periodOrders.filter((order) => order.serviceId === service.id).length,
-  })).filter((item) => item.count > 0);
+  const serviceBreakdown = state.services.map((service) => ({ id: service.id, name: service.name, count: periodOrders.filter((order) => order.serviceId === service.id).length })).filter((item) => item.count > 0);
   const maxServiceCount = Math.max(1, ...serviceBreakdown.map((item) => item.count));
-  const periodLabel = period === "week" ? "من 18 إلى 25 ديسمبر 2026" : period === "december" ? "ديسمبر 2026" : "جميع الفترات المعروضة";
+  const monthLabel = new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { month: "long", year: "numeric" }).format(month);
+  const periodLabel = period === "week" ? `${formatDemoDate(today)} – ${formatDemoDate(weekEnd)}` : period === "month" ? monthLabel : "جميع الفترات المسجلة";
+  const stageLabels: Record<RequestStatus, string> = { submitted: "وصل", under_review: "قيد المراجعة", approved: "تمت المراجعة", active: "نشط", finished: "منتهٍ", cancelled: "ملغي" };
   return (
     <main className="owner-dashboard">
-      <header className="owner-welcome-band"><div><span className="eyebrow">نظرة تنفيذية · بيانات العرض</span><h1>قرارات واضحة تبدأ من الحالة الفعلية</h1><p>متابعة الطلبات والتشغيل والالتزامات، مع إبقاء كل حالة منفصلة.</p></div><div className="owner-range-control"><label htmlFor="owner-period">حسب بداية فترة الخدمة</label><select id="owner-period" value={period} onChange={(event) => setPeriod(event.target.value)}><option value="all">جميع الفترات</option><option value="december">ديسمبر 2026</option><option value="week">18–25 ديسمبر 2026</option></select></div></header>
-      <div className="metric-grid owner-kpis"><MetricCard label="طلبات بانتظار المراجعة" value={submitted} note={periodLabel} icon="file" /><MetricCard label="تخصيصات جارية" value={active} note="حيازة فعلية مسجلة ضمن الفترة" icon="users" tone="sand" /><MetricCard label="ملفات القوى العاملة" value={state.workers.length} note="الجاهزية تُراجع لكل خدمة وفترة" icon="users" /><MetricCard label="عودات متأخرة" value={overdue} note="حالات حالية تحتاج متابعة" icon="warning" tone="dark" /></div>
+      <header className="owner-welcome-band"><div><span className="eyebrow">نظرة تنفيذية · بيانات العرض</span><h1>قرارات واضحة تبدأ من الحالة الفعلية</h1><p>المؤشرات مرتبطة بالسجلات المحلية، ولا تمثل حسابات مالية أو تشغيلًا حيًا.</p></div><div className="owner-range-control"><label htmlFor="owner-period">نطاق الطلبات حسب فترة الخدمة</label><select id="owner-period" value={period} onChange={(event) => setPeriod(event.target.value)}><option value="all">جميع الفترات</option><option value="month">الشهر الحالي · {monthLabel}</option><option value="week">الأيام السبعة القادمة</option></select><label htmlFor="owner-service">فحص الأهلية لمدة 30 يومًا</label><select id="owner-service" value={eligibilityServiceId} onChange={(event) => setEligibilityServiceId(event.target.value)}>{state.services.filter((service) => service.visible && service.category !== "recruitment").map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></div></header>
+      <div className="metric-grid owner-kpis"><MetricCard label="طلبات بانتظار المراجعة" value={submitted} note={periodLabel} icon="file" /><MetricCard label="تخصيصات فعلية" value={active} note="ضمن نطاق الطلبات المحدد" icon="users" tone="sand" /><MetricCard label="أهلية مبدئية" value={metrics.eligibleWorkers} note={`${serviceName(state, eligibilityServiceId)} · ${formatDemoDate(today)} – ${formatDemoDate(eligibilityEndDate)}`} icon="check" /><MetricCard label="عودات متأخرة" value={metrics.overdueAssignments} note="حسب موعد العودة المسجل وتاريخ اليوم" icon="warning" tone="dark" /><MetricCard label="حجوزات معرّضة للخطر" value={reservationsAtRisk.length} note="الحجز محفوظ والتسليم المتعارض متوقف" icon="warning" tone="sand" /></div>
+      <section className="owner-stage-summary"><div className="panel-heading"><div><span className="eyebrow">تدفق الطلبات</span><h2>السجلات حسب المرحلة</h2><p>{periodLabel} · الطلب والعقد والدفع والتسليم حقائق منفصلة.</p></div><Badge>{periodOrders.length} طلب</Badge></div><div className="owner-stage-grid">{(Object.keys(stageLabels) as RequestStatus[]).map((status) => <div key={status}><strong>{periodOrders.filter((order) => order.status === status).length}</strong><span>{stageLabels[status]}</span></div>)}</div></section>
       <div className="executive-insight-grid">
         <section className="panel-card executive-service-panel"><div className="panel-heading"><div><span className="eyebrow">توزيع الطلبات</span><h2>حسب الخدمة</h2><p>عدد السجلات في بيانات العرض، وليس إيرادًا أو طلبًا مؤكدًا.</p></div><Badge>{periodOrders.length} سجل</Badge></div>{serviceBreakdown.length ? <div className="executive-bars" role="img" aria-label={`توزيع ${periodOrders.length} سجلات طلب حسب الخدمة`}>{serviceBreakdown.map((service) => <div className="executive-bar-row" key={service.id}><span>{service.name}</span><div className="executive-bar-track"><i style={{ width: `${(service.count / maxServiceCount) * 100}%` }} /></div><strong>{service.count}</strong></div>)}</div> : <EmptyState title="لا توجد طلبات في هذه الفترة" description="اختاري فترة أخرى لعرض السجلات المتاحة." />}</section>
-        <section className="panel-card executive-finance-panel"><div className="panel-heading"><div><span className="eyebrow">حالة مالية محدودة</span><h2>حالات الدفع المسجلة</h2></div><Icon name="wallet" /></div><div className="executive-finance-list"><div><span>تم التحصيل</span><strong>{paymentCounts.received}</strong></div><div><span>قيد المعالجة</span><strong>{paymentCounts.pending}</strong></div><div><span>لم يبدأ</span><strong>{paymentCounts.notStarted}</strong></div></div><Notice>هذه سجلات نموذجية محلية. لا توجد بوابة دفع أو تحصيل مالي متصل، ولا تشمل بيانات العرض سجل مصروفات.</Notice></section>
+        <section className="panel-card executive-finance-panel"><div className="panel-heading"><div><span className="eyebrow">حالة مالية محدودة</span><h2>حالات الدفع المسجلة</h2></div><Icon name="wallet" /></div><div className="executive-finance-list"><div><span>موسوم كمدفوع في البيانات</span><strong>{paymentCounts.received}</strong></div><div><span>قيد المعالجة في البيانات</span><strong>{paymentCounts.pending}</strong></div><div><span>لم يبدأ</span><strong>{paymentCounts.notStarted}</strong></div></div><Notice>هذه سجلات نموذجية محلية؛ الوسم لا يثبت تحصيلًا حقيقيًا. لا توجد بوابة دفع أو سجل مصروفات أو ربح.</Notice></section>
       </div>
       <div className="owner-dashboard-grid">
         <section className="panel-card owner-recent-panel"><div className="panel-heading"><div><span className="eyebrow">{periodLabel}</span><h2>الطلبات والالتزامات</h2></div><Link href="/demo/orders" className="text-link">سجل الطلبات <Icon name="arrow" size={15} /></Link></div>{recentOrders.length ? <div className="owner-recent-list">{recentOrders.map((order) => <Link href={"/demo/orders/" + order.id} className="owner-recent-row" key={order.id}><span className="order-id-mark"><Icon name="file" /></span><span><strong>{order.customerName}</strong><small>{order.id} · {serviceName(state, order.serviceId)}</small></span><Badge tone={orderRisk(order, state) ? "danger" : order.status === "active" ? "warning" : "neutral"}>{orderRisk(order, state) ? "مخاطرة تشغيلية" : requestText(order.status)}</Badge><Icon name="chevron" size={16} /></Link>)}</div> : <EmptyState title="لا توجد سجلات للفترة" description="غيّري الفترة لرؤية طلبات العرض." />}</section>
-        <aside className="owner-action-panel"><span className="eyebrow">قرارات تحتاج متابعة</span><h2>التزامات لا تُغلق تلقائيًا</h2><div className="owner-action-counts"><Link href="/demo/returns"><span>{pendingReturns}</span><strong>طلبات عودة بانتظار تحقق الاستلام</strong><Icon name="arrow" size={15} /></Link><Link href="/demo/orders"><span>{reservationsAtRisk.length}</span><strong>حجوزات مستقبلية محفوظة مع إشارة مخاطرة</strong><Icon name="arrow" size={15} /></Link><Link href="/demo/schedule"><span>{overdue}</span><strong>حالات حيازة متأخرة</strong><Icon name="arrow" size={15} /></Link></div>{reservationsAtRisk.length ? <Notice tone="warning">يبقى الحجز المؤكد محفوظًا، ويتوقف التسليم المتعارض حتى إثبات العودة الفعلية ومراجعة الجاهزية.</Notice> : null}</aside>
+        <aside className="owner-action-panel"><span className="eyebrow">مهام تحتاج متابعة</span><h2>التزامات لا تُغلق تلقائيًا</h2><div className="owner-action-counts"><Link href="/demo/returns"><span>{metrics.pendingReturns}</span><strong>طلبات عودة بانتظار تحقق الاستلام</strong><Icon name="arrow" size={15} /></Link><Link href="/demo/orders"><span>{metrics.riskReservations}</span><strong>حجوزات محفوظة مع إشارة مخاطرة</strong><Icon name="arrow" size={15} /></Link><Link href="/demo/workforce"><span>{metrics.readinessPending}</span><strong>ملفات عودة تنتظر مراجعة الجاهزية</strong><Icon name="arrow" size={15} /></Link><Link href="/demo/operations"><span>{metrics.documentReviewsDue}</span><strong>تواريخ وثائق العينة خلال 30 يومًا</strong><Icon name="arrow" size={15} /></Link><Link href="/demo/support"><span>{metrics.openSupport}</span><strong>محادثات دعم مفتوحة</strong><Icon name="arrow" size={15} /></Link></div>{reservationsAtRisk.length ? <Notice tone="warning">يبقى الحجز المؤكد محفوظًا، ويتوقف التسليم المتعارض حتى إثبات العودة الفعلية ومراجعة الجاهزية.</Notice> : null}</aside>
       </div>
       <section className="owner-management-section"><div className="panel-heading"><div><span className="eyebrow">إدارة الشركة</span><h2>الوصول إلى المساحات</h2></div></div><div className="owner-shortcut-grid"><Link href="/demo/operations"><span className="owner-shortcut-icon"><Icon name="grid" /></span><strong>العمليات</strong><small>قائمة المهام اليومية</small><Icon name="arrow" /></Link><Link href="/demo/workforce"><span className="owner-shortcut-icon"><Icon name="users" /></span><strong>القوى العاملة</strong><small>المهارات والجاهزية</small><Icon name="arrow" /></Link><Link href="/demo/schedule"><span className="owner-shortcut-icon"><Icon name="calendar" /></span><strong>الجدولة</strong><small>الفترات والتعارضات</small><Icon name="arrow" /></Link><Link href="/demo/finance"><span className="owner-shortcut-icon"><Icon name="wallet" /></span><strong>المالية</strong><small>مراجعة السجلات</small><Icon name="arrow" /></Link><Link href="/demo/contracts"><span className="owner-shortcut-icon"><Icon name="file" /></span><strong>العقود</strong><small>المستندات والحالات</small><Icon name="arrow" /></Link><Link href="/demo/cms"><span className="owner-shortcut-icon"><Icon name="sparkle" /></span><strong>المحتوى والهوية</strong><small>إعدادات الموقع</small><Icon name="arrow" /></Link></div></section>
+      <p className="owner-evidence-note">أساس المؤشرات: {periodLabel}، وتاريخ الحالة {formatDemoDate(today)}. بيانات العرض اصطناعية ومحفوظة محليًا.</p>
     </main>
   );
 }

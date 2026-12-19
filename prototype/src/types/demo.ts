@@ -12,6 +12,8 @@ export type ContractStatus = "draft" | "issued" | "approved" | "expired" | "none
 export type PaymentStatus = "not_started" | "pending" | "paid" | "failed";
 export type PaymentSimulationStatus = "not_started" | "previewed";
 export type PaymentMethod = "mada" | "visa" | "apple_pay";
+export type ServiceDurationUnit = "hour" | "day" | "week" | "month" | "year";
+export type FollowUpStatus = "requested" | "under_review";
 export type DeliveryStatus = "not_scheduled" | "scheduled";
 export type HandoverStatus = "not_handed_over" | "handed_over";
 export type AssignmentStatus = "not_assigned" | "planned" | "active" | "ended";
@@ -109,6 +111,16 @@ export interface DemoOrder {
   requestedWorkerId?: string;
   periodStart: string;
   periodEnd: string;
+  durationAmount?: number;
+  durationUnit?: ServiceDurationUnit;
+  serviceStartTime?: string;
+  serviceAddress?: string;
+  handoverDate?: string;
+  handoverTime?: string;
+  returnAppointmentDate?: string;
+  returnAppointmentTime?: string;
+  cancellationFollowUp?: { status: FollowUpStatus; note: string };
+  extensionFollowUp?: { requestedEnd: string; status: FollowUpStatus | "conflict" };
   status: RequestStatus;
   contractStatus: ContractStatus;
   paymentStatus: PaymentStatus;
@@ -145,6 +157,17 @@ export interface Promotion {
   start: string;
   end: string;
   cta: string;
+  href?: "/services" | "/workers" | "/book";
+  imageUrl?: string;
+  sortOrder?: number;
+}
+
+export interface DemoDocumentReview {
+  id: string;
+  workerId: string;
+  label: string;
+  reviewDate: string;
+  status: "pending" | "reviewed";
 }
 
 export interface SiteSettings {
@@ -157,6 +180,7 @@ export interface SiteSettings {
 
 export interface DemoState {
   schemaVersion?: number;
+  demoDate?: string;
   role: DemoRole;
   signedIn: boolean;
   currentCustomerId?: string;
@@ -170,6 +194,7 @@ export interface DemoState {
   promotions: Promotion[];
   settings: SiteSettings;
   supportConversations: DemoSupportConversation[];
+  documentReviews?: DemoDocumentReview[];
 }
 
 export interface EligibilityResult {
