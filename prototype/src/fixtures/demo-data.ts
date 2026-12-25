@@ -536,7 +536,7 @@ export const initialPromotions: Promotion[] = [
     end: "2027-01-15",
     cta: "عرض الملفات",
     href: "/workers",
-    imageUrl: "/demo-assets/service-scenes.jpg",
+    imageUrl: "/demo-assets/campaign-banner-wide.png",
     sortOrder: 2,
   },
   {

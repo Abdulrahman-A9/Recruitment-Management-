@@ -108,7 +108,7 @@ function HomePage({ state }: { state: DemoState }) {
   const featuredWorkers = state.workers.filter((worker) => !worker.archived).slice(0, 3);
   const campaignImages = [
     { src: "/demo-assets/services-hero.jpg", alt: "مساحة منزلية هادئة ومهيأة للحياة اليومية" },
-    { src: "/demo-assets/service-scenes.jpg", alt: "تفاصيل منزلية من الجلسة والعناية بالملابس وتحضير الطعام" },
+    { src: "/demo-assets/campaign-banner-wide.png", alt: "إعلان تصويري عريض لخدمة منزلية في مساحة معيشة سعودية" },
     { src: "/demo-assets/hero-interior.jpg", alt: "عاملة منزلية في مساحة معيشة دافئة" },
   ];
   const fallbackCampaigns = [
@@ -163,7 +163,7 @@ function HomePage({ state }: { state: DemoState }) {
       </section>
 
       <section
-        className="campaign-rotator page-container"
+        className={`campaign-rotator page-container ${currentPromotion?.kind === "image" ? "campaign-rotator-image-only" : ""}`}
         aria-label="العروض والخدمات"
         aria-roledescription="عارض ترويجي"
         onPointerEnter={() => setIsHoveringCampaign(true)}
@@ -181,7 +181,7 @@ function HomePage({ state }: { state: DemoState }) {
                 src={slide.image.src}
                 alt=""
                 fill
-                sizes="(max-width: 640px) 100vw, (max-width: 1120px) 80vw, 620px"
+                sizes="(max-width: 720px) calc(100vw - 32px), (max-width: 1456px) calc(100vw - 64px), min(2160px, calc(100vw - 64px))"
                 className={`campaign-image ${index === activeCampaignIndex ? "campaign-image-active" : ""}`}
                 priority={index === 0}
               />

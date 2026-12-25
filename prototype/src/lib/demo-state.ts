@@ -19,6 +19,7 @@ export const DEMO_PROMOTION_IMAGES = [
   "/demo-assets/services-hero.jpg",
   "/demo-assets/service-scenes.jpg",
   "/demo-assets/hero-interior.jpg",
+  "/demo-assets/campaign-banner-wide.png",
 ] as const;
 
 export function safeDemoPromotionImage(imageUrl?: string) {
