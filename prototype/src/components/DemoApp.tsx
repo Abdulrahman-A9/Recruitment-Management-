@@ -7,6 +7,7 @@ import { AdminRoute } from "@/components/AdminPages";
 import { PublicRoute } from "@/components/PublicPages";
 import { createInitialState } from "@/fixtures/demo-data";
 import {
+  addRecruitmentProgressUpdate,
   createDemoCustomerAccount,
   createDemoOrderForCustomer,
   createDemoPromotion,
@@ -84,6 +85,7 @@ const sideLinks = [
   { href: "/demo/operations", label: "نظرة عامة", icon: "grid" },
   { href: "/demo/manager", label: "لوحة المدير", icon: "grid" },
   { href: "/demo/orders", label: "الطلبات", icon: "file" },
+  { href: "/demo/recruitment", label: "متابعة الاستقدام", icon: "file" },
   { href: "/demo/schedule", label: "الجدولة", icon: "calendar" },
   { href: "/demo/workforce", label: "القوى العاملة", icon: "users" },
   { href: "/demo/returns", label: "العودة والتحقق", icon: "shield" },
@@ -185,7 +187,7 @@ export function DemoApp() {
     return () => window.cancelAnimationFrame(frame);
   }, [isAdmin, pathname, state.role]);
 
-  const handleSubmitRequest = (input: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; note: string; customerName: string; customerContact: string; paymentMethod?: PaymentMethod; durationAmount?: number; serviceStartTime?: string; serviceAddress?: string; handoverDate?: string; handoverTime?: string; returnAppointmentDate?: string; returnAppointmentTime?: string }) => {
+  const handleSubmitRequest = (input: { serviceId: string; workerId?: string; countryPreference?: string; periodStart: string; periodEnd: string; note: string; customerName: string; customerContact: string; paymentMethod?: PaymentMethod; durationAmount?: number; serviceStartTime?: string; serviceAddress?: string; handoverDate?: string; handoverTime?: string; returnAppointmentDate?: string; returnAppointmentTime?: string }) => {
     const requestState = { ...state, role: "customer" as const, signedIn: true };
     const nextState = submitDemoRequest(requestState, input);
     const createdOrder = nextState.orders[0];
@@ -279,11 +281,12 @@ export function DemoApp() {
             </div>
             <div className="admin-topline-actions"><label className="admin-role-switch"><span className="sr-only">معاينة الدور؛ لا تطبق صلاحيات فعلية</span><select value={roleOptions.some((role) => role.value === state.role && !["visitor", "customer"].includes(role.value)) ? state.role : "operations"} onChange={(event) => changeRoleFromHeader(event.target.value as DemoRole)} aria-label="معاينة الدور؛ لا تطبق صلاحيات فعلية">{roleOptions.filter((role) => !["visitor", "customer"].includes(role.value)).map((role) => <option value={role.value} key={role.value}>{role.label}</option>)}</select></label><span className="saved-indicator"><i /> محفوظ على هذا الجهاز</span><button type="button" className="reset-demo-button" onClick={reset}><Icon name="reset" size={14} /> إعادة تعيين</button><Link href="/" className="view-site-link"><Icon name="home" size={15} /> الموقع</Link></div>
           </header>
-          <aside id="admin-navigation" className={`admin-sidebar ${mobileNavOpen ? "admin-sidebar-open" : ""}`} role={mobileNavOpen ? "dialog" : undefined} aria-modal={mobileNavOpen || undefined} aria-label="التنقل في مساحة الشركة"><div className="sidebar-company"><span className="brand-mark">{state.settings.displayName || "AN"}</span><div><strong>إدارة الشركة</strong><small>مساحة العمل</small></div><button type="button" className="sidebar-menu-close" onClick={() => setMobileNavState({ path: pathname, open: false })} aria-label="إغلاق القائمة"><Icon name="close" /></button></div><div className="sidebar-label">العمليات</div><nav className="sidebar-links">{sideLinks.slice(0, 6).map((item) => { const active = pathname === item.href || item.href === "/demo/orders" && pathname.startsWith("/demo/orders/"); return <Link href={item.href} aria-current={active ? "page" : undefined} className={active ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span>{item.href === "/demo/returns" && state.returnTasks.some((task) => task.status === "pending") ? <small>{state.returnTasks.filter((task) => task.status === "pending").length}</small> : null}</Link>; })}<span className="sidebar-label sidebar-label-spaced">الإدارة</span>{sideLinks.slice(6).map((item) => <Link href={item.href} aria-current={pathname === item.href ? "page" : undefined} className={pathname === item.href ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span></Link>)}</nav><div className="sidebar-bottom"><div className="sidebar-avatar">{state.role === "owner" ? "م" : roleName.slice(0, 1)}</div><div><strong>{roleName}</strong><small>معاينة محلية فقط · ليست صلاحيات فعلية</small></div></div></aside>
+          <aside id="admin-navigation" className={`admin-sidebar ${mobileNavOpen ? "admin-sidebar-open" : ""}`} role={mobileNavOpen ? "dialog" : undefined} aria-modal={mobileNavOpen || undefined} aria-label="التنقل في مساحة الشركة"><div className="sidebar-company"><span className="brand-mark">{state.settings.displayName || "AN"}</span><div><strong>إدارة الشركة</strong><small>مساحة العمل</small></div><button type="button" className="sidebar-menu-close" onClick={() => setMobileNavState({ path: pathname, open: false })} aria-label="إغلاق القائمة"><Icon name="close" /></button></div><div className="sidebar-label">العمليات</div><nav className="sidebar-links">{sideLinks.slice(0, 7).map((item) => { const active = pathname === item.href || item.href === "/demo/orders" && pathname.startsWith("/demo/orders/"); const pendingRecruitment = state.orders.filter((order) => order.status === "submitted" && state.services.some((service) => service.id === order.serviceId && service.category === "recruitment")).length; return <Link href={item.href} aria-current={active ? "page" : undefined} className={active ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span>{item.href === "/demo/returns" && state.returnTasks.some((task) => task.status === "pending") ? <small>{state.returnTasks.filter((task) => task.status === "pending").length}</small> : item.href === "/demo/recruitment" && pendingRecruitment ? <small>{pendingRecruitment}</small> : null}</Link>; })}<span className="sidebar-label sidebar-label-spaced">الإدارة</span>{sideLinks.slice(7).map((item) => <Link href={item.href} aria-current={pathname === item.href ? "page" : undefined} className={pathname === item.href ? "sidebar-link sidebar-link-active" : "sidebar-link"} key={item.href}><Icon name={item.icon} size={17} /><span>{item.label}</span></Link>)}</nav><div className="sidebar-bottom"><div className="sidebar-avatar">{state.role === "owner" ? "م" : roleName.slice(0, 1)}</div><div><strong>{roleName}</strong><small>معاينة محلية فقط · ليست صلاحيات فعلية</small></div></div></aside>
           <main className="admin-main"><div className="admin-page-content"><AdminRoute
             path={pathname}
             state={state}
             onUpdateOrderStatus={(orderId, status) => setState((current) => updateOrderStatus(current, orderId, status))}
+            onAddRecruitmentProgressUpdate={(orderId, input) => setState((current) => addRecruitmentProgressUpdate(current, orderId, input))}
             onAssignWorker={(orderId, workerId) => setState((current) => planDemoAssignment(current, orderId, workerId))}
             onCreateOrderForCustomer={(input) => setState((current) => createDemoOrderForCustomer(current, input))}
             onUpdateOrderRequest={(orderId, changes) => setState((current) => updateDemoOrderRequest(current, orderId, changes))}

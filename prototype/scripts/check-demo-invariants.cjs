@@ -22,6 +22,7 @@ require.extensions[".ts"] = (module, filename) => {
 
 const { createInitialState, DEMO_BASE_DATE, DEMO_DATE, getDemoDate } = require("../src/fixtures/demo-data.ts");
 const {
+  addRecruitmentProgressUpdate,
   calculateServicePeriod,
   checkWorkerEligibility,
   clearOperationalReadiness,
@@ -45,6 +46,7 @@ const {
   updateDemoStaffMember,
   updateDemoPromotion,
   updateDemoOrderRequest,
+  updateOrderStatus,
   validateBookingAppointments,
 } = require("../src/lib/demo-state.ts");
 
@@ -150,6 +152,42 @@ assert.equal(calculateServicePeriod("daily", "2026-02-30", 1), null, "invalid ca
 assert.equal(calculateServicePeriod("daily", today, 0), null, "zero duration is rejected");
 assert.equal(calculateServicePeriod("daily", today, Number.MAX_SAFE_INTEGER), null, "dates outside the supported calendar range fail closed");
 assert.equal(calculateServicePeriod("monthly", today, Number.MAX_SAFE_INTEGER), null, "unsafe month arithmetic fails closed");
+
+const recruitmentInput = {
+  serviceId: "recruitment",
+  periodStart: "",
+  periodEnd: "",
+  countryPreference: "الفلبين",
+  note: "Synthetic recruitment request",
+  customerName: "Synthetic Recruitment Customer",
+  customerContact: "05500000004",
+};
+assert.strictEqual(submitDemoRequest(initial, { ...recruitmentInput, countryPreference: " " }), initial, "recruitment requests require a country preference");
+const recruitmentSubmitted = submitDemoRequest(initial, recruitmentInput);
+assertChanged(recruitmentSubmitted, initial, "a valid recruitment request is recorded in local state");
+const recruitmentCase = recruitmentSubmitted.orders[0];
+assert.equal(recruitmentCase.countryPreference, "الفلبين", "the preferred country is retained on the recruitment case");
+assert.equal(recruitmentCase.periodStart, "", "recruitment requests do not acquire rental periods");
+assert.equal(recruitmentCase.recruitmentUpdates.length, 1, "the customer can see an initial received update");
+const recruitmentReviewStarted = updateOrderStatus(recruitmentSubmitted, recruitmentCase.id, "under_review");
+assert.equal(recruitmentReviewStarted.orders[0].status, "under_review");
+assert.equal(recruitmentReviewStarted.orders[0].recruitmentUpdates.length, 2, "starting recruitment review adds a customer-visible status update");
+const recruitmentCustomUpdate = addRecruitmentProgressUpdate(recruitmentReviewStarted, recruitmentCase.id, { title: "معلومة جديدة", message: "تحديث اصطناعي قابل للمشاركة مع العميل." });
+assert.equal(recruitmentCustomUpdate.orders[0].recruitmentUpdates.length, 3, "staff-authored updates append to the same recruitment timeline");
+assert.equal(recruitmentCustomUpdate.orders[0].status, "under_review", "a progress note does not silently change request status");
+assert.equal(recruitmentCustomUpdate.orders[0].contractStatus, "none", "progress updates do not create contract state");
+assert.equal(recruitmentCustomUpdate.orders[0].paymentStatus, "not_started", "progress updates do not create payment state");
+assert.strictEqual(addRecruitmentProgressUpdate(recruitmentCustomUpdate, recruitmentCase.id, { title: " ", message: "missing title" }), recruitmentCustomUpdate, "empty progress titles are rejected");
+assert.strictEqual(addRecruitmentProgressUpdate(initial, "AN-2501", { title: "معلومة", message: "ليس طلب استقدام" }), initial, "recruitment updates cannot be attached to rental requests");
+const staffRecruitment = createDemoOrderForCustomer(initial, { customerId: initial.customers.find((customer) => !customer.archived).id, serviceId: "recruitment", countryPreference: "كينيا", periodStart: "", periodEnd: "", note: "Synthetic staff-created recruitment request" });
+assertChanged(staffRecruitment, initial, "staff can add a recruitment request for an existing customer");
+assert.equal(staffRecruitment.orders[0].countryPreference, "كينيا");
+assert.strictEqual(createDemoOrderForCustomer(initial, { customerId: initial.customers.find((customer) => !customer.archived).id, serviceId: "recruitment", periodStart: "", periodEnd: "", note: "missing country" }), initial, "staff cannot create a recruitment request without its country preference");
+const fixtureRecruitment = initial.orders.find((order) => order.id === "AN-2499");
+assert.equal(fixtureRecruitment.countryPreference, "الفلبين", "the staff queue has a complete synthetic recruitment example");
+const recruitmentEdited = updateDemoOrderRequest(initial, fixtureRecruitment.id, { serviceId: "recruitment", countryPreference: "أوغندا", periodStart: "", periodEnd: "", note: fixtureRecruitment.note });
+assert.equal(recruitmentEdited.orders.find((order) => order.id === fixtureRecruitment.id).countryPreference, "أوغندا", "staff can update an early recruitment case preference");
+assert.equal(recruitmentEdited.orders.find((order) => order.id === fixtureRecruitment.id).recruitmentUpdates.length, fixtureRecruitment.recruitmentUpdates.length, "editing request details preserves its visible progress history");
 
 const validAppointments = {
   serviceAddress: "عنوان اصطناعي، حي الاختبار",
@@ -391,4 +429,4 @@ assert.equal(readDemoState().demoDate, today, "corrupt browser data falls back t
 if (previousWindow === undefined) delete global.window;
 else global.window = previousWindow;
 
-console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; 120 worker profiles; duration/date validation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; and legacy-state recovery.");
+console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; 120 worker profiles; duration/date validation; recruitment preference, staff/customer progress updates and fact separation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; and legacy-state recovery.");

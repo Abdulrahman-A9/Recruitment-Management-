@@ -573,6 +573,7 @@ export function submitDemoRequest(
   input: {
     serviceId: string;
     workerId?: string;
+    countryPreference?: string;
     periodStart: string;
     periodEnd: string;
     note: string;
@@ -592,6 +593,8 @@ export function submitDemoRequest(
   if (!service) return state;
   const isRecruitment = service.category === "recruitment";
   if (!input.customerName.trim() || !input.customerContact.trim()) return state;
+  const countryPreference = input.countryPreference?.trim().slice(0, 80) ?? "";
+  if (isRecruitment && (!countryPreference || input.workerId)) return state;
   const servicePeriod = isRecruitment
     ? null
     : calculateServicePeriod(service.category, input.periodStart, input.durationAmount ?? Number.NaN, input.serviceStartTime);
@@ -631,21 +634,28 @@ export function submitDemoRequest(
     customerContact: input.customerContact.trim().slice(0, 30),
     serviceId: input.serviceId,
     requestedWorkerId: requestedWorker?.id,
-    periodStart: input.periodStart,
-    periodEnd: input.periodEnd,
+    countryPreference: isRecruitment ? countryPreference : undefined,
+    recruitmentUpdates: isRecruitment ? [{
+      id: `${orderId}-UPDATE-01`,
+      title: "تم استلام طلب الاستقدام",
+      message: "حُفظ الطلب في سجل المتابعة. ستظهر هنا التحديثات التي يضيفها فريق الشركة.",
+      createdAt: new Date().toISOString(),
+    }] : undefined,
+    periodStart: isRecruitment ? "" : input.periodStart,
+    periodEnd: isRecruitment ? "" : input.periodEnd,
     durationAmount: isRecruitment ? undefined : input.durationAmount,
     durationUnit: servicePeriod?.unit,
     serviceStartTime: input.serviceStartTime,
-    serviceAddress: input.serviceAddress?.trim().slice(0, 240),
-    handoverDate: input.handoverDate,
-    handoverTime: input.handoverTime,
-    returnAppointmentDate: input.returnAppointmentDate,
-    returnAppointmentTime: input.returnAppointmentTime,
+    serviceAddress: isRecruitment ? undefined : input.serviceAddress?.trim().slice(0, 240),
+    handoverDate: isRecruitment ? undefined : input.handoverDate,
+    handoverTime: isRecruitment ? undefined : input.handoverTime,
+    returnAppointmentDate: isRecruitment ? undefined : input.returnAppointmentDate,
+    returnAppointmentTime: isRecruitment ? undefined : input.returnAppointmentTime,
     status: "submitted",
     contractStatus: "none",
     paymentStatus: "not_started",
     paymentSimulationStatus: "not_started",
-    paymentMethod: input.paymentMethod,
+    paymentMethod: isRecruitment ? undefined : input.paymentMethod,
     createdByCurrentCustomer: true,
     deliveryStatus: "not_scheduled",
     handoverStatus: "not_handed_over",
@@ -753,23 +763,33 @@ export function getDemoDashboardMetrics(state: DemoState, serviceId: string, per
 
 export function createDemoOrderForCustomer(
   state: DemoState,
-  input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string },
+  input: { customerId: string; serviceId: string; workerId?: string; countryPreference?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string },
 ): DemoState {
   const customer = state.customers.find((item) => item.id === input.customerId && !item.archived);
   const service = state.services.find((item) => item.id === input.serviceId && item.visible);
   const worker = input.workerId ? state.workers.find((item) => item.id === input.workerId && !item.archived) : undefined;
   if (!customer || !service || input.workerId && !worker) return state;
   if (service.category === "recruitment" && input.workerId) return state;
+  const countryPreference = input.countryPreference?.trim().slice(0, 80) ?? "";
+  if (service.category === "recruitment" && !countryPreference) return state;
   const period = service.category === "recruitment" ? null : calculateServicePeriod(service.category, input.periodStart, input.durationAmount ?? Number.NaN, input.serviceStartTime);
   if (service.category !== "recruitment" && (!input.periodStart || input.periodStart < getDemoDate() || !period || period.end !== input.periodEnd)) return state;
   if (worker && !checkWorkerEligibility(worker, service.id, input.periodStart, input.periodEnd).eligible) return state;
+  const orderId = nextOrderId(state.orders);
   const order: DemoOrder = {
-    id: nextOrderId(state.orders),
+    id: orderId,
     customerId: customer.id,
     customerName: customer.name,
     customerContact: customer.contact,
     serviceId: service.id,
     requestedWorkerId: worker?.id,
+    countryPreference: service.category === "recruitment" ? countryPreference : undefined,
+    recruitmentUpdates: service.category === "recruitment" ? [{
+      id: `${orderId}-UPDATE-01`,
+      title: "تم استلام طلب الاستقدام",
+      message: "حُفظ الطلب في سجل المتابعة. ستظهر هنا التحديثات التي يضيفها فريق الشركة.",
+      createdAt: new Date().toISOString(),
+    }] : undefined,
     periodStart: service.category === "recruitment" ? "" : input.periodStart,
     periodEnd: service.category === "recruitment" ? "" : input.periodEnd,
     durationAmount: period?.amount,
@@ -803,7 +823,7 @@ export function canDeleteDemoOrder(order: DemoOrder, state: DemoState) {
 export function updateDemoOrderRequest(
   state: DemoState,
   orderId: string,
-  changes: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string },
+  changes: { serviceId: string; workerId?: string; countryPreference?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string },
 ): DemoState {
   const order = state.orders.find((item) => item.id === orderId);
   const service = state.services.find((item) => item.id === changes.serviceId && item.visible);
@@ -811,6 +831,10 @@ export function updateDemoOrderRequest(
   if (!order || !service || !["submitted", "under_review"].includes(order.status)
     || order.assignmentStatus !== "not_assigned" || order.contractStatus !== "none" || order.paymentStatus !== "not_started") return state;
   if (service.category === "recruitment" && changes.workerId) return state;
+  const currentService = state.services.find((item) => item.id === order.serviceId);
+  const countryPreference = changes.countryPreference?.trim().slice(0, 80) ?? "";
+  if (service.category === "recruitment" && !countryPreference) return state;
+  if (order.recruitmentUpdates?.length && currentService?.category !== service.category) return state;
   const period = service.category === "recruitment" ? null : calculateServicePeriod(service.category, changes.periodStart, changes.durationAmount ?? Number.NaN, changes.serviceStartTime);
   if (service.category !== "recruitment" && (!changes.periodStart || changes.periodStart < getDemoDate() || !period || period.end !== changes.periodEnd)) return state;
   if (changes.workerId && !worker) return state;
@@ -821,6 +845,8 @@ export function updateDemoOrderRequest(
       ...item,
       serviceId: service.id,
       requestedWorkerId: worker?.id,
+      countryPreference: service.category === "recruitment" ? countryPreference : undefined,
+      recruitmentUpdates: service.category === "recruitment" ? item.recruitmentUpdates : undefined,
        periodStart: service.category === "recruitment" ? "" : changes.periodStart,
        periodEnd: service.category === "recruitment" ? "" : changes.periodEnd,
        durationAmount: period?.amount,
@@ -970,9 +996,40 @@ export function updateOrderStatus(state: DemoState, orderId: string, status: Dem
     const worker = state.workers.find((item) => item.id === order.requestedWorkerId);
     if (!worker || !checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd).eligible) return state;
   }
+  const isRecruitment = state.services.some((service) => service.id === order.serviceId && service.category === "recruitment");
+  const recruitmentStatusUpdate = isRecruitment ? {
+    id: `${order.id}-UPDATE-${String((order.recruitmentUpdates?.length ?? 0) + 1).padStart(2, "0")}`,
+    title: status === "under_review" ? "بدأت الشركة مراجعة الطلب" : "تم تسجيل نتيجة المراجعة",
+    message: status === "under_review"
+      ? "بدأ الفريق مراجعة التفاصيل. ستظهر هنا أي معلومة إضافية يشاركها الفريق."
+      : "سجل الفريق نتيجة مراجعة الطلب. لا يعني ذلك اكتمال الاستقدام أو إنشاء عقد أو تحصيل دفعة.",
+    createdAt: new Date().toISOString(),
+  } : undefined;
   return {
     ...state,
-    orders: state.orders.map((order) => (order.id === orderId ? { ...order, status } : order)),
+    orders: state.orders.map((item) => item.id === orderId ? {
+      ...item,
+      status,
+      recruitmentUpdates: recruitmentStatusUpdate ? [...(item.recruitmentUpdates ?? []), recruitmentStatusUpdate] : item.recruitmentUpdates,
+    } : item),
+  };
+}
+
+export function addRecruitmentProgressUpdate(state: DemoState, orderId: string, input: { title: string; message: string }): DemoState {
+  const order = state.orders.find((item) => item.id === orderId);
+  const isRecruitment = order && state.services.some((service) => service.id === order.serviceId && service.category === "recruitment");
+  const title = input.title.trim().slice(0, 80);
+  const message = input.message.trim().slice(0, 500);
+  if (!order || !isRecruitment || !title || !message || ["finished", "cancelled"].includes(order.status)) return state;
+  const update = {
+    id: `${order.id}-UPDATE-${String((order.recruitmentUpdates?.length ?? 0) + 1).padStart(2, "0")}`,
+    title,
+    message,
+    createdAt: new Date().toISOString(),
+  };
+  return {
+    ...state,
+    orders: state.orders.map((item) => item.id === orderId ? { ...item, recruitmentUpdates: [...(item.recruitmentUpdates ?? []), update] } : item),
   };
 }
 

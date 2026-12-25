@@ -144,6 +144,8 @@ export interface DemoOrder {
   customerContact: string;
   serviceId: string;
   requestedWorkerId?: string;
+  countryPreference?: string;
+  recruitmentUpdates?: RecruitmentProgressUpdate[];
   periodStart: string;
   periodEnd: string;
   durationAmount?: number;
@@ -172,6 +174,13 @@ export interface DemoOrder {
   createdLabel: string;
   note: string;
   contractNote?: string;
+}
+
+export interface RecruitmentProgressUpdate {
+  id: string;
+  title: string;
+  message: string;
+  createdAt: string;
 }
 
 export interface ReturnTask {

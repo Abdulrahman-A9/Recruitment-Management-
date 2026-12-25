@@ -15,8 +15,9 @@ export interface AdminPageProps {
   state: DemoState;
   onUpdateOrderStatus: (orderId: string, status: RequestStatus) => void;
   onAssignWorker: (orderId: string, workerId: string) => void;
-  onCreateOrderForCustomer: (input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string }) => void;
-  onUpdateOrderRequest: (orderId: string, changes: { serviceId: string; workerId?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string }) => void;
+  onCreateOrderForCustomer: (input: { customerId: string; serviceId: string; workerId?: string; countryPreference?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string }) => void;
+  onUpdateOrderRequest: (orderId: string, changes: { serviceId: string; workerId?: string; countryPreference?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string }) => void;
+  onAddRecruitmentProgressUpdate: (orderId: string, input: { title: string; message: string }) => void;
   onDeleteOrder: (orderId: string) => void;
   onRecordContractDraft: (orderId: string) => void;
   onScheduleDelivery: (orderId: string) => void;
@@ -66,6 +67,13 @@ function requestText(status: RequestStatus) {
     cancelled: "ملغى",
   };
   return values[status];
+}
+
+function progressTimestamp(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "وقت غير متاح"
+    : new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
 function readinessText(status: ReadinessStatus) {
@@ -158,7 +166,7 @@ function OperationsHome({ state }: { state: DemoState }) {
         <section className="panel-card ops-work-queue"><div className="panel-heading"><div><span className="eyebrow">ابدئي بهذه المهام</span><h2>طلبات تحتاج مراجعة</h2><p>كل طلب يحتفظ بحالته وتفاصيله بصورة مستقلة.</p></div><Link href="/demo/orders" className="text-link">سجل الطلبات <Icon name="arrow" size={16} /></Link></div>{actionOrders.length ? <div className="ops-task-list">{actionOrders.map((order) => <Link href={"/demo/orders/" + order.id} className="ops-task-row" key={order.id}><span className="ops-task-icon"><Icon name="file" /></span><span className="ops-task-copy"><strong>{order.customerName}</strong><small>{order.id} · {serviceName(state, order.serviceId)}</small></span><span className="ops-task-state">{requestText(order.status)}</span><Icon name="chevron" size={17} /></Link>)}</div> : <EmptyState title="لا توجد طلبات للمراجعة" description="ستظهر هنا الطلبات الجديدة." />}</section>
         <aside className="ops-risk-panel"><div className="ops-risk-heading"><span className="ops-risk-icon"><Icon name="warning" /></span><div><span className="eyebrow">متابعة تشغيلية</span><h2>التزامات معرضة للخطر</h2></div></div>{riskOrders.length ? <div className="ops-risk-list">{riskOrders.map((order) => <Link href={"/demo/orders/" + order.id} key={order.id}><span><strong>{order.id}</strong><small>{order.customerName} · {serviceName(state, order.serviceId)}</small></span><Badge tone="danger">تسليم متوقف</Badge></Link>)}</div> : <p>لا توجد التزامات متعارضة مسجلة.</p>}{overdue ? <Notice tone="warning"><strong>الحجز المؤكد محفوظ.</strong> العودة المتأخرة لا تلغيه، لكن التسليم المتعارض يبقى محجوبًا حتى التحقق من العودة ومراجعة الجاهزية.</Notice> : null}<Link href="/demo/returns" className="text-link">مراجعة طلبات العودة <Icon name="arrow" size={15} /></Link></aside>
       </div>
-      <section className="ops-shortcuts"><div className="panel-heading"><div><span className="eyebrow">تنقل سريع</span><h2>مساحات العمل</h2></div></div><div className="ops-shortcut-grid"><Link href="/demo/schedule"><Icon name="calendar" /><span><strong>الجدولة</strong><small>الفترات والتعارضات</small></span><Icon name="arrow" /></Link><Link href="/demo/workforce"><Icon name="users" /><span><strong>العاملات</strong><small>الجاهزية والتخصيص</small></span><Icon name="arrow" /></Link><Link href="/demo/returns"><Icon name="shield" /><span><strong>العودة الفعلية</strong><small>التحقق ثم الجاهزية</small></span><Icon name="arrow" /></Link><Link href="/demo/finance"><Icon name="wallet" /><span><strong>المالية</strong><small>سجل الالتزامات</small></span><Icon name="arrow" /></Link></div></section>
+      <section className="ops-shortcuts"><div className="panel-heading"><div><span className="eyebrow">تنقل سريع</span><h2>مساحات العمل</h2></div></div><div className="ops-shortcut-grid"><Link href="/demo/recruitment"><Icon name="file" /><span><strong>متابعة الاستقدام</strong><small>تقدم الطلبات وتحديثاتها</small></span><Icon name="arrow" /></Link><Link href="/demo/schedule"><Icon name="calendar" /><span><strong>الجدولة</strong><small>الفترات والتعارضات</small></span><Icon name="arrow" /></Link><Link href="/demo/workforce"><Icon name="users" /><span><strong>العاملات</strong><small>الجاهزية والتخصيص</small></span><Icon name="arrow" /></Link><Link href="/demo/returns"><Icon name="shield" /><span><strong>العودة الفعلية</strong><small>التحقق ثم الجاهزية</small></span><Icon name="arrow" /></Link><Link href="/demo/finance"><Icon name="wallet" /><span><strong>المالية</strong><small>سجل الالتزامات</small></span><Icon name="arrow" /></Link></div></section>
       <div className="dashboard-lower-grid"><section className="panel-card"><SectionHeading eyebrow="المواعيد" title="تسليمات قادمة" /><div className="compact-list">{state.orders.filter((order) => order.deliveryStatus === "scheduled" && order.handoverStatus !== "handed_over").slice(0, 3).map((order) => <Link href={"/demo/orders/" + order.id} className="compact-row" key={order.id}><span className="compact-icon"><Icon name="calendar" /></span><span><strong>{order.customerName}</strong><small>{order.periodStart ? formatDemoDate(order.periodStart) : "بانتظار تحديد الفترة"} · {order.id}</small></span><Badge tone={orderRisk(order, state) ? "danger" : "warning"}>{orderRisk(order, state) ? "مخاطرة" : "مطلوب"}</Badge></Link>)}</div></section><section className="panel-card"><SectionHeading eyebrow="الفريق" title="طلبات العودة" /><div className="compact-list">{state.returnTasks.filter((task) => task.status === "pending").slice(0, 3).map((task) => { const worker = state.workers.find((item) => item.id === task.workerId); return <Link href="/demo/returns" className="compact-row" key={task.id}><span className="compact-icon"><Icon name="shield" /></span><span><strong>{worker?.name ?? "عاملة"}</strong><small>{task.id} · يلزم التحقق من الاستلام</small></span><Badge tone="warning">معلّق</Badge></Link>; })}</div></section></div>
       <section className="ops-reference-queues"><div className="panel-heading"><div><span className="eyebrow">متابعة مساندة</span><h2>الوثائق التجريبية والدعم المفتوح</h2><p>تواريخ الوثائق عينة للمراجعة؛ لا تحدد مستندًا حكوميًا أو إجراءً نظاميًا.</p></div></div><div className="ops-reference-grid">
         <section className="panel-card"><div className="ops-reference-title"><span className="compact-icon"><Icon name="file" /></span><div><strong>تواريخ مراجعة وثائق العيّنة</strong><small>{documentReviews.length} سجل خلال الثلاثين يومًا، منها {metrics.documentReviewsOverdue} متأخر</small></div></div>{documentReviews.length ? <div className="compact-list">{documentReviews.slice(0, 4).map((item) => { const worker = state.workers.find((record) => record.id === item.workerId); return <Link href="/demo/workforce" className="compact-row" key={item.id}><span className="compact-icon"><Icon name="calendar" /></span><span><strong>{worker?.name ?? "ملف عاملة"}</strong><small>{item.label} · {formatDemoDate(item.reviewDate)}</small></span><Badge tone={item.reviewDate < today ? "danger" : "warning"}>{item.reviewDate < today ? "متأخر" : "مطلوب قريبًا"}</Badge></Link>; })}</div> : <EmptyState title="لا توجد مراجعات وثائق قريبة" description="لا توجد تواريخ عينة تحتاج متابعة الآن." />}</section>
@@ -172,7 +180,7 @@ function RequestEditorModal({ state, order, defaultCustomerId, onClose, onSave }
   order?: DemoOrder;
   defaultCustomerId?: string;
   onClose: () => void;
-  onSave: (input: { customerId: string; serviceId: string; workerId?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string }) => void;
+  onSave: (input: { customerId: string; serviceId: string; workerId?: string; countryPreference?: string; periodStart: string; periodEnd: string; durationAmount?: number; serviceStartTime?: string; note: string }) => void;
 }) {
   const defaultDates = defaultPeriod();
   const availableCustomers = state.customers.filter((customer) => !customer.archived);
@@ -180,6 +188,7 @@ function RequestEditorModal({ state, order, defaultCustomerId, onClose, onSave }
   const [customerId, setCustomerId] = useState(order?.customerId ?? defaultCustomerId ?? availableCustomers[0]?.id ?? "");
   const [serviceId, setServiceId] = useState(order?.serviceId ?? visibleServices.find((service) => service.category !== "recruitment")?.id ?? visibleServices[0]?.id ?? "");
   const [workerId, setWorkerId] = useState(order?.requestedWorkerId ?? "");
+  const [countryPreference, setCountryPreference] = useState(order?.countryPreference ?? "");
   const [periodStart, setPeriodStart] = useState(order?.periodStart ?? defaultDates.start);
   const [durationAmount, setDurationAmount] = useState(order?.durationAmount ?? 1);
   const [serviceStartTime, setServiceStartTime] = useState(order?.serviceStartTime ?? "09:00");
@@ -196,9 +205,11 @@ function RequestEditorModal({ state, order, defaultCustomerId, onClose, onSave }
   const save = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!customerId || !service) { setError("اختاري عميلة وخدمة ظاهرة."); return; }
+    if (service.category === "recruitment" && !countryPreference.trim()) { setError("أدخلي الدولة التي تفضلها العميلة."); return; }
     if (service.category !== "recruitment" && (!period || periodStart < getDemoDate())) { setError("راجعي تاريخ البداية ووحدة المدة ووقتها إذا كانت الخدمة بالساعة."); return; }
     if (result && !result.eligible) { setError(result.reason); return; }
-    onSave({ customerId, serviceId, workerId: workerId || undefined, periodStart: service.category === "recruitment" ? "" : periodStart, periodEnd: service.category === "recruitment" ? "" : periodEnd, durationAmount: service.category === "recruitment" ? undefined : durationAmount, serviceStartTime: service.category === "hourly" ? serviceStartTime : undefined, note });
+    if (order?.recruitmentUpdates?.length && state.services.find((item) => item.id === order.serviceId)?.category !== service.category) { setError("لا يمكن تغيير نوع طلب الاستقدام بعد تسجيل تحديثات يراها العميل."); return; }
+    onSave({ customerId, serviceId, workerId: workerId || undefined, countryPreference: service.category === "recruitment" ? countryPreference.trim() : undefined, periodStart: service.category === "recruitment" ? "" : periodStart, periodEnd: service.category === "recruitment" ? "" : periodEnd, durationAmount: service.category === "recruitment" ? undefined : durationAmount, serviceStartTime: service.category === "hourly" ? serviceStartTime : undefined, note });
   };
   return <ManageModal title={order ? `تعديل الطلب ${order.id}` : "إضافة طلب لعميلة مسجلة"} description="يُحفظ كطلب للمراجعة فقط؛ لا ينشئ تخصيصًا أو عقدًا أو دفعة أو موعد تسليم." onClose={onClose}>
     <form className="manage-form" onSubmit={save}>
@@ -209,7 +220,7 @@ function RequestEditorModal({ state, order, defaultCustomerId, onClose, onSave }
         <div className="form-grid-two"><label className="field"><span>بداية الفترة</span><input type="date" value={periodStart} min={getDemoDate()} onChange={(event) => setPeriodStart(event.target.value)} required /></label><label className="field"><span>المدة ({period?.unit === "hour" ? "ساعة" : period?.unit === "day" ? "يوم" : period?.unit === "week" ? "أسبوع" : period?.unit === "month" ? "شهر" : period?.unit === "year" ? "سنة" : "وحدة"})</span><input type="number" min="1" step="1" value={durationAmount} onChange={(event) => setDurationAmount(Number(event.target.value))} required /></label>{service?.category === "hourly" ? <label className="field"><span>وقت بداية الخدمة</span><input type="time" value={serviceStartTime} onChange={(event) => setServiceStartTime(event.target.value)} required /></label> : null}<label className="field"><span>نهاية الفترة المحسوبة</span><input type="date" value={periodEnd} readOnly aria-label="نهاية الفترة المحسوبة" /></label></div>
         {period ? <p className="field-hint">الفترة محسوبة بوحدة الخدمة المختارة، وتبقى طلبًا للمراجعة ولا تنشئ التزامًا.</p> : <p className="form-error" role="status">أدخلي تاريخ بداية ووحدة مدة صالحة؛ وللخدمة بالساعة أدخلي وقتًا صحيحًا.</p>}
         {result ? <Notice tone={result.eligible ? "success" : "warning"}>{result.reason} النتيجة مرتبطة بهذه الفترة فقط ولا تؤكد حجزًا.</Notice> : null}
-      </> : <Notice>يُسجل طلب الاستقدام دون تاريخ أو تعهد إجرائي؛ تراجع الشركة التفاصيل لاحقًا.</Notice>}
+      </> : <><label className="field"><span>الدولة المفضلة لدى العميلة</span><input value={countryPreference} maxLength={80} onChange={(event) => setCountryPreference(event.target.value)} required /></label><p className="field-hint">تفضيل أولي لا يؤكد توفر مرشحة أو موعد استقدام.</p><Notice>يُسجل الطلب دون تاريخ أو تعهد إجرائي؛ يضيف الفريق تحديثات المتابعة القابلة للمشاركة.</Notice></>}
       <label className="field"><span>ملاحظة الطلب</span><textarea rows={3} maxLength={280} value={note} onChange={(event) => setNote(event.target.value)} /></label>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">{order ? "حفظ التعديل" : "إضافة طلب للمراجعة"}</button></div>
@@ -252,6 +263,30 @@ function OrdersPage({ state, onCreateOrderForCustomer, onUpdateOrderRequest, onD
     <section className="panel-card table-panel"><div className="data-table-wrap"><table className="data-table"><thead><tr><th>رقم الطلب</th><th>العميلة</th><th>الخدمة والفترة</th><th>الطلب</th><th>العقد</th><th>الدفع</th><th>التخصيص / العودة</th><th>الإدارة</th></tr></thead><tbody>{orders.map((order) => { const worker = state.workers.find((item) => item.id === order.requestedWorkerId); const editable = ["submitted", "under_review"].includes(order.status) && order.assignmentStatus === "not_assigned" && order.contractStatus === "none" && order.paymentStatus === "not_started"; const deletable = canDeleteDemoOrder(order, state); return <tr key={order.id}><td><strong>{order.id}</strong><small>{order.createdLabel}</small></td><td>{order.customerName}<small>{order.customerContact}</small></td><td>{serviceName(state, order.serviceId)}<small>{order.periodStart ? `${formatDemoDate(order.periodStart)} — ${formatDemoDate(order.periodEnd)}` : "الفترة تحدد بعد المراجعة"}</small></td><td><Badge tone={order.status === "active" ? "warning" : order.status === "finished" ? "success" : "neutral"}>{requestText(order.status)}</Badge></td><td>{contractText(order.contractStatus)}</td><td>{paymentText(order.paymentStatus)}</td><td>{worker?.name ?? "غير محدد"}<small>{physicalReturnText(order.actualReturnStatus)}</small></td><td><div className="row-actions"><Link className="table-link" href={`/demo/orders/${order.id}`}>فتح</Link>{editable ? <button type="button" className="button button-outline button-compact" onClick={() => setEditingOrder(order)}>تعديل</button> : null}<button type="button" className="button button-danger button-compact" disabled={!deletable} title={deletable ? "حذف طلب أولي من المعاينة" : "لا يُحذف سجل مرتبط بتخصيص أو عقد أو دفع أو تحقق عودة"} onClick={() => { if (window.confirm(`حذف الطلب ${order.id} من بيانات هذا الجهاز؟`)) { onDeleteOrder(order.id); onToast("حُذف الطلب الأولي من المعاينة فقط."); } }}>حذف</button></div></td></tr>; })}</tbody></table></div>{orders.length === 0 ? <EmptyState title="لا توجد نتائج" description="عدّل عوامل البحث أو التصفية." /> : null}<div className="table-footnote">{orders.length} طلب في هذه القائمة · الحذف متاح فقط للسجلات الأولية غير المرتبطة بحقائق تشغيلية.</div></section>
     {createCustomerId ? <RequestEditorModal state={state} defaultCustomerId={createCustomerId} onClose={() => setCreateCustomerId(undefined)} onSave={(input) => { onCreateOrderForCustomer(input); setCreateCustomerId(undefined); onToast("أُضيف طلب للمراجعة إلى سجل العميلة."); }} /> : null}
     {editingOrder ? <RequestEditorModal state={state} order={editingOrder} onClose={() => setEditingOrder(null)} onSave={(input) => { onUpdateOrderRequest(editingOrder.id, input); setEditingOrder(null); onToast("حُفظ تعديل الطلب الأولي في المعاينة."); }} /> : null}
+  </>;
+}
+
+function RecruitmentQueuePage({ state }: Pick<AdminPageProps, "state">) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const recruitmentOrders = state.orders.filter((order) => state.services.some((service) => service.id === order.serviceId && service.category === "recruitment"));
+  const query = search.trim().toLocaleLowerCase("ar");
+  const filteredOrders = recruitmentOrders.filter((order) => {
+    const searchable = `${order.id} ${order.customerName} ${order.countryPreference ?? ""}`.toLocaleLowerCase("ar");
+    return searchable.includes(query) && (filter === "all" || order.status === filter);
+  });
+  const newCount = recruitmentOrders.filter((order) => order.status === "submitted").length;
+  const reviewCount = recruitmentOrders.filter((order) => order.status === "under_review").length;
+  const resolvedCount = recruitmentOrders.filter((order) => order.status === "approved").length;
+  return <>
+    <PageIntro eyebrow="متابعة طلبات الاستقدام" title="مسار واضح لكل طلب" description="راجعي تفضيل الدولة، سجلي نتيجة مراجعة الطلب، وأضيفي تحديثات يراها العميل في سجل طلبه." />
+    <div className="metric-grid recruitment-queue-metrics"><MetricCard label="طلبات جديدة" value={newCount} note="بانتظار بدء المراجعة" icon="file" /><MetricCard label="قيد المراجعة" value={reviewCount} note="تظهر تحديثاتها للعميل" icon="calendar" /><MetricCard label="سُجلت مراجعتها" value={resolvedCount} note="لا تعني اكتمال الاستقدام" icon="check" /></div>
+    <section className="panel-card recruitment-queue-panel">
+      <div className="recruitment-queue-heading"><div><span className="eyebrow">سجل الاستقدام</span><h2>طلبات العملاء</h2><p>التحديثات هنا يكتبها الفريق وتظهر في صفحة الطلب نفسها.</p></div><span className="recruitment-queue-total">{recruitmentOrders.length} طلب</span></div>
+      <div className="list-toolbar"><label className="search-inline"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحثي برقم الطلب أو العميل أو الدولة" aria-label="البحث في طلبات الاستقدام" /></label><label className="toolbar-select"><span className="sr-only">تصفية حسب الحالة</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">كل الطلبات</option><option value="submitted">وارد</option><option value="under_review">قيد المراجعة</option><option value="approved">سُجلت مراجعتها</option></select></label></div>
+      {filteredOrders.length ? <div className="recruitment-case-list">{filteredOrders.map((order) => { const latestUpdate = order.recruitmentUpdates?.at(-1); return <Link className="recruitment-case-row" href={`/demo/orders/${order.id}`} key={order.id}><span className="recruitment-case-icon"><Icon name="file" size={18} /></span><span className="recruitment-case-main"><span><strong>{order.customerName}</strong><small>{order.id} · {order.createdLabel}</small></span><span className="recruitment-case-detail"><small>الدولة المفضلة</small><strong>{order.countryPreference || "غير مسجلة"}</strong></span><span className="recruitment-case-detail"><small>آخر تحديث للعميل</small><strong>{latestUpdate?.title ?? "لم يضف الفريق تحديثًا بعد"}</strong></span></span><Badge tone={order.status === "approved" ? "success" : order.status === "under_review" ? "warning" : "neutral"}>{requestText(order.status)}</Badge><Icon name="chevron" size={16} /></Link>; })}</div> : <EmptyState title="لا توجد طلبات مطابقة" description={search ? "عدلي البحث أو اختاري حالة أخرى." : "ستظهر طلبات الاستقدام هنا بعد إرسالها أو إضافتها من سجل عميلة."} />}
+      <Notice>هذه محاكاة محلية. تفاصيل المراحل والإجراءات الرسمية تُحدد خارج النموذج ولا تُفترض هنا.</Notice>
+    </section>
   </>;
 }
 
@@ -303,12 +338,16 @@ function CustomerDirectoryPage({ state, onCreateCustomer, onUpdateCustomer, onDe
   </>;
 }
 
-function StaffOrderDetail({ state, path, onUpdateOrderStatus, onAssignWorker, onRecordContractDraft, onScheduleDelivery, onConfirmHandover, onMarkFollowUpUnderReview, onToast }: Pick<AdminPageProps, "state" | "path" | "onUpdateOrderStatus" | "onAssignWorker" | "onRecordContractDraft" | "onScheduleDelivery" | "onConfirmHandover" | "onMarkFollowUpUnderReview" | "onToast">) {
+function StaffOrderDetail({ state, path, onUpdateOrderStatus, onAddRecruitmentProgressUpdate, onAssignWorker, onRecordContractDraft, onScheduleDelivery, onConfirmHandover, onMarkFollowUpUnderReview, onToast }: Pick<AdminPageProps, "state" | "path" | "onUpdateOrderStatus" | "onAddRecruitmentProgressUpdate" | "onAssignWorker" | "onRecordContractDraft" | "onScheduleDelivery" | "onConfirmHandover" | "onMarkFollowUpUnderReview" | "onToast">) {
   const [assignmentWorkerId, setAssignmentWorkerId] = useState("");
   const [assignmentSearch, setAssignmentSearch] = useState("");
+  const [recruitmentTitle, setRecruitmentTitle] = useState("");
+  const [recruitmentMessage, setRecruitmentMessage] = useState("");
   const orderId = path.split("/").filter(Boolean).at(-1);
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return <EmptyState title="الطلب غير موجود" description="السجل غير موجود ضمن البيانات المحلية." action={<Link href="/demo/orders" className="button button-primary">العودة للطلبات</Link>} />;
+  const isRecruitment = state.services.some((service) => service.id === order.serviceId && service.category === "recruitment");
+  const recruitmentUpdates = order.recruitmentUpdates ?? [];
   const worker = state.workers.find((item) => item.id === order.requestedWorkerId);
   const handoverEligibility = worker ? checkWorkerEligibility(worker, order.serviceId, order.periodStart, order.periodEnd, order.id) : null;
   const assignableWorkers = state.workers.filter((item) =>
@@ -335,13 +374,26 @@ function StaffOrderDetail({ state, path, onUpdateOrderStatus, onAssignWorker, on
     { title: "الجاهزية", value: readinessText(order.readinessStatus), note: "حقيقة تشغيلية مستقلة", icon: "check" },
   ];
   const nextAction = order.status === "submitted" ? "start" : order.status === "under_review" ? "review" : "none";
+  const saveRecruitmentUpdate = () => {
+    if (!recruitmentTitle.trim() || !recruitmentMessage.trim()) return;
+    onAddRecruitmentProgressUpdate(order.id, { title: recruitmentTitle, message: recruitmentMessage });
+    setRecruitmentTitle("");
+    setRecruitmentMessage("");
+    onToast("أُضيف تحديث إلى سجل العميل في هذه المعاينة.");
+  };
   return <div className="staff-order-workspace">
     <div className="breadcrumbs"><Link href="/demo/orders">الطلبات</Link><Icon name="chevron" size={14} /><span>{order.id}</span></div>
     <header className="staff-order-heading"><div><span className="eyebrow">سجل الطلب · {order.id}</span><h1>{order.customerName}</h1><p>{serviceName(state, order.serviceId)}{order.periodStart ? ` · ${formatDemoDate(order.periodStart)} — ${formatDemoDate(order.periodEnd)}` : " · الفترة تحدد بعد المراجعة"}</p><div className="staff-order-tags"><Badge tone="neutral">{requestText(order.status)}</Badge>{order.createdByCurrentCustomer ? <Badge tone="success">وصل من مسار العميل</Badge> : null}{risk ? <Badge tone="danger">مخاطرة تشغيلية</Badge> : null}</div></div><div className="staff-order-heading-actions"><Link href={`/account/orders/${order.id}`} className="button button-outline">فتح عرض العميل <Icon name="arrow" /></Link></div></header>
     {risk ? <Notice tone="warning"><strong>الحجز المستقبلي محفوظ مع إشارة خطر.</strong> {worker?.activeAssignment?.overdue ? "الحيازة الفعلية ما زالت قائمة بسبب تأخر العودة." : "العودة موثقة لكن الجاهزية التشغيلية ما زالت قيد المراجعة."} لا يُستكمل التسليم المتعارض قبل استيفاء العودة والجاهزية.</Notice> : null}
     <div className="staff-order-layout">
       <main className="staff-order-main">
-        <section className="panel-card staff-request-progress"><div className="panel-heading"><div><span className="eyebrow">تقدم الطلب فقط</span><h2>مراجعة الطلب</h2><p>هذا المسار لا يحدّث العقد أو الدفع أو التسليم أو التخصيص.</p></div><Badge>{requestText(order.status)}</Badge></div><ol className="staff-request-timeline">{requestSteps.map((step, index) => <li key={step.title} className={`${step.done ? "step-done" : ""} ${step.current ? "step-current" : ""}`}><span>{step.done ? <Icon name="check" size={16} /> : String(index + 1).padStart(2, "0")}</span><div><strong>{step.title}</strong><small>{step.note}</small></div></li>)}</ol></section>
+        {isRecruitment ? <section className="panel-card staff-recruitment-panel">
+          <div className="panel-heading"><div><span className="eyebrow">ملف الاستقدام · {order.id}</span><h2>متابعة حالة الطلب</h2><p>أضيفي تحديثًا واضحًا يراه العميل في صفحة طلبه نفسها.</p></div><Badge>{requestText(order.status)}</Badge></div>
+          <div className="recruitment-case-summary"><div><span>الدولة المفضلة</span><strong>{order.countryPreference || "غير مسجلة"}</strong></div><div><span>العميل</span><strong>{order.customerName}</strong></div></div>
+          <div className="recruitment-update-composer"><label className="field"><span>عنوان التحديث الظاهر للعميل</span><input value={recruitmentTitle} maxLength={80} onChange={(event) => setRecruitmentTitle(event.target.value)} placeholder="اكتبي عنوانًا موجزًا" /></label><label className="field"><span>التفاصيل الظاهرة للعميل</span><textarea rows={3} maxLength={500} value={recruitmentMessage} onChange={(event) => setRecruitmentMessage(event.target.value)} placeholder="اكتبي فقط ما يمكن مشاركته مع العميل" /></label><button type="button" className="button button-primary" disabled={!recruitmentTitle.trim() || !recruitmentMessage.trim() || ["finished", "cancelled"].includes(order.status)} onClick={saveRecruitmentUpdate}>إضافة إلى سجل العميل <Icon name="arrow" size={15} /></button></div>
+          {recruitmentUpdates.length ? <ol className="recruitment-update-timeline">{recruitmentUpdates.map((update) => <li key={update.id}><span className="recruitment-update-marker"><Icon name="check" size={15} /></span><div><div className="recruitment-update-heading"><strong>{update.title}</strong><time dateTime={update.createdAt}>{progressTimestamp(update.createdAt)}</time></div><p>{update.message}</p></div></li>)}</ol> : <p className="recruitment-updates-empty">لم يسجل الفريق تحديثًا تفصيليًا بعد.</p>}
+          <Notice>هذا السجل محلي على هذا الجهاز. لا يفترض خطوات حكومية أو مددًا أو قرارات غير موثقة.</Notice>
+        </section> : <section className="panel-card staff-request-progress"><div className="panel-heading"><div><span className="eyebrow">تقدم الطلب فقط</span><h2>مراجعة الطلب</h2><p>هذا المسار لا يحدّث العقد أو الدفع أو التسليم أو التخصيص.</p></div><Badge>{requestText(order.status)}</Badge></div><ol className="staff-request-timeline">{requestSteps.map((step, index) => <li key={step.title} className={(step.done ? "step-done " : "") + (step.current ? "step-current" : "")}><span>{step.done ? <Icon name="check" size={16} /> : String(index + 1).padStart(2, "0")}</span><div><strong>{step.title}</strong><small>{step.note}</small></div></li>)}</ol></section>}
         <section className="staff-order-state-section"><div className="panel-heading"><div><span className="eyebrow">حقائق تشغيلية مستقلة</span><h2>حالة كل جزء من الطلب</h2><p>لا تعني حالة أي جزء تلقائيًا اكتمال الأجزاء الأخرى.</p></div></div><div className="staff-order-state-list">{states.map((item) => <article className="staff-order-state-row" key={item.title}><span className="staff-state-icon"><Icon name={item.icon} size={18} /></span><div><strong>{item.title}</strong><small>{item.note}</small></div><b>{item.value}</b></article>)}</div></section>
         <details className="staff-order-preview"><summary>فتح معاينة ملخص الطلب غير التعاقدية</summary><DemoOrderPreview order={order} serviceName={serviceName(state, order.serviceId)} workerName={worker?.name} /></details>
         {order.cancellationFollowUp || order.extensionFollowUp ? <section className="panel-card staff-follow-up-review"><div className="panel-heading"><div><span className="eyebrow">طلبات العميل</span><h2>مراجعة التغيير المقترح</h2><p>تسجيل بدء المراجعة لا يعني الموافقة ولا يغيّر التزامًا أو حيازة.</p></div></div>{order.cancellationFollowUp ? <div className="staff-follow-up-row"><div><strong>طلب مراجعة الإلغاء</strong><small>{order.cancellationFollowUp.note || "لم يُرفق سبب"} · {order.cancellationFollowUp.status === "requested" ? "وصل للفريق" : "قيد المراجعة"}</small></div><button type="button" className="button button-outline button-compact" disabled={order.cancellationFollowUp.status === "under_review"} onClick={() => onMarkFollowUpUnderReview(order.id, "cancellation")}>{order.cancellationFollowUp.status === "under_review" ? "قيد المراجعة" : "بدء المراجعة"}</button></div> : null}{order.extensionFollowUp ? <div className="staff-follow-up-row"><div><strong>طلب تمديد إلى {formatDemoDate(order.extensionFollowUp.requestedEnd)}</strong><small>{order.extensionFollowUp.status === "conflict" ? "يتعارض مع حجز محفوظ؛ لم تتغير الفترة الحالية." : order.extensionFollowUp.status === "requested" ? "بانتظار مراجعة بشرية؛ لم تتغير الفترة الحالية." : "قيد المراجعة؛ لم تتغير الفترة الحالية."}</small></div>{order.extensionFollowUp.status === "conflict" ? <Badge tone="danger">تعارض</Badge> : <button type="button" className="button button-outline button-compact" disabled={order.extensionFollowUp.status === "under_review"} onClick={() => onMarkFollowUpUnderReview(order.id, "extension")}>{order.extensionFollowUp.status === "under_review" ? "قيد المراجعة" : "بدء المراجعة"}</button>}</div> : null}<Notice>أي تغيير فعلي في الإلغاء أو المدة يحتاج قرارًا تشغيليًا موثقًا خارج هذا النموذج.</Notice></section> : null}
@@ -354,7 +406,7 @@ function StaffOrderDetail({ state, path, onUpdateOrderStatus, onAssignWorker, on
           <p>{nextAction === "none" ? "سجل المراجعة مستقل عن العقد والدفع والتسليم والتخصيص." : "تحديث المراجعة يغيّر حالة الطلب فقط."}</p>
           {nextAction === "start" ? <button type="button" className="button button-primary button-wide" onClick={() => { onUpdateOrderStatus(order.id, "under_review"); onToast("بدأت مراجعة الطلب في المعاينة."); }}>بدء المراجعة</button> : null}
           {nextAction === "review" ? <button type="button" className="button button-primary button-wide" disabled={Boolean(worker && !handoverEligibility?.eligible)} title={worker && !handoverEligibility?.eligible ? handoverEligibility?.reason : undefined} onClick={() => { onUpdateOrderStatus(order.id, "approved"); onToast("سُجلت نتيجة مراجعة الطلب في المعاينة."); }}>تسجيل قرار المراجعة</button> : null}
-          <div className="staff-demo-workflow">
+          {isRecruitment ? <Notice>تظل حقائق العقد والدفع والتسليم مستقلة؛ لا يُفترض ترتيب إجراءات الاستقدام في هذا النموذج.</Notice> : <div className="staff-demo-workflow">
             <div className="staff-demo-workflow-heading"><span className="eyebrow">المسار المتصل في العرض</span><strong>سجل كل مرحلة على حدة</strong></div>
             <div className="staff-demo-stage-list">
               <div><span>العقد</span><strong>{contractText(order.contractStatus)}</strong></div>
@@ -369,7 +421,7 @@ function StaffOrderDetail({ state, path, onUpdateOrderStatus, onAssignWorker, on
             {order.status === "approved" && order.deliveryStatus === "scheduled" && order.handoverStatus === "not_handed_over" ? <button type="button" className="button button-primary button-wide" disabled={!handoverEligibility?.eligible} onClick={() => { onConfirmHandover(order.id); onToast("سُجل التسليم الفعلي في المعاينة. بقيت حالة العقد والدفع كما هي."); }}>تأكيد التسليم الفعلي في المعاينة</button> : null}
             {order.assignmentStatus === "active" ? <Notice tone="info">تخصيص فعلي مسجل في بيانات العرض. تنتهي الحيازة بعد تأكيد الاستلام الفعلي ومراجعة الجاهزية.</Notice> : order.status === "approved" && !handoverEligibility?.eligible ? <Notice tone="warning">{worker ? handoverEligibility?.reason ?? "تعذر التحقق من جاهزية العاملة في المعاينة." : "اختاري ملف عاملة قبل تسجيل موعد التسليم في المعاينة."}</Notice> : null}
             <Notice>متطلبات العقد والدفع وترتيبها غير محددة هنا. لا تنشئ هذه الأزرار عقدًا ملزمًا أو دفعة.</Notice>
-          </div>
+          </div>}
           <div className="staff-order-quick-links"><Link href="/demo/returns">متابعة العودة والتحقق <Icon name="arrow" size={14} /></Link><Link href="/demo/contracts">سجلات العقود <Icon name="arrow" size={14} /></Link></div>
           {returnTask ? <div className="task-reference"><span>مهمة العودة</span><Link href="/demo/returns">{returnTask.id} · {returnTask.status === "pending" ? "بانتظار التحقق" : returnTask.status === "verified" ? "استلام مسجل" : "مرفوضة"}</Link></div> : null}
         </section>
@@ -931,6 +983,7 @@ export function AdminRoute(props: AdminPageProps) {
   const { path } = props;
   if (path === "/demo" || path === "/demo/operations") return <OperationsHome state={props.state} />;
   if (path === "/demo/manager") return <ManagerDashboard state={props.state} />;
+  if (path === "/demo/recruitment") return <RecruitmentQueuePage state={props.state} />;
   if (path === "/demo/orders") return <OrdersPage {...props} />;
   if (path === "/demo/customers") return <CustomerDirectoryPage {...props} />;
   if (path.startsWith("/demo/orders/")) return <StaffOrderDetail key={path} {...props} />;
