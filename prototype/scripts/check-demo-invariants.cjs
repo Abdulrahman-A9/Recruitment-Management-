@@ -27,6 +27,7 @@ const {
   clearOperationalReadiness,
   confirmDemoHandover,
   confirmDemoReceipt,
+  createDemoStaffMember,
   createDemoOrderForCustomer,
   createDemoPromotion,
   getDemoDashboardMetrics,
@@ -40,6 +41,8 @@ const {
   safeDemoPromotionImage,
   scheduleDemoDelivery,
   submitDemoRequest,
+  toggleDemoStaffPermission,
+  updateDemoStaffMember,
   updateDemoPromotion,
   updateDemoOrderRequest,
   validateBookingAppointments,
@@ -56,8 +59,33 @@ const assertChanged = (next, before, message) => assert.notStrictEqual(next, bef
 
 assert.equal(DEMO_DATE, today, "the visible fixture date must follow the Riyadh demo clock");
 assert.equal(initial.demoDate, today, "fresh state records its displayed demo date");
-assert.equal(initial.schemaVersion, 4, "fresh state uses the current local storage schema");
+assert.equal(initial.schemaVersion, 5, "fresh state uses the current local storage schema");
 assert.equal(initial.workers.length, 120, "the demo workforce should exercise large-catalogue flows");
+assert.deepEqual(initial.staffAuditEvents, [], "fresh staff activity history starts empty");
+
+const staffScenario = { ...initial, role: "owner" };
+const withStaff = createDemoStaffMember(staffScenario, {
+  name: "Lina Demo",
+  department: "العمليات",
+  role: "منسقة عمليات",
+  permissions: ["requests.read"],
+});
+const createdStaff = withStaff.staff[0];
+assert.equal(createdStaff.name, "Lina Demo", "staff creation persists the normalized profile");
+assert.equal(withStaff.staffAuditEvents[0].action, "created", "staff creation is auditable");
+assert.equal(withStaff.staffAuditEvents[0].actor, "owner", "staff audit entries retain the acting role");
+const staffWithPermission = toggleDemoStaffPermission(withStaff, createdStaff.id, "support.manage");
+assert.ok(staffWithPermission.staff[0].permissions.includes("support.manage"), "named staff permissions can be granted");
+assert.equal(staffWithPermission.staffAuditEvents[0].action, "permission_granted", "permission grants are auditable");
+const suspendedStaff = updateDemoStaffMember(staffWithPermission, createdStaff.id, { status: "suspended" });
+assert.equal(suspendedStaff.staff[0].status, "suspended", "staff access can be suspended");
+assert.ok(suspendedStaff.staff.some((member) => member.id === createdStaff.id), "suspending staff preserves historical identity");
+assert.equal(suspendedStaff.staffAuditEvents[0].action, "deactivated", "staff suspension is auditable");
+assert.strictEqual(toggleDemoStaffPermission(suspendedStaff, createdStaff.id, "reports.read"), suspendedStaff, "permissions cannot be toggled while staff access is suspended");
+const reactivatedStaff = updateDemoStaffMember(suspendedStaff, createdStaff.id, { status: "active" });
+assert.equal(reactivatedStaff.staffAuditEvents[0].action, "reactivated", "staff reactivation is auditable");
+const renamedStaff = updateDemoStaffMember(reactivatedStaff, createdStaff.id, { name: "Lina Updated" });
+assert.ok(renamedStaff.staffAuditEvents.some((event) => event.action === "updated" && event.staffName === "Lina Demo"), "audit history keeps the employee name as it was at the time of change");
 
 const shiftedState = createInitialState(addDays(today, 3));
 assert.equal(shiftedState.demoDate, addDays(today, 3));
@@ -333,7 +361,10 @@ assert.equal(safeUpdatedPromotion.promotions.find((promotion) => promotion.id ==
 const legacyState = createInitialState(DEMO_BASE_DATE);
 legacyState.schemaVersion = 1;
 legacyState.services = legacyState.services.filter((service) => !["weekly", "long-term"].includes(service.id));
-legacyState.staff = legacyState.staff.slice(0, 4);
+legacyState.staff = legacyState.staff.slice(0, 4).map((member, index) => ({
+  ...member,
+  permissions: index === 0 ? [true, false, true, true] : [true, false, false, true],
+}));
 legacyState.promotions = legacyState.promotions.map((promotion) => {
   const legacyPromotion = { ...promotion };
   delete legacyPromotion.href;
@@ -348,10 +379,11 @@ delete legacyState.documentReviews;
 const previousWindow = global.window;
 global.window = { localStorage: { getItem: () => JSON.stringify(legacyState) } };
 const migrated = readDemoState();
-assert.equal(migrated.schemaVersion, 4, "old local data migrates to the current schema");
+assert.equal(migrated.schemaVersion, 5, "old local data migrates to the current schema");
 assert.equal(migrated.demoDate, today, "old local data rebases to the current displayed date");
 assert.ok(migrated.services.some((service) => service.id === "weekly") && migrated.services.some((service) => service.id === "long-term"), "legacy catalogues receive the added local service options");
 assert.ok(migrated.staff.length > 4, "legacy workforce views receive the current demo staff roster");
+assert.deepEqual(migrated.staff[0].permissions, ["requests.read", "customers.read", "workforce.read", "returns.review", "finance.read"], "legacy boolean access flags migrate to named capabilities");
 assert.ok(migrated.promotions.every((promotion) => promotion.href === "/services" && promotion.imageUrl === "/demo-assets/services-hero.jpg" && Number.isSafeInteger(promotion.sortOrder)), "legacy campaign records receive safe local defaults");
 assert.equal(migrated.documentReviews.length, 3, "legacy data receives synthetic document review examples");
 global.window = { localStorage: { getItem: () => "invalid-json" } };
@@ -359,4 +391,4 @@ assert.equal(readDemoState().demoDate, today, "corrupt browser data falls back t
 if (previousWindow === undefined) delete global.window;
 else global.window = previousWindow;
 
-console.log("Prototype acceptance scenarios passed: dynamic date migration; 120 worker profiles; duration/date validation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; and legacy-state recovery.");
+console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; 120 worker profiles; duration/date validation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; and legacy-state recovery.");

@@ -3,6 +3,7 @@ import type {
   DemoState,
   DemoCustomer,
   DemoStaffMember,
+  DemoStaffAuditEvent,
   DemoDocumentReview,
   DemoWorker,
   Promotion,
@@ -490,27 +491,29 @@ export const initialCustomers: DemoCustomer[] = Array.from(customerOrderByName.e
 const customerIdByName = new Map(initialCustomers.map((customer) => [customer.name, customer.id]));
 
 export const initialStaff: DemoStaffMember[] = [
-  { id: "staff-01", name: "نورة السالم", department: "الإدارة التنفيذية", role: "مالكة الشركة", status: "active", scope: "الإشراف وقراءة ملخصات الشركة", permissions: [true, true, true, true] },
-  { id: "staff-02", name: "سارة العتيبي", department: "العمليات", role: "مشرفة عمليات", status: "active", scope: "متابعة الطلبات والتسليمات والعودة", permissions: [true, true, true, false] },
-  { id: "staff-03", name: "ريم الحربي", department: "العمليات", role: "منسقة", status: "active", scope: "متابعة الملفات والمهام المسندة", permissions: [true, true, false, false] },
-  { id: "staff-04", name: "فهد القحطاني", department: "المالية", role: "مالية", status: "suspended", scope: "مراجعة السجلات المالية المعروضة", permissions: [true, false, false, true] },
-  { id: "staff-05", name: "لطيفة الغامدي", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: [true, true, false, false] },
-  { id: "staff-06", name: "هند الزهراني", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: [true, true, false, false] },
-  { id: "staff-07", name: "لمى الدوسري", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: [true, true, false, false] },
-  { id: "staff-08", name: "غادة المطيري", department: "خدمة العملاء", role: "مشرفة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: [true, true, true, false] },
-  { id: "staff-09", name: "مها العنزي", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: [true, true, false, false] },
-  { id: "staff-10", name: "رهف الغامدي", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: [true, true, false, false] },
-  { id: "staff-11", name: "جواهر الشمري", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: [true, true, false, false] },
-  { id: "staff-12", name: "عبدالله الشهري", department: "المالية", role: "محاسب", status: "active", scope: "مراجعة السجلات المالية المعروضة", permissions: [true, false, false, true] },
-  { id: "staff-13", name: "دانا القحطاني", department: "المالية", role: "محاسبة", status: "active", scope: "مراجعة السجلات المالية المعروضة", permissions: [true, false, false, true] },
-  { id: "staff-14", name: "وليد العتيبي", department: "المالية", role: "مشرف مالي", status: "active", scope: "مراجعة السجلات المالية المعروضة", permissions: [true, true, false, true] },
-  { id: "staff-15", name: "لينا الهاجري", department: "الإدارة", role: "إدارية", status: "active", scope: "تنظيم سجلات الشركة ومتابعة المهام", permissions: [true, true, false, false] },
-  { id: "staff-16", name: "ماجد السبيعي", department: "الإدارة", role: "إداري", status: "active", scope: "تنظيم سجلات الشركة ومتابعة المهام", permissions: [true, true, false, false] },
-  { id: "staff-17", name: "سلمى المطيري", department: "الإدارة", role: "مشرفة إدارية", status: "active", scope: "تنظيم سجلات الشركة ومتابعة المهام", permissions: [true, true, true, false] },
-  { id: "staff-18", name: "مشاعل القحطاني", department: "العمليات", role: "منسقة", status: "active", scope: "متابعة الملفات والمهام المسندة", permissions: [true, true, false, false] },
-  { id: "staff-19", name: "هناء الحربي", department: "العمليات", role: "منسقة", status: "active", scope: "متابعة الملفات والمهام المسندة", permissions: [true, true, false, false] },
-  { id: "staff-20", name: "بدر العتيبي", department: "العمليات", role: "مشرف عمليات", status: "active", scope: "متابعة الطلبات والتسليمات والعودة", permissions: [true, true, true, false] },
+  { id: "staff-01", name: "نورة السالم", department: "الإدارة التنفيذية", role: "مالكة الشركة", status: "active", scope: "الإشراف على المساحات والتقارير", permissions: ["requests.read", "requests.review", "customers.read", "customers.update", "workforce.read", "workforce.update", "returns.review", "contracts.read", "contracts.drafts.manage", "finance.read", "support.manage", "reports.read", "content.manage", "employees.read", "employees.manage"] },
+  { id: "staff-02", name: "سارة العتيبي", department: "العمليات", role: "مشرفة عمليات", status: "active", scope: "متابعة الطلبات والجدولة وطلبات العودة", permissions: ["requests.read", "requests.review", "customers.read", "workforce.read", "workforce.update", "returns.review", "contracts.read", "reports.read"] },
+  { id: "staff-03", name: "ريم الحربي", department: "العمليات", role: "منسقة", status: "active", scope: "متابعة الملفات والطلبات المسندة", permissions: ["requests.read", "requests.review", "customers.read", "workforce.read"] },
+  { id: "staff-04", name: "فهد القحطاني", department: "المالية", role: "مالية", status: "suspended", scope: "مراجعة السجلات المالية", permissions: ["requests.read", "contracts.read", "finance.read"] },
+  { id: "staff-05", name: "لطيفة الغامدي", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: ["requests.read", "customers.read", "support.manage"] },
+  { id: "staff-06", name: "هند الزهراني", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: ["requests.read", "customers.read", "support.manage"] },
+  { id: "staff-07", name: "لمى الدوسري", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: ["requests.read", "customers.read", "support.manage"] },
+  { id: "staff-08", name: "غادة المطيري", department: "خدمة العملاء", role: "مشرفة خدمة عملاء", status: "active", scope: "متابعة محادثات الفريق والطلبات", permissions: ["requests.read", "requests.review", "customers.read", "support.manage", "reports.read"] },
+  { id: "staff-09", name: "مها العنزي", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: ["requests.read", "customers.read", "support.manage"] },
+  { id: "staff-10", name: "رهف الغامدي", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: ["requests.read", "customers.read", "support.manage"] },
+  { id: "staff-11", name: "جواهر الشمري", department: "خدمة العملاء", role: "مختصة خدمة عملاء", status: "active", scope: "متابعة استفسارات العملاء والطلبات", permissions: ["requests.read", "customers.read", "support.manage"] },
+  { id: "staff-12", name: "عبدالله الشهري", department: "المالية", role: "محاسب", status: "active", scope: "مراجعة السجلات المالية والعقود", permissions: ["requests.read", "contracts.read", "finance.read"] },
+  { id: "staff-13", name: "دانا القحطاني", department: "المالية", role: "محاسبة", status: "active", scope: "مراجعة السجلات المالية", permissions: ["contracts.read", "finance.read", "reports.read"] },
+  { id: "staff-14", name: "وليد العتيبي", department: "المالية", role: "مشرف مالي", status: "active", scope: "الإشراف على السجلات المالية", permissions: ["requests.read", "contracts.read", "finance.read", "reports.read"] },
+  { id: "staff-15", name: "لينا الهاجري", department: "الإدارة", role: "إدارية", status: "active", scope: "تنظيم سجلات الفريق والمحتوى", permissions: ["employees.read", "content.manage", "reports.read"] },
+  { id: "staff-16", name: "ماجد السبيعي", department: "الإدارة", role: "إداري", status: "active", scope: "متابعة سجلات الشركة", permissions: ["requests.read", "customers.read", "workforce.read", "reports.read"] },
+  { id: "staff-17", name: "سلمى المطيري", department: "الإدارة", role: "مشرفة إدارية", status: "active", scope: "تنظيم صلاحيات الفريق ومتابعة السجلات", permissions: ["employees.read", "employees.manage", "reports.read", "content.manage"] },
+  { id: "staff-18", name: "مشاعل القحطاني", department: "العمليات", role: "منسقة", status: "active", scope: "متابعة الملفات والطلبات المسندة", permissions: ["requests.read", "requests.review", "customers.read", "workforce.read"] },
+  { id: "staff-19", name: "هناء الحربي", department: "العمليات", role: "منسقة", status: "active", scope: "متابعة الملفات والطلبات المسندة", permissions: ["requests.read", "requests.review", "customers.read", "workforce.read"] },
+  { id: "staff-20", name: "بدر العتيبي", department: "العمليات", role: "مشرف عمليات", status: "active", scope: "متابعة الطلبات والجدولة وطلبات العودة", permissions: ["requests.read", "requests.review", "customers.read", "workforce.read", "workforce.update", "returns.review", "reports.read"] },
 ];
+
+export const initialStaffAuditEvents: DemoStaffAuditEvent[] = [];
 
 export const initialPromotions: Promotion[] = [
   {
@@ -562,13 +565,14 @@ export const initialDocumentReviews: DemoDocumentReview[] = [
 
 export function createInitialState(demoDate = getDemoDate()): DemoState {
   const state: DemoState = {
-    schemaVersion: 4,
+    schemaVersion: 5,
     demoDate: DEMO_BASE_DATE,
     role: "visitor",
     signedIn: false,
     currentCustomerId: customerIdByName.get(initialOrders.find((order) => order.id === "AN-2504")?.customerName ?? ""),
     customers: structuredClone(initialCustomers),
     staff: structuredClone(initialStaff),
+    staffAuditEvents: structuredClone(initialStaffAuditEvents),
     deletedWorkerIds: [],
     workers: structuredClone(initialWorkers),
     orders: structuredClone(initialOrders).map((order) => ({ ...order, customerId: customerIdByName.get(order.customerName) })),

@@ -21,7 +21,6 @@ import {
   deleteDemoOrder,
   deleteDemoPromotion,
   deleteDemoService,
-  deleteDemoStaffMember,
   deleteDemoWorker,
   clearOperationalReadiness,
   confirmDemoHandover,
@@ -45,9 +44,8 @@ import {
   updateDemoStaffMember,
   updateDemoWorkerProfile,
   updateDemoPromotion,
-  toggleDemoStaffPermission,
 } from "@/lib/demo-state";
-import type { DemoMessageInput, DemoRole, DemoState, PaymentMethod, Promotion, SiteSettings } from "@/types/demo";
+import type { DemoMessageInput, DemoRole, DemoStaffPermission, DemoState, PaymentMethod, Promotion, SiteSettings } from "@/types/demo";
 import { Icon, Notice } from "@/components/ui";
 
 const roleOptions: { value: DemoRole; label: string }[] = [
@@ -228,7 +226,7 @@ export function DemoApp() {
     return true;
   };
 
-  const createStaff = (input: { name: string; department: string; role: string; scope?: string }) => setState((current) => createDemoStaffMember(current, input));
+  const createStaff = (input: { name: string; department: string; role: string; scope?: string; permissions: DemoStaffPermission[] }) => setState((current) => createDemoStaffMember(current, input));
   const createWorker = (input: Parameters<typeof createDemoWorker>[1]) => setState((current) => createDemoWorker(current, input));
 
   const createAccount = (input: { name: string; contact: string; email?: string }) => {
@@ -315,8 +313,6 @@ export function DemoApp() {
             onDeleteWorker={(workerId) => setState((current) => deleteDemoWorker(current, workerId))}
             onCreateStaff={createStaff}
             onUpdateStaff={(staffId, changes) => setState((current) => updateDemoStaffMember(current, staffId, changes))}
-            onToggleStaffPermission={(staffId, permissionIndex) => setState((current) => toggleDemoStaffPermission(current, staffId, permissionIndex))}
-            onDeleteStaff={(staffId) => setState((current) => deleteDemoStaffMember(current, staffId))}
             onToast={showToast}
             onSendMessage={(input: DemoMessageInput) => setState((current) => sendDemoSupportMessage(current, input))}
             onUpdateSupportStatus={(conversationId, status) => setState((current) => updateDemoSupportStatus(current, conversationId, status))}

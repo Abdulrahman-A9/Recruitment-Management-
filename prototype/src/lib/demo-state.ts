@@ -2,6 +2,9 @@ import { createInitialState, DEMO_BASE_DATE, getDemoDate, initialDocumentReviews
 import type {
   DemoMessageInput,
   DemoOrder,
+  DemoStaffAuditAction,
+  DemoStaffAuditEvent,
+  DemoStaffPermission,
   DemoState,
   DemoSupportConversation,
   DemoWorker,
@@ -15,6 +18,58 @@ import type {
 } from "@/types/demo";
 
 export const DEMO_STORAGE_KEY = "an-local-prototype-v2";
+export const DEMO_STAFF_PERMISSION_KEYS: DemoStaffPermission[] = [
+  "requests.read",
+  "requests.review",
+  "customers.read",
+  "customers.update",
+  "workforce.read",
+  "workforce.update",
+  "returns.review",
+  "contracts.read",
+  "contracts.drafts.manage",
+  "finance.read",
+  "support.manage",
+  "reports.read",
+  "content.manage",
+  "employees.read",
+  "employees.manage",
+];
+
+const legacyStaffPermissionMap: DemoStaffPermission[][] = [
+  ["requests.read", "customers.read", "workforce.read"],
+  ["requests.review"],
+  ["returns.review"],
+  ["finance.read"],
+];
+
+function normalizeStaffPermissions(value: unknown): DemoStaffPermission[] {
+  if (!Array.isArray(value)) return [];
+  if (value.length > 0 && value.every((item) => typeof item === "boolean")) {
+    return [...new Set(value.flatMap((enabled, index) => enabled ? legacyStaffPermissionMap[index] ?? [] : []))];
+  }
+  return [...new Set(value.filter((item): item is DemoStaffPermission =>
+    typeof item === "string" && DEMO_STAFF_PERMISSION_KEYS.includes(item as DemoStaffPermission),
+  ))];
+}
+
+const staffPermissionLabels: Record<DemoStaffPermission, string> = {
+  "requests.read": "عرض الطلبات",
+  "requests.review": "مراجعة الطلبات",
+  "customers.read": "عرض العملاء",
+  "customers.update": "تعديل بيانات العملاء",
+  "workforce.read": "عرض ملفات العاملات",
+  "workforce.update": "تعديل ملفات العاملات",
+  "returns.review": "مراجعة طلبات العودة",
+  "contracts.read": "عرض العقود",
+  "contracts.drafts.manage": "إدارة مسودات العقود",
+  "finance.read": "عرض السجلات المالية",
+  "support.manage": "إدارة محادثات الدعم",
+  "reports.read": "عرض التقارير",
+  "content.manage": "إدارة محتوى الموقع",
+  "employees.read": "عرض الموظفين",
+  "employees.manage": "إدارة الموظفين والصلاحيات",
+};
 export const DEMO_PROMOTION_IMAGES = [
   "/demo-assets/services-hero.jpg",
   "/demo-assets/service-scenes.jpg",
@@ -186,9 +241,13 @@ export function readDemoState(): DemoState {
       ? [...savedServices, ...baseline.services.filter((service) => ["weekly", "long-term"].includes(service.id) && !savedServices.some((savedService) => savedService.id === service.id))]
       : savedServices;
     const savedStaff = Array.isArray(saved.staff) ? saved.staff : baseline.staff;
-    const staff = shouldMigrateInitialCatalog
+    const combinedStaff = shouldMigrateInitialCatalog
       ? [...savedStaff, ...baseline.staff.slice(4).filter((member) => !savedStaff.some((savedMember) => savedMember.id === member.id))]
       : savedStaff;
+    const staff = combinedStaff.map((member) => ({
+      ...member,
+      permissions: normalizeStaffPermissions((member as unknown as { permissions?: unknown }).permissions),
+    }));
     const deletedWorkerIds = Array.isArray(saved.deletedWorkerIds) ? saved.deletedWorkerIds : [];
     const rawOrders = Array.isArray(saved.orders) ? saved.orders : baseline.orders;
     const customersById = new Map(baseline.customers.map((customer) => [customer.id, customer]));
@@ -240,13 +299,20 @@ export function readDemoState(): DemoState {
     const restored: DemoState = {
       ...baseline,
       ...saved,
-      schemaVersion: 4,
+      schemaVersion: 5,
       demoDate: saved.demoDate ?? DEMO_BASE_DATE,
       currentCustomerId: customers.some((customer) => customer.id === saved.currentCustomerId)
         ? saved.currentCustomerId
         : customers.find((customer) => rawOrders.some((order) => order.createdByCurrentCustomer && order.customerName === customer.name))?.id ?? baseline.currentCustomerId,
       customers,
       staff,
+      staffAuditEvents: Array.isArray(saved.staffAuditEvents)
+        ? saved.staffAuditEvents.filter((event): event is DemoStaffAuditEvent => Boolean(
+            event && typeof event.id === "string" && typeof event.staffId === "string"
+            && typeof event.staffName === "string" && typeof event.detail === "string"
+            && typeof event.createdAt === "string",
+          ))
+        : baseline.staffAuditEvents ?? [],
       deletedWorkerIds,
       workers: savedWorkers,
       orders: savedOrders,
@@ -342,45 +408,95 @@ export function deleteDemoCustomer(state: DemoState, customerId: string): DemoSt
 
 export function createDemoStaffMember(
   state: DemoState,
-  input: { name: string; department: string; role: string; scope?: string },
+  input: { name: string; department: string; role: string; scope?: string; permissions?: DemoStaffPermission[] },
 ): DemoState {
   const name = input.name.trim().slice(0, 80);
   const department = input.department.trim().slice(0, 60);
   if (!name || !department) return state;
-  const member = {
+  const member: DemoState["staff"][number] = {
     id: nextSequence("staff-", state.staff),
     name,
     department,
     role: input.role.trim().slice(0, 60) || "منسقة",
     status: "active" as const,
-    scope: input.scope?.trim().slice(0, 120) || "نطاق تجريبي محدود",
-    permissions: [false, false, false, false],
+    scope: input.scope?.trim().slice(0, 120) || "",
+    permissions: normalizeStaffPermissions(input.permissions),
   };
-  return { ...state, staff: [member, ...state.staff] };
+  const event = createStaffAuditEvent(state, member.id, member.name, "created", "إضافة سجل موظف جديد.");
+  return { ...state, staff: [member, ...state.staff], staffAuditEvents: [event, ...(state.staffAuditEvents ?? [])] };
 }
 
 export function updateDemoStaffMember(
   state: DemoState,
   staffId: string,
-  changes: Partial<Pick<DemoState["staff"][number], "name" | "department" | "role" | "status" | "scope">>,
+  changes: Partial<Pick<DemoState["staff"][number], "name" | "department" | "role" | "status" | "scope" | "permissions">>,
 ): DemoState {
+  const previous = state.staff.find((member) => member.id === staffId);
+  if (!previous) return state;
+  const safeChanges = { ...changes };
+  if (changes.permissions) safeChanges.permissions = normalizeStaffPermissions(changes.permissions);
+  const updated = { ...previous, ...safeChanges };
+  const events: DemoStaffAuditEvent[] = [];
+  const pushEvent = (action: DemoStaffAuditAction, detail: string) => {
+    events.push(createStaffAuditEvent(state, staffId, previous.name, action, detail));
+  };
+
+  const changedFields = (["name", "department", "role", "scope"] as const)
+    .filter((field) => safeChanges[field] !== undefined && safeChanges[field] !== previous[field]);
+  if (changedFields.length) pushEvent("updated", `تحديث بيانات الموظف: ${changedFields.map((field) => ({
+    name: "الاسم",
+    department: "القسم",
+    role: "المسمى الوظيفي",
+    scope: "نطاق العمل",
+  }[field])).join("، ")}.`);
+
+  if (previous.status !== updated.status) {
+    pushEvent(updated.status === "suspended" ? "deactivated" : "reactivated", updated.status === "suspended" ? "إيقاف وصول الموظف في سجل الشركة." : "إعادة تفعيل وصول الموظف في سجل الشركة.");
+  }
+
+  const previousPermissions = new Set(previous.permissions);
+  const nextPermissions = new Set(updated.permissions);
+  for (const permission of nextPermissions) {
+    if (!previousPermissions.has(permission)) pushEvent("permission_granted", `منح صلاحية: ${staffPermissionLabels[permission]}.`);
+  }
+  for (const permission of previousPermissions) {
+    if (!nextPermissions.has(permission)) pushEvent("permission_revoked", `سحب صلاحية: ${staffPermissionLabels[permission]}.`);
+  }
+
+  if (!events.length) return state;
   return {
     ...state,
-    staff: state.staff.map((member) => member.id === staffId ? { ...member, ...changes } : member),
+    staff: state.staff.map((member) => member.id === staffId ? updated : member),
+    staffAuditEvents: [...events.reverse(), ...(state.staffAuditEvents ?? [])].slice(0, 120),
   };
 }
 
-export function toggleDemoStaffPermission(state: DemoState, staffId: string, permissionIndex: number): DemoState {
+function createStaffAuditEvent(
+  state: DemoState,
+  staffId: string,
+  staffName: string,
+  action: DemoStaffAuditAction,
+  detail: string,
+): DemoStaffAuditEvent {
+  const events = state.staffAuditEvents ?? [];
   return {
-    ...state,
-    staff: state.staff.map((member) => member.id === staffId && member.status === "active"
-      ? { ...member, permissions: member.permissions.map((enabled, index) => index === permissionIndex ? !enabled : enabled) }
-      : member),
+    id: nextSequence("STA-", events),
+    staffId,
+    staffName,
+    action,
+    detail,
+    actor: state.role,
+    createdAt: new Date().toISOString(),
   };
 }
 
-export function deleteDemoStaffMember(state: DemoState, staffId: string): DemoState {
-  return { ...state, staff: state.staff.filter((member) => member.id !== staffId) };
+export function toggleDemoStaffPermission(state: DemoState, staffId: string, permission: DemoStaffPermission): DemoState {
+  const member = state.staff.find((item) => item.id === staffId);
+  if (!member || member.status !== "active" || !DEMO_STAFF_PERMISSION_KEYS.includes(permission)) return state;
+  const permissions = member.permissions.includes(permission)
+    ? member.permissions.filter((item) => item !== permission)
+    : [...member.permissions, permission];
+  return updateDemoStaffMember(state, staffId, { permissions });
 }
 
 export function createDemoWorker(

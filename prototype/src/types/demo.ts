@@ -1,5 +1,30 @@
 export type DemoRole = "visitor" | "customer" | "customer_service" | "operations" | "finance" | "administrator" | "manager" | "owner";
 
+export type DemoStaffPermission =
+  | "requests.read"
+  | "requests.review"
+  | "customers.read"
+  | "customers.update"
+  | "workforce.read"
+  | "workforce.update"
+  | "returns.review"
+  | "contracts.read"
+  | "contracts.drafts.manage"
+  | "finance.read"
+  | "support.manage"
+  | "reports.read"
+  | "content.manage"
+  | "employees.read"
+  | "employees.manage";
+
+export type DemoStaffAuditAction =
+  | "created"
+  | "updated"
+  | "permission_granted"
+  | "permission_revoked"
+  | "deactivated"
+  | "reactivated";
+
 export type RequestStatus =
   | "submitted"
   | "under_review"
@@ -64,7 +89,17 @@ export interface DemoStaffMember {
   role: string;
   status: "active" | "suspended";
   scope: string;
-  permissions: boolean[];
+  permissions: DemoStaffPermission[];
+}
+
+export interface DemoStaffAuditEvent {
+  id: string;
+  staffId: string;
+  staffName: string;
+  action: DemoStaffAuditAction;
+  detail: string;
+  actor: DemoRole;
+  createdAt: string;
 }
 
 export interface DemoSupportMessage {
@@ -186,6 +221,7 @@ export interface DemoState {
   currentCustomerId?: string;
   customers: DemoCustomer[];
   staff: DemoStaffMember[];
+  staffAuditEvents?: DemoStaffAuditEvent[];
   deletedWorkerIds?: string[];
   orders: DemoOrder[];
   workers: DemoWorker[];

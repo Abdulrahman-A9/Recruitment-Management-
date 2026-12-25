@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { calculateServicePeriod, checkWorkerEligibility, defaultPeriod, formatDemoDate, canDeleteDemoOrder, canDeleteDemoService, canDeleteDemoWorker, getDemoDashboardMetrics, DEMO_PROMOTION_IMAGES, safeDemoPromotionImage } from "@/lib/demo-state";
 import { getDemoDate } from "@/fixtures/demo-data";
-import type { DemoCustomer, DemoMessageInput, DemoOrder, DemoStaffMember, DemoState, DemoSupportConversation, DemoWorker, Promotion, ReadinessStatus, RequestStatus, ServiceOffering, SiteSettings } from "@/types/demo";
+import type { DemoCustomer, DemoMessageInput, DemoOrder, DemoRole, DemoStaffAuditAction, DemoStaffMember, DemoStaffPermission, DemoState, DemoSupportConversation, DemoWorker, Promotion, ReadinessStatus, RequestStatus, ServiceOffering, SiteSettings } from "@/types/demo";
 import { Badge, EmptyState, Icon, MetricCard, Notice, PageIntro, Portrait, SectionHeading } from "@/components/ui";
 import { DemoOrderPreview } from "@/components/DemoOrderPreview";
 
@@ -41,10 +41,8 @@ export interface AdminPageProps {
   onCreateWorker: (input: Pick<DemoWorker, "name" | "nationality" | "languages" | "experienceYears" | "skills" | "serviceIds" | "bio">) => void;
   onUpdateWorker: (workerId: string, changes: Partial<Pick<DemoWorker, "name" | "nationality" | "languages" | "experienceYears" | "skills" | "serviceIds" | "bio" | "archived">>) => void;
   onDeleteWorker: (workerId: string) => void;
-  onCreateStaff: (input: { name: string; department: string; role: string; scope?: string }) => void;
-  onUpdateStaff: (staffId: string, changes: Partial<Pick<DemoStaffMember, "name" | "department" | "role" | "status" | "scope">>) => void;
-  onToggleStaffPermission: (staffId: string, permissionIndex: number) => void;
-  onDeleteStaff: (staffId: string) => void;
+  onCreateStaff: (input: { name: string; department: string; role: string; scope?: string; permissions: DemoStaffPermission[] }) => void;
+  onUpdateStaff: (staffId: string, changes: Partial<Pick<DemoStaffMember, "name" | "department" | "role" | "status" | "scope" | "permissions">>) => void;
   onToast: (message: string) => void;
   onSendMessage: (input: DemoMessageInput) => void;
   onUpdateSupportStatus: (conversationId: string, status: DemoSupportConversation["status"]) => void;
@@ -708,6 +706,8 @@ function OwnerPage({ state }: { state: DemoState }) {
   };
   const serviceBreakdown = state.services.map((service) => ({ id: service.id, name: service.name, count: periodOrders.filter((order) => order.serviceId === service.id).length })).filter((item) => item.count > 0);
   const maxServiceCount = Math.max(1, ...serviceBreakdown.map((item) => item.count));
+  const departmentCoverage = [...state.staff.reduce((counts, member) => counts.set(member.department, (counts.get(member.department) ?? 0) + (member.status === "active" ? 1 : 0)), new Map<string, number>()).entries()].sort((left, right) => right[1] - left[1]);
+  const recentStaffChanges = (state.staffAuditEvents ?? []).slice(0, 4);
   const monthLabel = new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { month: "long", year: "numeric" }).format(month);
   const periodLabel = period === "week" ? `${formatDemoDate(today)} – ${formatDemoDate(weekEnd)}` : period === "month" ? monthLabel : "جميع الفترات المسجلة";
   const stageLabels: Record<RequestStatus, string> = { submitted: "وصل", under_review: "قيد المراجعة", approved: "تمت المراجعة", active: "نشط", finished: "منتهٍ", cancelled: "ملغي" };
@@ -725,58 +725,197 @@ function OwnerPage({ state }: { state: DemoState }) {
         <aside className="owner-action-panel"><span className="eyebrow">مهام تحتاج متابعة</span><h2>التزامات لا تُغلق تلقائيًا</h2><div className="owner-action-counts"><Link href="/demo/returns"><span>{metrics.pendingReturns}</span><strong>طلبات عودة بانتظار تحقق الاستلام</strong><Icon name="arrow" size={15} /></Link><Link href="/demo/orders"><span>{metrics.riskReservations}</span><strong>حجوزات محفوظة مع إشارة مخاطرة</strong><Icon name="arrow" size={15} /></Link><Link href="/demo/workforce"><span>{metrics.readinessPending}</span><strong>ملفات عودة تنتظر مراجعة الجاهزية</strong><Icon name="arrow" size={15} /></Link><Link href="/demo/operations"><span>{metrics.documentReviewsDue}</span><strong>تواريخ وثائق العينة خلال 30 يومًا</strong><Icon name="arrow" size={15} /></Link><Link href="/demo/support"><span>{metrics.openSupport}</span><strong>محادثات دعم مفتوحة</strong><Icon name="arrow" size={15} /></Link></div>{reservationsAtRisk.length ? <Notice tone="warning">يبقى الحجز المؤكد محفوظًا، ويتوقف التسليم المتعارض حتى إثبات العودة الفعلية ومراجعة الجاهزية.</Notice> : null}</aside>
       </div>
       <section className="owner-management-section"><div className="panel-heading"><div><span className="eyebrow">إدارة الشركة</span><h2>الوصول إلى المساحات</h2></div></div><div className="owner-shortcut-grid"><Link href="/demo/operations"><span className="owner-shortcut-icon"><Icon name="grid" /></span><strong>العمليات</strong><small>قائمة المهام اليومية</small><Icon name="arrow" /></Link><Link href="/demo/workforce"><span className="owner-shortcut-icon"><Icon name="users" /></span><strong>القوى العاملة</strong><small>المهارات والجاهزية</small><Icon name="arrow" /></Link><Link href="/demo/schedule"><span className="owner-shortcut-icon"><Icon name="calendar" /></span><strong>الجدولة</strong><small>الفترات والتعارضات</small><Icon name="arrow" /></Link><Link href="/demo/finance"><span className="owner-shortcut-icon"><Icon name="wallet" /></span><strong>المالية</strong><small>مراجعة السجلات</small><Icon name="arrow" /></Link><Link href="/demo/contracts"><span className="owner-shortcut-icon"><Icon name="file" /></span><strong>العقود</strong><small>المستندات والحالات</small><Icon name="arrow" /></Link><Link href="/demo/cms"><span className="owner-shortcut-icon"><Icon name="sparkle" /></span><strong>المحتوى والهوية</strong><small>إعدادات الموقع</small><Icon name="arrow" /></Link></div></section>
+      <section className="owner-team-audit-grid">
+        <div className="panel-card owner-team-coverage"><div className="panel-heading"><div><span className="eyebrow">تغطية الفريق</span><h2>الموظفون حسب القسم</h2><p>عدد السجلات النشطة فقط.</p></div><Link href="/demo/staff" className="text-link">إدارة الفريق <Icon name="arrow" size={15} /></Link></div>{departmentCoverage.length ? <div className="owner-team-counts">{departmentCoverage.map(([department, count]) => <div key={department}><span>{department}</span><strong>{count}</strong></div>)}</div> : <EmptyState title="لا توجد سجلات موظفين" description="أضيفي الموظفين من إدارة الفريق." action={<Link href="/demo/staff" className="button button-outline">إدارة الفريق</Link>} />}</div>
+        <div className="panel-card owner-staff-activity"><div className="panel-heading"><div><span className="eyebrow">سجل الوصول</span><h2>آخر تغييرات الفريق</h2><p>تغييرات محلية محفوظة مع اسم الموظف وقت الإجراء.</p></div><Link href="/demo/staff" className="owner-audit-link" aria-label="عرض جميع تغييرات الموظفين"><Icon name="arrow" size={16} /></Link></div>{recentStaffChanges.length ? <div className="owner-audit-list">{recentStaffChanges.map((event) => <div className="owner-audit-row" key={event.id}><span><strong>{staffAuditLabels[event.action] ?? "تغيير على الفريق"}</strong><small>{event.staffName}</small></span><Badge>{staffActorLabels[event.actor] ?? "الإدارة"}</Badge></div>)}</div> : <EmptyState title="لا توجد تغييرات حديثة" description="تظهر هنا إضافات الفريق وتغييرات الوصول بعد حفظها." action={<Link href="/demo/staff" className="button button-outline">فتح إدارة الفريق</Link>} />}</div>
+      </section>
       <p className="owner-evidence-note">أساس المؤشرات: {periodLabel}، وتاريخ الحالة {formatDemoDate(today)}. بيانات العرض اصطناعية ومحفوظة محليًا.</p>
     </main>
   );
 }
-function StaffEditorModal({ staff, onClose, onSave }: {
+const staffPermissionGroups: { title: string; items: { key: DemoStaffPermission; label: string; hint: string }[] }[] = [
+  { title: "الطلبات والعملاء", items: [
+    { key: "requests.read", label: "عرض الطلبات", hint: "قراءة بيانات الطلبات المرتبطة بالشركة." },
+    { key: "requests.review", label: "مراجعة الطلبات", hint: "متابعة حالة الطلب وتحرير ملاحظات المراجعة." },
+    { key: "customers.read", label: "عرض العملاء", hint: "فتح ملفات العملاء ضمن نطاق العمل." },
+    { key: "customers.update", label: "تعديل بيانات العملاء", hint: "تحديث حقول الملف المسموح بها." },
+  ] },
+  { title: "القوى العاملة والعودة", items: [
+    { key: "workforce.read", label: "عرض ملفات العاملات", hint: "عرض البيانات المهنية وسجل الحركة المتاح." },
+    { key: "workforce.update", label: "تعديل ملفات العاملات", hint: "تحديث الملف دون تغيير الإسناد الفعلي." },
+    { key: "returns.review", label: "مراجعة طلبات العودة", hint: "متابعة الطلب؛ لا يثبت الطلب أو الرمز حصول الاستلام." },
+  ] },
+  { title: "العقود والمالية", items: [
+    { key: "contracts.read", label: "عرض العقود", hint: "قراءة الإصدارات والمرفقات المصرح بها." },
+    { key: "contracts.drafts.manage", label: "إدارة مسودات العقود", hint: "إعداد مسودة دون اعتماد عقد نهائي." },
+    { key: "finance.read", label: "عرض السجلات المالية", hint: "قراءة الحالات المسجلة؛ لا ينفذ تحصيلًا أو استردادًا." },
+  ] },
+  { title: "الدعم والإدارة", items: [
+    { key: "support.manage", label: "إدارة محادثات الدعم", hint: "الرد ومتابعة حالة المحادثة." },
+    { key: "reports.read", label: "عرض التقارير", hint: "قراءة مؤشرات الشركة ضمن صلاحية العرض." },
+    { key: "content.manage", label: "إدارة محتوى الموقع", hint: "تحديث المحتوى والخدمات والإعلانات المعتمدة." },
+    { key: "employees.read", label: "عرض الموظفين", hint: "قراءة سجل الفريق ومستوى الوصول المعروض." },
+    { key: "employees.manage", label: "إدارة الموظفين والصلاحيات", hint: "تعديل سجلات الفريق وإعدادات وصول العرض." },
+  ] },
+];
+
+const staffActorLabels: Record<DemoRole, string> = {
+  visitor: "زائر",
+  customer: "عميل",
+  customer_service: "خدمة العملاء",
+  operations: "العمليات",
+  finance: "المالية",
+  administrator: "الإدارة",
+  manager: "مدير العمليات",
+  owner: "المالك",
+};
+const staffAuditLabels: Record<DemoStaffAuditAction, string> = {
+  created: "إضافة موظف",
+  updated: "تحديث بيانات",
+  permission_granted: "منح صلاحية",
+  permission_revoked: "سحب صلاحية",
+  deactivated: "إيقاف الوصول",
+  reactivated: "إعادة تفعيل الوصول",
+};
+
+function StaffEditorModal({ staff, employees, onClose, onSave }: {
   staff?: DemoStaffMember;
+  employees: DemoStaffMember[];
   onClose: () => void;
-  onSave: (input: { name: string; department: string; role: string; scope?: string }) => void;
+  onSave: (input: { name: string; department: string; role: string; scope?: string; permissions: DemoStaffPermission[] }) => void;
 }) {
   const [name, setName] = useState(staff?.name ?? "");
   const [department, setDepartment] = useState(staff?.department ?? "");
-  const [role, setRole] = useState(staff?.role ?? "منسقة");
+  const [role, setRole] = useState(staff?.role ?? "");
   const [scope, setScope] = useState(staff?.scope ?? "");
-  return <ManageModal title={staff ? "تعديل بيانات الموظف" : "إضافة موظف للمعاينة"} description="هذه السجلات لا تنشئ حسابات دخول أو صلاحيات فعلية." onClose={onClose}>
-    <form className="manage-form" onSubmit={(event) => { event.preventDefault(); onSave({ name, department, role, scope }); }}>
-      <label className="field"><span>الاسم</span><input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required /></label>
-      <div className="form-grid-two"><label className="field"><span>القسم</span><input value={department} maxLength={60} onChange={(event) => setDepartment(event.target.value)} required /></label><label className="field"><span>الدور المعروض</span><input value={role} maxLength={60} onChange={(event) => setRole(event.target.value)} required /></label></div>
-      <label className="field"><span>نطاق العمل المعروض</span><textarea rows={2} maxLength={120} value={scope} onChange={(event) => setScope(event.target.value)} /></label>
-      <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">{staff ? "حفظ التعديل" : "إضافة موظف"}</button></div>
+  const [permissions, setPermissions] = useState<DemoStaffPermission[]>(staff?.permissions ?? []);
+  const [error, setError] = useState("");
+  const toggle = (permission: DemoStaffPermission) => setPermissions((current) => current.includes(permission)
+    ? current.filter((item) => item !== permission)
+    : [...current, permission]);
+
+  return <ManageModal title={staff ? `ملف ${staff.name}` : "إضافة موظف"} description="حددي بيانات العمل ومجالات الوصول التي يحتاجها هذا الدور." onClose={onClose}>
+    <form className="manage-form staff-editor-form" onSubmit={(event) => {
+      event.preventDefault();
+      const normalizedName = name.trim().replace(/\s+/g, " ");
+      const normalizedDepartment = department.trim().replace(/\s+/g, " ");
+      if (!normalizedName || !normalizedDepartment || !role.trim()) {
+        setError("أكملي الاسم والقسم والمسمى الوظيفي.");
+        return;
+      }
+      const duplicate = employees.find((employee) => employee.id !== staff?.id
+        && employee.name.trim().replace(/\s+/g, " ").toLocaleLowerCase("ar") === normalizedName.toLocaleLowerCase("ar")
+        && employee.department.trim().replace(/\s+/g, " ").toLocaleLowerCase("ar") === normalizedDepartment.toLocaleLowerCase("ar"));
+      if (duplicate) {
+        setError(`يوجد موظف بالاسم نفسه في قسم ${duplicate.department}.`);
+        return;
+      }
+      setError("");
+      onSave({ name: normalizedName, department: normalizedDepartment, role: role.trim(), scope: scope.trim(), permissions });
+    }}>
+      <div className="staff-editor-fields">
+        <label className="field"><span>اسم الموظف</span><input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} autoFocus required /></label>
+        <div className="form-grid-two"><label className="field"><span>القسم</span><input value={department} maxLength={60} onChange={(event) => setDepartment(event.target.value)} placeholder="مثال: العمليات" required /></label><label className="field"><span>المسمى الوظيفي</span><input value={role} maxLength={60} onChange={(event) => setRole(event.target.value)} placeholder="مثال: منسقة عمليات" required /></label></div>
+        <label className="field"><span>نطاق العمل</span><textarea rows={2} maxLength={120} value={scope} onChange={(event) => setScope(event.target.value)} placeholder="المساحات والملفات التي يتابعها الموظف" /></label>
+      </div>
+      <section className="staff-access-editor"><div className="staff-access-editor-heading"><div><span className="eyebrow">الوصول حسب المهمة</span><h3>مجالات الوصول</h3><p>يمكن جمع أكثر من مسؤولية للموظف نفسه.</p></div><span className="staff-access-total">{permissions.length} صلاحية</span></div><div className="staff-access-groups">{staffPermissionGroups.map((group) => <fieldset className="staff-access-group" key={group.title}><legend>{group.title}</legend>{group.items.map((item) => <label className="staff-access-option" key={item.key}><input type="checkbox" checked={permissions.includes(item.key)} onChange={() => toggle(item.key)} /><span className="staff-access-check" aria-hidden="true"><Icon name="check" size={13} /></span><span className="staff-access-copy"><strong>{item.label}</strong><small>{item.hint}</small></span></label>)}</fieldset>)}</div></section>
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <div className="button-row"><button type="button" className="button button-outline" onClick={onClose}>إلغاء</button><button type="submit" className="button button-primary">{staff ? "حفظ التغييرات" : "إضافة الموظف"}</button></div>
     </form>
   </ManageModal>;
 }
 
-function StaffPage({ state, onCreateStaff, onUpdateStaff, onToggleStaffPermission, onDeleteStaff, onToast }: Pick<AdminPageProps, "state" | "onCreateStaff" | "onUpdateStaff" | "onToggleStaffPermission" | "onDeleteStaff" | "onToast">) {
-  const permissionLabels = ["عرض السجلات", "تعديل الطلب", "اعتماد الإجراء", "مراجعة الدفع"];
+function formatStaffAuditDate(value: string) {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(date)
+    : "وقت غير محدد";
+}
+
+function StaffPage({ state, onCreateStaff, onUpdateStaff, onToast }: Pick<AdminPageProps, "state" | "onCreateStaff" | "onUpdateStaff" | "onToast">) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [departmentFilter, setDepartmentFilter] = useState("all");
+  const [pageNumber, setPageNumber] = useState(1);
   const [editing, setEditing] = useState<DemoStaffMember | null>(null);
   const [creating, setCreating] = useState(false);
   const employees = state.staff;
-  const filteredEmployees = employees.filter((employee) =>
-    `${employee.name} ${employee.role} ${employee.department} ${employee.id}`.toLowerCase().includes(search.trim().toLowerCase()) &&
-    (statusFilter === "all" || employee.status === statusFilter),
-  );
-  const activeEmployees = employees.filter((employee) => employee.status === "active").length;
-  return <>
-    <PageIntro eyebrow="إدارة الفريق" title="دليل الموظفين والصلاحيات" description="راجعي سجلات الفريق وأدواره ونطاق عمله، وافتحي تفاصيل الصلاحيات عند الحاجة." side={<button type="button" className="button button-primary" onClick={() => setCreating(true)}>إضافة موظف <Icon name="plus" size={15} /></button>} />
-    <Notice>هذه معاينة محلية فقط. السجلات والصلاحيات الظاهرة لا تنشئ حسابات ولا تمنح وصولًا حقيقيًا.</Notice>
-    <div className="staff-summary-grid"><MetricCard label="حسابات العرض" value={employees.length} note="سجلات اصطناعية محفوظة محليًا" icon="users" /><MetricCard label="نشطة في المعاينة" value={activeEmployees} note="حالة عرض فقط" icon="check" tone="sand" /><MetricCard label="موقوفة في المعاينة" value={employees.length - activeEmployees} note="لا تمثل تعطيلًا حقيقيًا" icon="shield" /></div>
-    <section className="staff-directory-panel" aria-label="دليل الموظفين">
-    <div className="staff-directory-heading"><div><span className="eyebrow">الفريق والصلاحيات</span><h2>سجلات الموظفين</h2><p>افتحي تفاصيل كل سجل لإظهار الصلاحيات ونطاق العمل.</p></div><span className="badge">{filteredEmployees.length} سجل</span></div>
-    <div className="staff-toolbar"><label className="search-inline"><Icon name="search" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="الاسم أو الدور أو القسم" aria-label="البحث في الموظفين" /></label><label className="toolbar-select"><span className="sr-only">تصفية حسب حالة الحساب</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">كل الحالات</option><option value="active">نشط في المعاينة</option><option value="suspended">موقوف في المعاينة</option></select></label><span className="staff-result-count">عرض {filteredEmployees.length} من {employees.length}</span></div>
-    {filteredEmployees.length ? <section className="staff-directory-grid" aria-label="دليل الموظفين وصلاحياتهم">{filteredEmployees.map((employee) => <article className="staff-permission-card" key={employee.id}>
-      <header className="staff-card-header"><span className="staff-initial">{employee.name.slice(0, 1)}</span><div><strong>{employee.name}</strong><small>{employee.department} · {employee.id}</small></div><Badge tone={employee.status === "active" ? "success" : "danger"}>{employee.status === "active" ? "نشط في العرض" : "موقوف في العرض"}</Badge></header>
-      <div className="staff-identity-meta"><span>الدور</span><strong>{employee.role}</strong><span>القسم</span><strong>{employee.department}</strong></div>
-      <details className="staff-permission-details"><summary><span>الصلاحيات الظاهرة</span><small>{employee.permissions.filter(Boolean).length} مفعّلة في العرض</small></summary><fieldset className="permission-controls"><legend>مصفوفة الوصول المعروضة</legend>{permissionLabels.map((label, index) => <label className="permission-control" key={label}><span>{label}</span><button type="button" role="switch" disabled={employee.status !== "active"} aria-checked={employee.permissions[index] ?? false} aria-label={`${employee.permissions[index] ? "تعطيل" : "تفعيل"} ${label} لدى ${employee.name}`} className={`permission-switch ${employee.permissions[index] ? "permission-switch-on" : ""}`} onClick={() => onToggleStaffPermission(employee.id, index)}><span /></button></label>)}</fieldset><div className="staff-scope-detail"><span>نطاق العمل المعروض</span><strong>{employee.scope}</strong><small>تغييرات هذه الصلاحيات تبقى على جهاز العرض فقط.</small></div></details>
-      <div className="staff-admin-actions"><span>{employee.status === "active" ? "حالة السجل: نشط في العرض" : "حالة السجل: موقوف في العرض"}</span><div className="row-actions"><button type="button" className="button button-outline button-compact" onClick={() => setEditing(employee)}>تعديل</button><button type="button" className={employee.status === "active" ? "button button-outline button-compact" : "button button-primary button-compact"} onClick={() => { onUpdateStaff(employee.id, { status: employee.status === "active" ? "suspended" : "active" }); onToast(employee.status === "active" ? "أُوقف السجل في المعاينة." : "أُعيد تفعيل السجل في المعاينة."); }}>{employee.status === "active" ? "إيقاف" : "تفعيل"}</button><button type="button" className="button button-danger button-compact" onClick={() => { if (window.confirm(`حذف سجل الموظف ${employee.name} من المعاينة؟`)) { onDeleteStaff(employee.id); onToast("حُذف سجل الموظف من المعاينة المحلية."); } }}>حذف</button></div></div>
-    </article>)}</section> : <EmptyState title="لا يوجد موظفون مطابقون" description="جرّبي اسمًا أو دورًا آخر." action={<button type="button" className="button button-outline" onClick={() => { setSearch(""); setStatusFilter("all"); }}>مسح عوامل التصفية</button>} />}
+  const departments = useMemo(() => [...new Set(employees.map((employee) => employee.department).filter(Boolean))].sort((left, right) => left.localeCompare(right, "ar")), [employees]);
+  const filteredEmployees = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase("ar");
+    return employees.filter((employee) =>
+      `${employee.name} ${employee.role} ${employee.department} ${employee.id} ${employee.scope}`.toLocaleLowerCase("ar").includes(query)
+      && (statusFilter === "all" || employee.status === statusFilter)
+      && (departmentFilter === "all" || employee.department === departmentFilter),
+    );
+  }, [departmentFilter, employees, search, statusFilter]);
+  const pageSize = 8;
+  const pageCount = Math.max(1, Math.ceil(filteredEmployees.length / pageSize));
+  const currentPage = Math.min(pageNumber, pageCount);
+  const visibleEmployees = filteredEmployees.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const activeEmployees = employees.filter((member) => member.status === "active").length;
+  const accessCount = employees.reduce((count, member) => count + member.permissions.length, 0);
+  const auditEvents = (state.staffAuditEvents ?? []).slice(0, 8);
+  const clearFilters = () => { setSearch(""); setStatusFilter("all"); setDepartmentFilter("all"); setPageNumber(1); };
+
+  const saveNewStaff = (input: { name: string; department: string; role: string; scope?: string; permissions: DemoStaffPermission[] }) => {
+    onCreateStaff(input);
+    setCreating(false);
+    onToast(`أُضيف ${input.name} إلى سجل الفريق، وحُفظت مجالات الوصول المحددة.`);
+  };
+  const saveStaffChanges = (input: { name: string; department: string; role: string; scope?: string; permissions: DemoStaffPermission[] }) => {
+    if (!editing) return;
+    const employeeName = input.name;
+    onUpdateStaff(editing.id, input);
+    setEditing(null);
+    onToast(`حُفظت تغييرات ملف ${employeeName}.`);
+  };
+  const changeStatus = (employee: DemoStaffMember) => {
+    const nextStatus = employee.status === "active" ? "suspended" : "active";
+    if (nextStatus === "suspended" && !window.confirm(`سيُوقف وصول ${employee.name} في سجل العرض. هل تريد المتابعة؟`)) return;
+    onUpdateStaff(employee.id, { status: nextStatus });
+    onToast(nextStatus === "suspended" ? `أُوقف وصول ${employee.name} في سجل الشركة.` : `أُعيد تفعيل وصول ${employee.name}.`);
+  };
+
+  return <main className="staff-workspace">
+    <header className="staff-workspace-heading"><div><span className="eyebrow">فريق الشركة</span><h1>إدارة الموظفين</h1><p>نظرة واحدة على الفريق، مسؤولياته، ومراجعة تغييرات الوصول.</p></div><div className="staff-heading-actions"><Link href="/demo/owner" className="button button-outline">نظرة الشركة <Icon name="arrow" size={15} /></Link><button type="button" className="button button-primary" onClick={() => setCreating(true)}><Icon name="plus" size={15} /> إضافة موظف</button></div></header>
+    <Notice>تُحفظ السجلات والصلاحيات على هذا الجهاز للعرض. لا تنشئ هذه الصفحة حساب دخول أو تفرض صلاحيات فعلية.</Notice>
+    <section className="staff-overview-grid" aria-label="ملخص الفريق">
+      <article className="staff-overview-card staff-overview-primary"><span className="staff-overview-icon"><Icon name="users" /></span><div><small>إجمالي الفريق</small><strong>{employees.length}</strong><span>سجلات الموظفين الحالية</span></div></article>
+      <article className="staff-overview-card"><span className="staff-overview-icon"><Icon name="check" /></span><div><small>نشط</small><strong>{activeEmployees}</strong><span>من أصل {employees.length}</span></div></article>
+      <article className="staff-overview-card"><span className="staff-overview-icon"><Icon name="shield" /></span><div><small>موقوف الوصول</small><strong>{employees.length - activeEmployees}</strong><span>سجلات تحتفظ بتاريخها</span></div></article>
+      <article className="staff-overview-card"><span className="staff-overview-icon"><Icon name="grid" /></span><div><small>مجالات وصول</small><strong>{accessCount}</strong><span>توزيع محلي حسب الحاجة</span></div></article>
     </section>
-    {creating ? <StaffEditorModal onClose={() => setCreating(false)} onSave={(input) => { onCreateStaff(input); setCreating(false); onToast("أُضيف سجل موظف محلي."); }} /> : null}
-    {editing ? <StaffEditorModal staff={editing} onClose={() => setEditing(null)} onSave={(input) => { onUpdateStaff(editing.id, input); setEditing(null); onToast("حُفظت بيانات الموظف في المعاينة."); }} /> : null}
-  </>;
+
+    <section className="staff-directory-panel staff-workspace-directory" aria-label="دليل الموظفين">
+      <div className="staff-directory-heading"><div><span className="eyebrow">الأشخاص والمسؤوليات</span><h2>دليل الفريق</h2><p>ابحثي عن موظف وافتحي ملفه لإدارة بيانات العمل والوصول.</p></div><span className="staff-result-count">{filteredEmployees.length} من {employees.length}</span></div>
+      <div className="staff-toolbar staff-workspace-toolbar">
+        <label className="search-inline"><Icon name="search" /><input value={search} onChange={(event) => { setSearch(event.target.value); setPageNumber(1); }} placeholder="اسم، قسم، مسمى وظيفي أو رقم سجل" aria-label="البحث في الموظفين" /></label>
+        <label className="toolbar-select"><span className="sr-only">تصفية حسب القسم</span><select value={departmentFilter} onChange={(event) => { setDepartmentFilter(event.target.value); setPageNumber(1); }}><option value="all">كل الأقسام</option>{departments.map((department) => <option key={department} value={department}>{department}</option>)}</select></label>
+        <label className="toolbar-select"><span className="sr-only">تصفية حسب حالة الوصول</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPageNumber(1); }}><option value="all">كل الحالات</option><option value="active">نشط</option><option value="suspended">موقوف</option></select></label>
+        {search || statusFilter !== "all" || departmentFilter !== "all" ? <button type="button" className="staff-clear-filters" onClick={clearFilters}>مسح التصفية</button> : null}
+      </div>
+
+      {filteredEmployees.length ? <>
+        <div className="staff-table-wrap"><table className="staff-table"><thead><tr><th scope="col">الموظف</th><th scope="col">القسم</th><th scope="col">المسمى</th><th scope="col">مجالات الوصول</th><th scope="col">الحالة</th><th scope="col"><span className="sr-only">الإجراءات</span></th></tr></thead><tbody>{visibleEmployees.map((employee) => (
+          <tr key={employee.id}>
+            <td><div className="staff-table-person"><span className="staff-initial">{employee.name.slice(0, 1)}</span><span><strong>{employee.name}</strong><small>{employee.id}</small></span></div></td>
+            <td>{employee.department}</td><td><strong className="staff-table-role">{employee.role}</strong><small className="staff-table-scope">{employee.scope || "لم يحدد نطاق عمل"}</small></td>
+            <td><button type="button" className="staff-access-summary" onClick={() => setEditing(employee)} aria-label={`إدارة مجالات وصول ${employee.name}`}><strong>{employee.permissions.length}</strong><span>مجال وصول</span><Icon name="arrow" size={14} /></button></td>
+            <td><Badge tone={employee.status === "active" ? "success" : "danger"}>{employee.status === "active" ? "نشط" : "موقوف"}</Badge></td>
+            <td><div className="staff-row-actions"><button type="button" className="button button-outline button-compact" onClick={() => setEditing(employee)}>فتح الملف</button><button type="button" className={employee.status === "active" ? "staff-status-action" : "staff-status-action staff-status-enable"} onClick={() => changeStatus(employee)} aria-label={`${employee.status === "active" ? "إيقاف" : "إعادة تفعيل"} وصول ${employee.name}`}>{employee.status === "active" ? "إيقاف الوصول" : "إعادة تفعيل"}</button></div></td>
+          </tr>
+        ))}</tbody></table></div>
+        <div className="staff-mobile-list" aria-label="قائمة الموظفين">{visibleEmployees.map((employee) => <article className="staff-mobile-card" key={employee.id}><div className="staff-mobile-identity"><span className="staff-initial">{employee.name.slice(0, 1)}</span><div><strong>{employee.name}</strong><small>{employee.department} · {employee.role}</small></div><Badge tone={employee.status === "active" ? "success" : "danger"}>{employee.status === "active" ? "نشط" : "موقوف"}</Badge></div><p>{employee.scope || "لم يحدد نطاق عمل"}</p><div className="staff-mobile-access"><span>{employee.permissions.length} مجال وصول</span><button type="button" onClick={() => setEditing(employee)}>إدارة الوصول</button></div><div className="staff-mobile-actions"><button type="button" className="button button-outline" onClick={() => setEditing(employee)}>فتح الملف</button><button type="button" className={employee.status === "active" ? "button button-outline" : "button button-primary"} onClick={() => changeStatus(employee)}>{employee.status === "active" ? "إيقاف الوصول" : "إعادة التفعيل"}</button></div></article>)}</div>
+        {filteredEmployees.length > pageSize ? <nav className="staff-pagination" aria-label="صفحات الموظفين"><span>عرض {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredEmployees.length)} من {filteredEmployees.length}</span><div><button type="button" className="button button-outline button-compact" disabled={currentPage === 1} onClick={() => setPageNumber((page) => Math.max(1, page - 1))}>السابق</button><span aria-live="polite">{currentPage} / {pageCount}</span><button type="button" className="button button-outline button-compact" disabled={currentPage === pageCount} onClick={() => setPageNumber((page) => Math.min(pageCount, page + 1))}>التالي</button></div></nav> : null}
+      </> : <EmptyState title="لا توجد نتائج" description="غيّري عبارة البحث أو وسّعي نطاق التصفية لعرض موظفين آخرين." action={<button type="button" className="button button-outline" onClick={clearFilters}>عرض الفريق كاملًا</button>} />}
+    </section>
+
+    <section className="staff-activity-panel" aria-labelledby="staff-activity-title"><div className="staff-activity-heading"><div><span className="eyebrow">متابعة الوصول</span><h2 id="staff-activity-title">سجل تغييرات الفريق</h2><p>يوضح من أجرى التغيير وماذا تغيّر ومتى، مع الاحتفاظ باسم الموظف وقت الإجراء.</p></div><Badge>{auditEvents.length} إجراء حديث</Badge></div>{auditEvents.length ? <ol className="staff-audit-list">{auditEvents.map((event) => <li className="staff-audit-row" key={event.id}><span className="staff-audit-mark"><Icon name={event.action === "permission_granted" ? "check" : event.action === "deactivated" ? "shield" : "users"} size={15} /></span><div className="staff-audit-copy"><strong>{staffAuditLabels[event.action] ?? "تغيير على سجل الفريق"} · {event.staffName}</strong><span>{event.detail}</span></div><div className="staff-audit-meta"><strong>{staffActorLabels[event.actor] ?? "الإدارة"}</strong><time dateTime={event.createdAt}>{formatStaffAuditDate(event.createdAt)}</time></div></li>)}</ol> : <div className="staff-activity-empty"><span className="staff-activity-empty-icon"><Icon name="file" /></span><div><strong>لا توجد تغييرات مسجلة بعد</strong><p>ستظهر هنا إضافة الموظف وتعديل البيانات ومنح الوصول أو إيقافه.</p></div></div>}</section>
+
+    {creating ? <StaffEditorModal employees={employees} onClose={() => setCreating(false)} onSave={saveNewStaff} /> : null}
+    {editing ? <StaffEditorModal staff={editing} employees={employees} onClose={() => setEditing(null)} onSave={saveStaffChanges} /> : null}
+  </main>;
 }
 
 function ImportPage({ onToast }: { onToast: (message: string) => void }) {
