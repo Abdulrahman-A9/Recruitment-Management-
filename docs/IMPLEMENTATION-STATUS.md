@@ -52,6 +52,7 @@ The live UI is enabled at build time with `NEXT_PUBLIC_BACKEND_ENABLED=true` and
 | `npm run lint` | PASS with two advisory `no-img-element` warnings for company-managed remote image URLs |
 | `npm run test:invariants` | PASS — existing local-prototype acceptance scenarios |
 | `npm run build` | PASS — Next.js production build |
+| Local Next rewrite smoke check with backend mode enabled | PASS — health/readiness and paginated catalog passed through the same-origin proxy; CSRF-protected customer registration and authenticated profile read passed; the synthetic account was removed afterwards |
 
 The backend tests cover account access, owner permission boundaries, customer request isolation, sequential and concurrent request idempotency, staff request updates, rental interval validation, advisory availability, and permission-gated service/worker-profile changes. They do **not** prove concurrent allocation safety because no allocation/return/readiness model exists yet.
 
@@ -67,6 +68,7 @@ The backend tests cover account access, owner permission boundaries, customer re
 - **OPEN-10:** notification channels and providers remain unresolved; only web-first/mobile-deferred release order is approved.
 - Development is in Frankfurt. Do not add real customer or worker data until hosting and data-transfer decisions are approved.
 - The web backend mode has not been deployed or browser-tested end to end against Render. The current frontend points to the API only when its build-time flag and server-side origin are configured.
+- The Neon development branch currently has schema/migrations but no owner account, published service offerings or worker profiles. Customer screens remain empty until the owner creates the initial superuser and authorized staff populate the catalog and public profiles.
 - Application throttling currently uses Django's configured cache; a multi-process production rate-limit store and account lockout/abuse policy have not been approved or implemented.
 - No background processing, support messaging, document storage, contracts, payment, custody or assignment operations are live.
 
