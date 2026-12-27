@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | Proposed technical design — pending review; SQL/API contracts are not implemented or tested |
+| Status | Proposed full-product technical design — pending review; implemented subsets are explicitly identified with evidence |
 | Upstream | `00-PROJECT-OVERVIEW.md`, `01-PRODUCT-REQUIREMENTS.md`, `02-DOMAIN-MODELING.md`, `03-SYSTEM-ARCHITECTURE.md` |
 | Downstream | `05-ENGINEERING-FOUNDATION.md`, `06-IMPLEMENTATION-PLAN.md` |
 | Persistence | PostgreSQL, Django ORM and reviewed migrations |
@@ -13,7 +13,7 @@
 
 ## 1. Purpose and design boundaries
 
-Translate the established scope, FR-01–70, INV-01–09, AC-01–24 and ADR-001–010 into a relational design and API contract that a developer can later implement and verify. The current base contract is web-only; keep APIs reusable for a separately approved future mobile client. The central objective is to preserve business integrity under concurrent requests, retries, delayed physical returns, provider failures and privileged user actions.
+Translate the established scope, FR-01–70, INV-01–09, AC-01–27 and ADR-001–010 into a relational design and API contract that a developer can later implement and verify. The current base contract is web-only; keep APIs reusable for a separately approved future mobile client. The central objective is to preserve business integrity under concurrent requests, retries, delayed physical returns, provider failures and privileged user actions.
 
 This document remains the proposed full-product logical schema and persistence protocol. A limited, explicitly owner-authorized backend subset now exists under `backend/`; its exact routes and evidence are listed in `docs/IMPLEMENTATION-STATUS.md`. Names and implementation details may be refined without weakening guarantees. OPEN-01–09 and unresolved parts of OPEN-05/10 remain as indicated. No real data, government integration or payment route is approved by describing its schema. The proposed SQL constraints and full-product API behavior below have not been implemented or tested unless an implemented subset is explicitly identified. `AN` is a fictional design identity, not a database or code constant.
 
@@ -104,6 +104,7 @@ Movement history is a scoped read view over effective handover/return evidence, 
 | Owner / proposed table | Principal fields and relationships | Integrity / behavior |
 |---|---|---|
 | CMS `company_settings` | singleton key, display name, logo/media refs, approved color/design tokens, contact settings, configuration revision | Validated fields; not arbitrary executable layout/code. |
+| CMS `company_branding` (implemented dashboard subset) | fixed singleton key, company name, short text mark, 12 named dashboard color tokens, update time and optional owner actor | Check-constrained to one company key per independent deployment; colors are six-digit HEX; no arbitrary CSS, script or public private-data fields. |
 | CMS `service_categories` | name, slug, display order, publication state, visibility flags | Unique slug; retire used categories safely. |
 | CMS `service_offerings` | category FK, supported workflow type, name/slug, approved commercial and duration configuration, visibility, lifecycle | Supported types only; publication is not permission to operate an unapproved service. Protect references; snapshot historical price/terms. |
 | CMS `page_sections` | stable section key, channel, approved section type, bounded content, publication state, revision | Safe structured content; no arbitrary scripts. Footer and hero use supported section types/keys. |
@@ -330,7 +331,7 @@ External notifications run after commit using persisted intents where required. 
 
 ## 7. API contract conventions
 
-Base path: `/api/v1/`. Current web surfaces use the same authoritative backend; a future separately approved mobile client may use this reusable API. Prefixes below organize routing and permissions; they do not represent separate deployed services. Endpoints are proposed contract designs, not implemented functionality. Generate and validate the actual OpenAPI contract during an authorized implementation phase. Use serializers with explicit allowlisted writable/readable fields and per-action authorization.
+Base path: `/api/v1/`. Current web surfaces use the same authoritative backend; a future separately approved mobile client may use this reusable API. Prefixes below organize routing and permissions; they do not represent separate deployed services. Endpoint tables in this section are proposed designs except for the company-branding API subset identified below and in `IMPLEMENTATION-STATUS.md`. The generated and validated OpenAPI schema describes the current implemented subset; extend it during authorized work. Use serializers with explicit allowlisted writable/readable fields and per-action authorization.
 
 | Concern | Convention |
 |---|---|
@@ -545,6 +546,9 @@ These are required tests, not results. Use real PostgreSQL for transaction/const
 | AC-22 | Concurrent attempts for a new firm commitment depending on an unverified return are denied before and after expected return; repeat across web/staff/API and confirm lock-time revalidation. |
 | AC-23 | Existing future confirmed reservation remains stored and is flagged as at risk after earlier overdue assignment; conflicting handover is denied; no silent rewrite/cancellation/substitution. |
 | AC-24 | Availability query rejects missing service/period, returns explicit requested scope and `advisory: true`, never returns unconditional availability, and is revalidated at commitment. |
+| AC-25 | Direct employee requests to owner-only staff account or branding routes fail without changing protected state. |
+| AC-26 | Owner branding changes persist and render in both portals; invalid HEX and unknown tokens are rejected. |
+| AC-27 | Dashboard role navigation/search stays scoped; Riyadh date/time, authenticated identity and responsive shell are visible. |
 | NFR-04–05,11 | Representative query plans, bounded pagination, measured latency/error rates, safe lock waits, retry/reconciliation and redacted logs; targets set under OPEN-09. |
 
 ## 13. Open decisions and review gate
@@ -564,6 +568,16 @@ No new feature scope has been introduced. The following are design blockers inhe
 | OPEN-09 | Hosting/region/extension support, workload, latency and reliability targets, recovery requirements. |
 | OPEN-10 | Resolved: web-only base contract; mobile future extension by separate approval. Notification channels/providers and mobile push remain open. |
 
-Before feature implementation, review the table ownership, key relationships, state/constraint names, lock order, immutable snapshot approach and endpoint authorization. Resolve the applicable business gates before implementing or activating those workflows. Review the SQL sketch against the selected PostgreSQL/Django versions; it has not been executed. Validate the actual migration and generated OpenAPI contract during implementation; this document is not a substitute for either.
+For remaining domain-feature implementation, review table ownership, key relationships, state/constraint names, lock order, immutable snapshots and endpoint authorization. Resolve applicable business gates before implementing or activating those workflows. The full-product SQL sketches remain proposals; only the specific implemented subset below has migration and API evidence. Validate each new migration and generated OpenAPI contract during implementation.
 
-**Next:** use `docs/IMPLEMENTATION-STATUS.md` for the implemented route subset and evidence. Continue only owner-authorized foundation work. Proposed SQL constraints, locking for allocations, physical return/readiness flows, payment operations and the remaining full-product API designs in this document have not been implemented or tested.
+**Next:** use `docs/IMPLEMENTATION-STATUS.md` for the implemented route subset and evidence. Continue only owner-authorized work. Proposed business SQL constraints, locking for allocations, physical return/readiness flows, payment operations and the remaining full-product API designs in this document have not been implemented or tested.
+
+### Implemented company dashboard branding API
+
+| Method and path | Access | Behavior |
+|---|---|---|
+| `GET /api/v1/cms/branding` | Public read | Returns company name, short text mark, named dashboard palette and update time only. |
+| `GET /api/v1/cms/owner/branding` | Active owner session | Reads the branding record for the manager editor. |
+| `PATCH /api/v1/cms/owner/branding` | Active owner session | Updates supplied identity fields and/or allowlisted palette tokens. Staff and anonymous writes are denied. |
+
+The implemented model uses table `company_branding`, fixed key `company`, and a database check that forbids additional keys. Palette keys are `primary`, `primary_hover`, `sidebar_background`, `sidebar_text`, `header_background`, `page_background`, `surface_background`, `section_background`, `text`, `muted`, `border`, and `accent`. Values must match `#[0-9A-Fa-f]{6}`; unknown keys and CSS strings are rejected. This is the current dashboard subset only; other CMS content remains outside this implementation slice. Four CMS API tests passed as part of the full 21-test suite on a fresh Neon PostgreSQL 17 test database. The full-product business constraints and allocation lock protocols remain proposed and untested.

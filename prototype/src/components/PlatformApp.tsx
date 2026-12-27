@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { DashboardShell, DEFAULT_DASHBOARD_BRANDING, useDashboardBranding } from "@/components/DashboardShell";
+import type { DashboardBranding } from "@/components/DashboardShell";
 import {
   backendEnabled,
   PlatformApiError,
@@ -26,7 +28,7 @@ type Account = CustomerProfile | PlatformUser;
 type AnyRequest = RecruitmentRequest | RentalRequest;
 
 function isStaff(account: Account): account is PlatformUser {
-  return "role" in account;
+  return "role" in account && account.role !== "customer";
 }
 
 function statusLabel(status: string) {
@@ -46,8 +48,8 @@ function errorMessage(error: unknown) {
   return "تعذر الوصول إلى الخادم. تأكدي من تشغيل الواجهة وواجهة Python API.";
 }
 
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="platform-panel"><h2>{title}</h2>{children}</section>;
+function Panel({ title, children, hidden = false }: { title: string; children: React.ReactNode; hidden?: boolean }) {
+  return <section className="platform-panel" hidden={hidden}><h2>{title}</h2>{children}</section>;
 }
 
 function PageHeading({ title, text }: { title: string; text: string }) {
@@ -55,7 +57,9 @@ function PageHeading({ title, text }: { title: string; text: string }) {
 }
 
 function TopBar({ account, onLogout }: { account: Account | null; onLogout?: () => void }) {
-  return <header className="platform-topbar page-container"><Link className="platform-brand" href="/">AN <span>خدمات الاستقدام والتأجير</span></Link><nav aria-label="روابط الموقع"><Link href="/services">الخدمات</Link><Link href="/workers">العاملات</Link>{account ? <Link href={isStaff(account) ? "/workspace" : "/account"}>{isStaff(account) ? "مساحة الشركة" : "حسابي"}</Link> : <Link href="/login">تسجيل الدخول</Link>}</nav>{account && onLogout ? <button className="button button-outline button-compact" onClick={onLogout}>تسجيل الخروج</button> : null}</header>;
+  const staffAccount = account && isStaff(account) ? account : null;
+  const workspace = staffAccount ? staffAccount.role === "owner" ? "/manager" : "/workspace" : "/account";
+  return <header className="platform-topbar page-container"><Link className="platform-brand" href="/">AN <span>خدمات الاستقدام والتأجير</span></Link><nav aria-label="روابط الموقع"><Link href="/services">الخدمات</Link><Link href="/workers">العاملات</Link>{account ? <Link href={workspace}>{staffAccount ? staffAccount.role === "owner" ? "لوحة المدير" : "مساحة الموظفين" : "حسابي"}</Link> : <Link href="/login">تسجيل الدخول</Link>}</nav>{account && onLogout ? <button className="button button-outline button-compact" onClick={onLogout}>تسجيل الخروج</button> : null}</header>;
 }
 
 function Login({ onSignedIn }: { onSignedIn: (user: PlatformUser) => void }) {
@@ -64,7 +68,7 @@ function Login({ onSignedIn }: { onSignedIn: (user: PlatformUser) => void }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  return <main className="page-container page-content platform-auth"><PageHeading title="تسجيل الدخول" text="استخدمي بريدك وكلمة المرور للدخول إلى حساب العميل أو مساحة الشركة."/><form className="login-card platform-auth-card" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); try { const result = await platformApi.login({ email, password }); onSignedIn(result.user); router.push(result.user.role === "customer" ? "/account" : "/workspace"); } catch (reason) { setError(reasonMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>البريد الإلكتروني</span><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required/></label><label className="field"><span>كلمة المرور</span><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required/></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<button className="button button-primary button-wide" disabled={busy}>{busy ? "جارٍ التحقق…" : "تسجيل الدخول"}</button><p className="platform-muted">استعادة كلمة المرور والبريد التحققي غير مفعّلين حتى اعتماد مزود الإرسال.</p><Link href="/register" className="text-link">إنشاء حساب عميل</Link></form></main>;
+  return <main className="page-container page-content platform-auth"><PageHeading title="تسجيل الدخول" text="استخدمي بريدك وكلمة المرور للدخول إلى حساب العميل أو مساحة الشركة."/><form className="login-card platform-auth-card" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); try { const result = await platformApi.login({ email, password }); onSignedIn(result.user); router.push(result.user.role === "customer" ? "/account" : result.user.role === "owner" ? "/manager" : "/workspace"); } catch (reason) { setError(reasonMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>البريد الإلكتروني</span><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required/></label><label className="field"><span>كلمة المرور</span><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required/></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<button className="button button-primary button-wide" disabled={busy}>{busy ? "جارٍ التحقق…" : "تسجيل الدخول"}</button><p className="platform-muted">استعادة كلمة المرور والبريد التحققي غير مفعّلين حتى اعتماد مزود الإرسال.</p><Link href="/register" className="text-link">إنشاء حساب عميل</Link></form></main>;
 }
 
 function reasonMessage(error: unknown) {
@@ -172,42 +176,47 @@ function useWorkspaceAccount() {
   return { account, error };
 }
 
-function WorkspaceHome({ account }: { account: PlatformUser }) {
+function WorkspaceHome({ account, base }: { account: PlatformUser; base: string }) {
   const has = (permission: string) => account.role === "owner" || account.permissions.includes(permission);
   const links = [
-    has("recruitment.view_recruitmentrequest") ? ["/workspace/recruitment", "طلبات الاستقدام"] : null,
-    has("rentals.view_rentalrequest") ? ["/workspace/rentals", "طلبات التأجير"] : null,
-    has("catalog.view_serviceoffering") ? ["/workspace/services", "الخدمات"] : null,
-    has("workforce.view_workerprofile") ? ["/workspace/workforce", "ملفات العاملات"] : null,
-    account.role === "owner" ? ["/workspace/team", "حسابات الموظفين والصلاحيات"] : null,
+    has("recruitment.view_recruitmentrequest") ? [`${base}/recruitment`, "طلبات الاستقدام"] : null,
+    has("rentals.view_rentalrequest") ? [`${base}/rentals`, "طلبات التأجير"] : null,
+    has("catalog.view_serviceoffering") ? [`${base}/services`, "الخدمات"] : null,
+    has("workforce.view_workerprofile") ? [`${base}/workforce`, "ملفات العاملات"] : null,
+    account.role === "owner" ? [`${base}/team`, "حسابات الموظفين والصلاحيات"] : null,
+    account.role === "owner" ? [`${base}/branding`, "هوية لوحة التحكم"] : null,
   ].filter((item): item is [string, string] => Boolean(item));
-  return <main className="page-container page-content"><PageHeading title={`مساحة الشركة · ${account.fullName}`} text="عمليات محفوظة على الخادم وتُتحكم بها صلاحيات الحساب."/><div className="platform-card-grid">{links.map(([href, title]) => <Link className="platform-workspace-card" href={href} key={href}><h2>{title}</h2><span>فتح مساحة العمل ←</span></Link>)}</div>{!links.length ? <p className="platform-muted">لا توجد صلاحيات تشغيلية ممنوحة لهذا الحساب. تواصلي مع مالك الشركة.</p> : null}<p className="platform-muted">تظهر هنا فقط الوحدات المرتبطة بصلاحيات حسابك. العقود والدفع والتسليم والعودة الفعلية لم تُفعّل بعد.</p></main>;
+  return <main className="page-container page-content dashboard-home"><PageHeading title={account.role === "owner" ? `مرحبًا ${account.fullName}` : `مساحة العمل · ${account.fullName}`} text={account.role === "owner" ? "إدارة الشركة وحسابات الموظفين وإعدادات الهوية من مساحة المالك فقط." : "الوحدات أدناه متاحة وفق الصلاحيات التي منحها مدير الشركة."}/><div className="dashboard-home-summary"><strong>{links.length}</strong><span>أقسام متاحة لحسابك</span><span className="dashboard-home-role">{account.role === "owner" ? "صلاحية مدير الشركة" : "حساب موظف"}</span></div><div className="platform-card-grid">{links.map(([href, title]) => <Link className="platform-workspace-card" href={href} key={href}><h2>{title}</h2><span>فتح مساحة العمل ←</span></Link>)}</div>{!links.length ? <p className="platform-muted">لا توجد صلاحيات تشغيلية ممنوحة لهذا الحساب. تواصل مع مدير الشركة.</p> : null}<p className="platform-muted">العقود والدفع والتسليم والعودة الفعلية لم تُفعّل بعد في الـAPI الحالي.</p></main>;
 }
 
-function ServiceManagementPage() {
+function ServiceManagementPage({ account }: { account: PlatformUser }) {
   const [services, setServices] = useState<ManagedService[]>([]);
   const [editing, setEditing] = useState("");
   const [form, setForm] = useState({ slug: "", name: "", summary: "", description: "", kind: "rental" as "rental" | "recruitment", image_url: "", display_order: 0, is_published: false });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const canAdd = account.role === "owner" || account.permissions.includes("catalog.add_serviceoffering");
+  const canChange = account.role === "owner" || account.permissions.includes("catalog.change_serviceoffering");
   const refresh = async () => setServices(await platformApi.staffServices());
   useEffect(() => { let active = true; platformApi.staffServices().then((items) => { if (active) setServices(items); }).catch((reason) => { if (active) setError(errorMessage(reason)); }); return () => { active = false; }; }, []);
   const edit = (item: ManagedService) => { setEditing(item.id); setForm({ slug: item.slug, name: item.name, summary: item.summary, description: item.description, kind: item.kind, image_url: item.image_url, display_order: item.display_order, is_published: item.is_published }); };
-  return <main className="page-container page-content"><PageHeading title="إدارة الخدمات" text="أضيفي الخدمات وعدلي وصفها وانشريها. لا تُخزن الأسعار أو مدد ملزمة قبل اعتمادها."/><div className="platform-workspace-columns"><Panel title={editing ? "تعديل خدمة" : "إضافة خدمة"}><form className="platform-form" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); try { if (editing) await platformApi.updateStaffService(editing, form); else await platformApi.createStaffService(form); setEditing(""); setForm({ slug: "", name: "", summary: "", description: "", kind: "rental", image_url: "", display_order: 0, is_published: false }); await refresh(); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>معرّف الخدمة</span><input pattern="[a-z0-9-]+" value={form.slug} onChange={(event) => setForm({ ...form, slug: event.target.value })} required/></label><label className="field"><span>الاسم</span><input value={form.name} maxLength={160} onChange={(event) => setForm({ ...form, name: event.target.value })} required/></label><label className="field"><span>المسار</span><select value={form.kind} onChange={(event) => setForm({ ...form, kind: event.target.value as typeof form.kind })}><option value="recruitment">استقدام</option><option value="rental">تأجير</option></select></label><label className="field"><span>وصف مختصر</span><input value={form.summary} maxLength={400} onChange={(event) => setForm({ ...form, summary: event.target.value })}/></label><label className="field"><span>التفاصيل</span><textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })}/></label><label className="field"><span>رابط الصورة، اختياري</span><input type="url" value={form.image_url} onChange={(event) => setForm({ ...form, image_url: event.target.value })}/></label><label className="platform-check"><input type="checkbox" checked={form.is_published} onChange={(event) => setForm({ ...form, is_published: event.target.checked })}/> نشر الخدمة</label><div className="button-row"><button className="button button-primary" disabled={busy}>{editing ? "حفظ التعديلات" : "إضافة الخدمة"}</button>{editing ? <button type="button" className="button button-outline" onClick={() => setEditing("")}>إلغاء</button> : null}</div></form></Panel><Panel title="الخدمات الحالية">{services.map((item) => <article className="platform-staff-card" key={item.id}><div><h3>{item.name}</h3><p>{item.slug} · {item.kind === "rental" ? "تأجير" : "استقدام"} · {item.is_published ? "منشورة" : "مسودة"}</p></div><div className="button-row"><button className="button button-outline button-compact" onClick={() => edit(item)}>تعديل</button><button className="button button-outline button-compact" onClick={async () => { try { await platformApi.updateStaffService(item.id, { is_published: !item.is_published }); await refresh(); } catch (reason) { setError(errorMessage(reason)); } }}>{item.is_published ? "إلغاء النشر" : "نشر"}</button></div></article>)}</Panel></div>{error ? <p className="form-error" role="alert">{error}</p> : null}<p className="platform-muted">إلغاء النشر لا يحذف الطلبات التاريخية المرتبطة بالخدمة.</p></main>;
+  return <main className="page-container page-content"><PageHeading title="إدارة الخدمات" text="أضيفي الخدمات وعدلي وصفها وانشريها. لا تُخزن الأسعار أو مدد ملزمة قبل اعتمادها."/><div className="platform-workspace-columns">{canAdd || canChange ? <Panel title={editing ? "تعديل خدمة" : canAdd ? "إضافة خدمة" : "تعديل خدمة"}><form className="platform-form" onSubmit={async (event) => { event.preventDefault(); if (editing ? !canChange : !canAdd) return; setBusy(true); setError(""); try { if (editing) await platformApi.updateStaffService(editing, form); else await platformApi.createStaffService(form); setEditing(""); setForm({ slug: "", name: "", summary: "", description: "", kind: "rental", image_url: "", display_order: 0, is_published: false }); await refresh(); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>معرّف الخدمة</span><input pattern="[a-z0-9-]+" value={form.slug} onChange={(event) => setForm({ ...form, slug: event.target.value })} required/></label><label className="field"><span>الاسم</span><input value={form.name} maxLength={160} onChange={(event) => setForm({ ...form, name: event.target.value })} required/></label><label className="field"><span>المسار</span><select value={form.kind} onChange={(event) => setForm({ ...form, kind: event.target.value as typeof form.kind })}><option value="recruitment">استقدام</option><option value="rental">تأجير</option></select></label><label className="field"><span>وصف مختصر</span><input value={form.summary} maxLength={400} onChange={(event) => setForm({ ...form, summary: event.target.value })}/></label><label className="field"><span>التفاصيل</span><textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })}/></label><label className="field"><span>رابط الصورة، اختياري</span><input type="url" value={form.image_url} onChange={(event) => setForm({ ...form, image_url: event.target.value })}/></label><label className="platform-check"><input type="checkbox" checked={form.is_published} onChange={(event) => setForm({ ...form, is_published: event.target.checked })}/> نشر الخدمة</label><div className="button-row"><button className="button button-primary" disabled={busy || (editing ? !canChange : !canAdd)}>{editing ? "حفظ التعديلات" : "إضافة الخدمة"}</button>{editing ? <button type="button" className="button button-outline" onClick={() => setEditing("")}>إلغاء</button> : null}</div></form></Panel> : null}<Panel title="الخدمات الحالية">{services.map((item) => <article className="platform-staff-card" key={item.id}><div><h3>{item.name}</h3><p>{item.slug} · {item.kind === "rental" ? "تأجير" : "استقدام"} · {item.is_published ? "منشورة" : "مسودة"}</p></div>{canChange ? <div className="button-row"><button className="button button-outline button-compact" onClick={() => edit(item)}>تعديل</button><button className="button button-outline button-compact" onClick={async () => { try { await platformApi.updateStaffService(item.id, { is_published: !item.is_published }); await refresh(); } catch (reason) { setError(errorMessage(reason)); } }}>{item.is_published ? "إلغاء النشر" : "نشر"}</button></div> : null}</article>)}{!canAdd && !canChange ? <p className="platform-muted">صلاحيتك تسمح بعرض الخدمات فقط.</p> : null}</Panel></div>{error ? <p className="form-error" role="alert">{error}</p> : null}<p className="platform-muted">إلغاء النشر لا يحذف الطلبات التاريخية المرتبطة بالخدمة.</p></main>;
 }
 
-function WorkforceManagementPage() {
+function WorkforceManagementPage({ account }: { account: PlatformUser }) {
   const [workers, setWorkers] = useState<WorkerManagementProfile[]>([]);
   const [services, setServices] = useState<ManagedService[]>([]);
   const [editing, setEditing] = useState("");
   const [form, setForm] = useState({ public_reference: "", public_name: "", nationality: "", languages: "", experience_years: 0, biography: "", portrait_url: "", services: [] as string[], skill_names: "", is_published: false });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const canAdd = account.role === "owner" || account.permissions.includes("workforce.add_workerprofile");
+  const canChange = account.role === "owner" || account.permissions.includes("workforce.change_workerprofile");
   const refresh = async () => { const [workerItems, serviceItems] = await Promise.all([platformApi.staffWorkers(), platformApi.staffServices()]); setWorkers(workerItems); setServices(serviceItems); };
   useEffect(() => { let active = true; Promise.all([platformApi.staffWorkers(), platformApi.staffServices()]).then(([workerItems, serviceItems]) => { if (active) { setWorkers(workerItems); setServices(serviceItems); } }).catch((reason) => { if (active) setError(errorMessage(reason)); }); return () => { active = false; }; }, []);
   const edit = (worker: WorkerManagementProfile) => { setEditing(worker.id); setForm({ public_reference: worker.public_reference, public_name: worker.public_name, nationality: worker.nationality, languages: worker.languages.join(", "), experience_years: worker.experience_years, biography: worker.biography, portrait_url: worker.portrait_url, services: worker.services, skill_names: worker.skill_names.join(", "), is_published: worker.is_published }); };
   const payload = () => ({ ...form, languages: form.languages.split(",").map((value) => value.trim()).filter(Boolean), skill_names: form.skill_names.split(",").map((value) => value.trim()).filter(Boolean) });
-  return <main className="page-container page-content"><PageHeading title="إدارة ملفات العاملات" text="عدلي الملفات العامة والخدمات والمهارات. هذه البيانات لا تثبت الجاهزية أو التخصيص أو التوفر التشغيلي."/><div className="platform-workspace-columns"><Panel title={editing ? "تعديل ملف" : "إضافة ملف"}><form className="platform-form" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); try { if (editing) await platformApi.updateStaffWorker(editing, payload()); else await platformApi.createStaffWorker(payload()); setEditing(""); setForm({ public_reference: "", public_name: "", nationality: "", languages: "", experience_years: 0, biography: "", portrait_url: "", services: [], skill_names: "", is_published: false }); await refresh(); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>مرجع داخلي عام</span><input value={form.public_reference} onChange={(event) => setForm({ ...form, public_reference: event.target.value })} required/></label><label className="field"><span>الاسم المعروض</span><input value={form.public_name} onChange={(event) => setForm({ ...form, public_name: event.target.value })} required/></label><label className="field"><span>الجنسية</span><input value={form.nationality} onChange={(event) => setForm({ ...form, nationality: event.target.value })} required/></label><label className="field"><span>اللغات، افصلي بينها بفاصلة</span><input value={form.languages} onChange={(event) => setForm({ ...form, languages: event.target.value })}/></label><label className="field"><span>سنوات الخبرة</span><input type="number" min="0" max="60" value={form.experience_years} onChange={(event) => setForm({ ...form, experience_years: Number(event.target.value) })}/></label><label className="field"><span>المهارات، افصلي بينها بفاصلة</span><input value={form.skill_names} onChange={(event) => setForm({ ...form, skill_names: event.target.value })}/></label><label className="field"><span>نبذة</span><textarea maxLength={800} value={form.biography} onChange={(event) => setForm({ ...form, biography: event.target.value })}/></label><label className="field"><span>رابط صورة عامة، اختياري</span><input type="url" value={form.portrait_url} onChange={(event) => setForm({ ...form, portrait_url: event.target.value })}/></label><fieldset className="platform-permission-list"><legend>الخدمات</legend>{services.map((service) => <label key={service.id}><input type="checkbox" checked={form.services.includes(service.id)} onChange={(event) => setForm({ ...form, services: event.target.checked ? [...form.services, service.id] : form.services.filter((id) => id !== service.id) })}/>{service.name}</label>)}</fieldset><label className="platform-check"><input type="checkbox" checked={form.is_published} onChange={(event) => setForm({ ...form, is_published: event.target.checked })}/> نشر الملف العام</label><div className="button-row"><button className="button button-primary" disabled={busy}>{editing ? "حفظ التعديلات" : "إضافة الملف"}</button>{editing ? <button type="button" className="button button-outline" onClick={() => setEditing("")}>إلغاء</button> : null}</div></form></Panel><Panel title="الملفات الحالية">{workers.map((worker) => <article className="platform-staff-card" key={worker.id}><div><h3>{worker.public_name}</h3><p>{worker.nationality} · {worker.is_published ? "منشور" : "غير منشور"}</p></div><div className="button-row"><button className="button button-outline button-compact" onClick={() => edit(worker)}>تعديل</button><button className="button button-outline button-compact" onClick={async () => { try { await platformApi.updateStaffWorker(worker.id, { is_published: !worker.is_published }); await refresh(); } catch (reason) { setError(errorMessage(reason)); } }}>{worker.is_published ? "إلغاء النشر" : "نشر"}</button></div></article>)}</Panel></div>{error ? <p className="form-error" role="alert">{error}</p> : null}<p className="platform-muted">إلغاء النشر لا يحذف الملف التاريخي. الجاهزية الفعلية والتخصيص وإعادة العاملة غير موجودة في هذا الإصدار من API.</p></main>;
+  return <main className="page-container page-content"><PageHeading title="إدارة ملفات العاملات" text="عدلي الملفات العامة والخدمات والمهارات. هذه البيانات لا تثبت الجاهزية أو التخصيص أو التوفر التشغيلي."/><div className="platform-workspace-columns"><Panel hidden={!canAdd && !canChange} title={editing ? "تعديل ملف" : canAdd ? "إضافة ملف" : "اختاري ملفًا للتعديل"}><form className="platform-form" onSubmit={async (event) => { event.preventDefault(); if (editing ? !canChange : !canAdd) return; setBusy(true); setError(""); try { if (editing) await platformApi.updateStaffWorker(editing, payload()); else await platformApi.createStaffWorker(payload()); setEditing(""); setForm({ public_reference: "", public_name: "", nationality: "", languages: "", experience_years: 0, biography: "", portrait_url: "", services: [], skill_names: "", is_published: false }); await refresh(); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>مرجع داخلي عام</span><input value={form.public_reference} onChange={(event) => setForm({ ...form, public_reference: event.target.value })} required/></label><label className="field"><span>الاسم المعروض</span><input value={form.public_name} onChange={(event) => setForm({ ...form, public_name: event.target.value })} required/></label><label className="field"><span>الجنسية</span><input value={form.nationality} onChange={(event) => setForm({ ...form, nationality: event.target.value })} required/></label><label className="field"><span>اللغات، افصلي بينها بفاصلة</span><input value={form.languages} onChange={(event) => setForm({ ...form, languages: event.target.value })}/></label><label className="field"><span>سنوات الخبرة</span><input type="number" min="0" max="60" value={form.experience_years} onChange={(event) => setForm({ ...form, experience_years: Number(event.target.value) })}/></label><label className="field"><span>المهارات، افصلي بينها بفاصلة</span><input value={form.skill_names} onChange={(event) => setForm({ ...form, skill_names: event.target.value })}/></label><label className="field"><span>نبذة</span><textarea maxLength={800} value={form.biography} onChange={(event) => setForm({ ...form, biography: event.target.value })}/></label><label className="field"><span>رابط صورة عامة، اختياري</span><input type="url" value={form.portrait_url} onChange={(event) => setForm({ ...form, portrait_url: event.target.value })}/></label><fieldset className="platform-permission-list"><legend>الخدمات</legend>{services.map((service) => <label key={service.id}><input type="checkbox" checked={form.services.includes(service.id)} onChange={(event) => setForm({ ...form, services: event.target.checked ? [...form.services, service.id] : form.services.filter((id) => id !== service.id) })}/>{service.name}</label>)}</fieldset><label className="platform-check"><input type="checkbox" checked={form.is_published} onChange={(event) => setForm({ ...form, is_published: event.target.checked })}/> نشر الملف العام</label><div className="button-row"><button className="button button-primary" disabled={busy || (editing ? !canChange : !canAdd)}>{editing ? "حفظ التعديلات" : "إضافة الملف"}</button>{editing ? <button type="button" className="button button-outline" onClick={() => setEditing("")}>إلغاء</button> : null}</div></form></Panel><Panel title="الملفات الحالية">{workers.map((worker) => <article className="platform-staff-card" key={worker.id}><div><h3>{worker.public_name}</h3><p>{worker.nationality} · {worker.is_published ? "منشور" : "غير منشور"}</p></div>{canChange ? <div className="button-row"><button className="button button-outline button-compact" onClick={() => edit(worker)}>تعديل</button><button className="button button-outline button-compact" onClick={async () => { try { await platformApi.updateStaffWorker(worker.id, { is_published: !worker.is_published }); await refresh(); } catch (reason) { setError(errorMessage(reason)); } }}>{worker.is_published ? "إلغاء النشر" : "نشر"}</button></div> : null}</article>)}</Panel></div>{error ? <p className="form-error" role="alert">{error}</p> : null}<p className="platform-muted">إلغاء النشر لا يحذف الملف التاريخي. الجاهزية الفعلية والتخصيص وإعادة العاملة غير موجودة في هذا الإصدار من API.</p></main>;
 }
 
 function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; account: PlatformUser }) {
@@ -281,17 +290,65 @@ function TeamPage() {
   return <main className="page-container page-content"><PageHeading title="إدارة حسابات الموظفين" text="المالك ينشئ الحساب ويمنح صلاحيات محددة من الخادم."/><div className="platform-workspace-columns"><Panel title="إضافة موظف"><form className="platform-form" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); try { await platformApi.createStaffAccount({ ...form, permissions: selectedPermissions }); setForm({ full_name: "", email: "", password: "" }); setSelectedPermissions([]); await refresh(); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>الاسم</span><input value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} required/></label><label className="field"><span>البريد</span><input type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} required/></label><label className="field"><span>كلمة مرور أولية</span><input type="password" minLength={12} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} required/></label><fieldset className="platform-permission-list"><legend>الصلاحيات</legend>{choices.map((item) => <label key={item.code}><input type="checkbox" checked={selectedPermissions.includes(item.code)} onChange={(event) => setSelectedPermissions((current) => event.target.checked ? [...current, item.code] : current.filter((value) => value !== item.code))}/>{item.name} <small>{item.code}</small></label>)}</fieldset><button className="button button-primary" disabled={busy}>إنشاء الحساب</button></form></Panel><Panel title="الحسابات الحالية">{staff.map((item) => <PermissionEditor key={item.id} staff={item} choices={choices} onSave={async (permissions) => { await platformApi.updateStaffPermissions(item.id, permissions); await refresh(); }} onStatus={async () => { await platformApi.updateStaffStatus(item.id, !item.is_active); await refresh(); }}/>)}</Panel></div>{error ? <p className="form-error" role="alert">{error}</p> : null}<p className="platform-muted">كلمة المرور الأولية لا تُرسل آليًا؛ يحتاج المالك إلى تسليمها للموظف بقناة آمنة. MFA واستعادة كلمة المرور ما زالا غير معتمدين.</p></main>;
 }
 
-function Workspace({ path }: { path: string }) {
+const brandColorLabels: Record<keyof DashboardBranding["colors"], string> = {
+  primary: "اللون الرئيسي والأزرار",
+  primary_hover: "حالة مرور المؤشر",
+  sidebar_background: "خلفية القائمة الجانبية",
+  sidebar_text: "نص القائمة الجانبية",
+  header_background: "خلفية الهيدر",
+  page_background: "خلفية الصفحة",
+  surface_background: "خلفية البطاقات",
+  section_background: "خلفية الأقسام الثانوية",
+  text: "النص الرئيسي",
+  muted: "النص الثانوي",
+  border: "الحدود والفواصل",
+  accent: "لون التمييز",
+};
+
+function BrandingPage() {
+  const { branding, setBranding } = useDashboardBranding();
+  const [form, setForm] = useState(branding);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    platformApi.ownerBranding().then((value) => {
+      if (active) { setForm(value); setBranding(value); }
+    }).catch((reason) => { if (active) setError(errorMessage(reason)); });
+    return () => { active = false; };
+  }, [setBranding]);
+  const changeColor = (key: keyof DashboardBranding["colors"], value: string) => setForm((current) => ({ ...current, colors: { ...current.colors, [key]: value.toUpperCase() } }));
+  return <main className="page-container page-content dashboard-branding-page"><PageHeading title="هوية لوحة التحكم" text="تعديل هوية الشركة وألوان لوحة المدير والموظفين. التغييرات تحفظ مركزيًا وتظهر لجميع حسابات الشركة."/><form className="dashboard-branding-layout" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); setMessage(""); try { const updated = await platformApi.updateOwnerBranding(form); setBranding(updated); setForm(updated); setMessage("تم حفظ الهوية وتطبيقها على لوحات التحكم."); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}>
+    <section className="dashboard-branding-editor"><Panel title="اسم الشركة والعلامة"><div className="dashboard-branding-identity"><label className="field"><span>اسم الشركة</span><input maxLength={100} minLength={2} value={form.company_name} onChange={(event) => setForm({ ...form, company_name: event.target.value })} required/></label><label className="field"><span>علامة نصية قصيرة</span><input dir="auto" maxLength={6} minLength={2} value={form.brand_mark} onChange={(event) => setForm({ ...form, brand_mark: event.target.value })} required/><small>حرفان إلى ستة أحرف؛ تظهر في رأس اللوحة.</small></label></div></Panel><Panel title="لوحة الألوان"><p className="platform-muted">اختر لونًا من المنتقي أو أدخل رمز HEX سداسيًا مثل #704A32. القيم الآمنة فقط مقبولة.</p><div className="dashboard-color-grid">{(Object.keys(brandColorLabels) as Array<keyof DashboardBranding["colors"]>).map((key) => <label className="dashboard-color-field" key={key}><span>{brandColorLabels[key]}</span><span className="dashboard-color-control"><input type="color" value={form.colors[key]} onChange={(event) => changeColor(key, event.target.value)} aria-label={brandColorLabels[key]}/><input className="dashboard-color-hex" value={form.colors[key]} maxLength={7} pattern="#[0-9A-Fa-f]{6}" onChange={(event) => changeColor(key, event.target.value)} aria-label={`رمز لون ${brandColorLabels[key]}`}/></span></label>)}</div><div className="dashboard-branding-actions"><button className="button button-primary" disabled={busy}>{busy ? "جارٍ الحفظ…" : "حفظ وتطبيق الهوية"}</button><button className="button button-outline" type="button" disabled={busy} onClick={() => setForm(DEFAULT_DASHBOARD_BRANDING)}>استعادة الألوان الافتراضية</button></div>{error ? <p className="form-error" role="alert">{error}</p> : null}{message ? <p className="dashboard-branding-success" role="status">{message}</p> : null}</Panel></section>
+    <aside className="dashboard-branding-preview"><span className="dashboard-branding-preview-label">معاينة مباشرة</span><div className="dashboard-brand-preview" style={{ "--dash-primary": form.colors.primary, "--dash-primary-hover": form.colors.primary_hover, "--dash-sidebar": form.colors.sidebar_background, "--dash-sidebar-text": form.colors.sidebar_text, "--dash-header": form.colors.header_background, "--dash-page": form.colors.page_background, "--dash-surface": form.colors.surface_background, "--dash-text": form.colors.text, "--dash-muted": form.colors.muted, "--dash-border": form.colors.border } as React.CSSProperties}><header><span>{form.brand_mark}</span><strong>{form.company_name}</strong></header><div className="dashboard-brand-preview-layout"><nav><i/><i/><i/></nav><section><span>مرحبًا بك</span><strong>مساحة إدارة الشركة</strong><p>تظهر الألوان الجديدة في لوحة المالك والموظفين.</p><button type="button">زر رئيسي</button><div><i/><i/><i/></div></section></div></div><p className="platform-muted">التخصيص الحالي يشمل الهيدر والقائمة الجانبية والصفحات والبطاقات والأزرار في لوحات التحكم.</p></aside>
+  </form></main>;
+}
+
+function Workspace({ path, onLogout }: { path: string; onLogout: () => void }) {
   const { account, error } = useWorkspaceAccount();
   const router = useRouter();
+  const owner = account?.role === "owner";
+  const base = owner ? "/manager" : "/workspace";
+  const correctBase = account ? (owner ? path.startsWith("/manager") : path.startsWith("/workspace")) : false;
+  const section = account ? path.slice(base.length) || "/" : "/";
+  const ownerOnlySection = Boolean(account && !owner && (section === "/team" || section === "/branding"));
   useEffect(() => { if (error) router.replace("/login"); }, [error, router]);
+  useEffect(() => { if (account && !correctBase) router.replace(owner ? "/manager" : "/workspace"); }, [account, correctBase, owner, router]);
+  useEffect(() => { if (ownerOnlySection) router.replace("/workspace"); }, [ownerOnlySection, router]);
   if (!account) return <main className="page-container page-content">جارٍ التحقق من الجلسة…</main>;
-  if (path === "/workspace/team") return account.role === "owner" ? <TeamPage/> : <main className="page-container page-content"><p>هذه الصفحة متاحة للمالك فقط.</p></main>;
-  if (path === "/workspace/services") return <ServiceManagementPage/>;
-  if (path === "/workspace/workforce") return <WorkforceManagementPage/>;
-  if (path === "/workspace/recruitment") return <StaffRequests kind="recruitment" account={account}/>;
-  if (path === "/workspace/rentals") return <StaffRequests kind="rentals" account={account}/>;
-  return <WorkspaceHome account={account}/>;
+  if (!correctBase) return <main className="page-container page-content">جارٍ تحويلك إلى مساحة حسابك…</main>;
+  if (ownerOnlySection) return <main className="page-container page-content">هذه الصفحة متاحة لمدير الشركة فقط.</main>;
+  let content: React.ReactNode;
+  if (section === "/team" && owner) content = <TeamPage/>;
+  else if (section === "/branding" && owner) content = <BrandingPage/>;
+  else if (section === "/services") content = <ServiceManagementPage account={account}/>;
+  else if (section === "/workforce") content = <WorkforceManagementPage account={account}/>;
+  else if (section === "/recruitment") content = <StaffRequests kind="recruitment" account={account}/>;
+  else if (section === "/rentals") content = <StaffRequests kind="rentals" account={account}/>;
+  else if (section === "/") content = <WorkspaceHome account={account} base={base}/>;
+  else content = <main className="page-container page-content"><PageHeading title="الصفحة غير متاحة" text="هذه الصفحة غير موجودة ضمن مساحة حسابك."/><Link className="button button-primary" href={base}>العودة إلى اللوحة</Link></main>;
+  return <DashboardShell account={account} path={path} onLogout={onLogout}>{content}</DashboardShell>;
 }
 
 export function PlatformApp() {
@@ -303,7 +360,7 @@ export function PlatformApp() {
   useEffect(() => { platformApi.currentAccount().then(setAccount).catch(() => setAccount(null)).finally(() => setAccountLoaded(true)); }, [path]);
   const logout = async () => { try { await platformApi.logout(); } finally { setAccount(null); router.push("/"); } };
   if (!backendEnabled) return <main className="page-container page-content"><p>وضع API معطل لهذه البيئة.</p></main>;
-  if (path.startsWith("/demo")) { router.replace("/workspace"); return null; }
+  if (path.startsWith("/demo")) { router.replace(account && isStaff(account) && account.role === "owner" ? "/manager" : "/workspace"); return null; }
   let content: React.ReactNode;
   if (path === "/login") content = <Login onSignedIn={setAccount}/>;
   else if (path === "/register") content = <Register onRegistered={setAccount}/>;
@@ -311,7 +368,8 @@ export function PlatformApp() {
   else if (path === "/workers") content = <WorkersPage/>;
   else if (path === "/book") content = <BookingPage/>;
   else if (path === "/account") content = accountLoaded && account && !isStaff(account) ? <CustomerAccount onLogout={logout}/> : <main className="page-container page-content"><PageHeading title="حساب العميل" text="تسجيل الدخول مطلوب."/><Link className="button button-primary" href="/login">تسجيل الدخول</Link></main>;
-  else if (path.startsWith("/workspace")) content = <Workspace path={path}/>;
+  else if (path.startsWith("/workspace") || path.startsWith("/manager")) content = <Workspace path={path} onLogout={logout}/>;
   else content = <main className="page-container page-content"><PageHeading title="الصفحة غير متاحة" text="لم يتم توصيل هذه الوحدة بالخادم بعد."/><Link className="button button-primary" href="/">الرئيسية</Link></main>;
-  return <div className="app-root app-root-public"><TopBar account={account} onLogout={account ? logout : undefined}/>{content}</div>;
+  const isDashboard = path.startsWith("/workspace") || path.startsWith("/manager");
+  return <div className={`app-root ${isDashboard ? "app-root-dashboard" : "app-root-public"}`}>{!isDashboard ? <TopBar account={account} onLogout={account ? logout : undefined}/> : null}{content}</div>;
 }

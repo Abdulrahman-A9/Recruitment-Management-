@@ -294,6 +294,7 @@ These records capture the baseline for review, not proof that alternatives have 
 | Immutable approved snapshots and auditable corrections | INV-08; AC-12, AC-17 | Snapshot/version, retirement and correction history tests |
 | Verified provider results and idempotent effects | AC-13 | Authentic/invalid, duplicate, late and out-of-order callback tests; reconciliation failure cases |
 | Server authorization and restricted projections | AC-01–02, AC-14; NFR-01–02 | Direct API permission, object access, private file and secret exposure tests |
+| Owner/staff control-panel boundary and branding | AC-25–27; FR-49–50, FR-61 | Owner-only account/branding APIs, role-scoped navigation/search, persistent safe palette shared by manager/staff |
 | Import command boundary | AC-10, AC-15 | Invalid/duplicate/assigned worker import and concurrent updates |
 | CMS settings and effective publication | AC-16–18 | Branding/filter updates, historic references, ad ordering/schedule/channel/RTL tests |
 | Financial reporting semantics | AC-19 | Defined metrics and incomplete expense data cases |
@@ -316,3 +317,7 @@ Review before proceeding:
 - [ ] Confirm ADRs and identify unresolved blockers without adding product scope or unnecessary infrastructure.
 
 **Next:** review the actual Django module boundaries and API subset against this proposed architecture as Phase 01 evidence. The owner has authorized the backend foundation; production provisioning and unresolved domain workflows remain gated. Document 04's full-product constraints and contracts remain proposed unless implementation evidence identifies a specific subset.
+
+### Authorized dashboard slice (2026-12-27)
+
+Owner and employee routes are separated as `/manager/*` and `/workspace/*`; login routes by the server-returned role. The employee UI receives only role-allowed navigation. `cms` owns one `company_branding` row, with a public-safe read projection and owner-only update endpoint. The current Django owner predicate is the authenticated, active superuser; the staff account and permission APIs remain owner-only. These route rules do not replace backend checks. The dashboard shell remains part of the existing Next.js web client and Django Modular Monolith; no new deployable, dependency or tenant boundary is introduced.

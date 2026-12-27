@@ -7,15 +7,15 @@ This log records only code and checks that exist. A passing check does not pass 
 | Phase | Status | Evidence and remaining gate |
 |---|---|---|
 | 01 Foundation | In progress | Python/Django/DRF modular monolith, PostgreSQL settings, health endpoints, migrations, OpenAPI and a Neon development branch exist. Phase review, deployment configuration, monitoring, and the complete foundation gate are not passed. |
-| 02 Identity & access | In progress | Customer email/password sessions, CSRF protection, customer profile, owner-managed staff accounts and specific Django permissions exist. MFA, recovery/email verification, private-data scope/retention, broader access review, and production controls remain open. |
+| 02 Identity & access | In progress | Customer email/password sessions, CSRF protection, customer profile, owner-managed staff accounts and specific Django permissions exist. The dashboard separates owner and employee routes and denies owner-only account/branding APIs to employees. MFA, recovery/email verification, private-data scope/retention, broader access review, and production controls remain open. |
 | 03 Customers & workforce | In progress | Customer profiles, public service/worker projections and permission-gated management of public profiles exist. No protected worker identity records, assignments, custody, readiness, or operational availability engine exists. |
 | 04 Recruitment & rentals | In progress | Customers can submit persistent review requests; staff can create requests for existing customers and publish append-only progress updates. Idempotency and interval integrity are implemented. Requests are not bookings or commitments. |
 | 05 Contracts & operations | Not started | No contract, worker assignment, handover, physical return, verification-code or readiness lifecycle is implemented. |
 | 06 Finance & payments | Not started | No price calculation, invoice, payment, refund, settlement, or provider integration is implemented. |
 | 07 Customer website | In progress | An opt-in backend mode connects customer registration/login, published services, period-scoped worker search, recruitment/rental requests and account tracking through a same-origin API rewrite. It has not been exercised against a deployed Render API. |
-| 08 Management portal | In progress | Permission-filtered web pages manage public services and worker profiles, recruitment/rental requests and owner-created staff accounts. Full operational modules are absent. |
-| 09 CMS & branding | In progress | Published service description, image URL, order and visibility can be managed. Full branding, campaign, media storage, and review workflow are absent. |
-| 10 Quality assurance | In progress | Backend tests ran on Neon PostgreSQL; web checks and prototype invariants passed. A concurrent duplicate-request idempotency race passed. No full acceptance suite, allocation/capacity race suite, independent security review, accessibility review or production UAT has passed. |
+| 08 Management portal | In progress | The owner/employee dashboard shell has separate routes, role-filtered navigation/search, a fixed responsive header, account identity, Riyadh-local date/time, and owner-only staff-account/permission controls. Existing permission-filtered pages manage public services and worker profiles, recruitment/rental requests and owner-created staff accounts. Full operational modules are absent. |
+| 09 CMS & branding | In progress | Owner-managed company name, text mark and twelve validated dashboard palette tokens persist in `company_branding` and apply to owner and employee control panels. Published service description, image URL, order and visibility can also be managed. Full website branding, campaign, media storage and review workflow are absent. |
+| 10 Quality assurance | In progress | The full 21-test backend suite, frontend typecheck, lint, prototype invariants, production build and mocked browser role/responsive checks passed. No full business acceptance suite, allocation/capacity race suite, independent security review, accessibility review or production UAT has passed. |
 | 11 Production & delivery | Not started | No Render backend or production database has been created. Region, personal-data handling, backup/recovery, operations and release controls remain unapproved. |
 
 ## Implemented API subset
@@ -24,6 +24,7 @@ This log records only code and checks that exist. A passing check does not pass 
 - Public `GET /api/v1/catalog/services` and `/api/v1/catalog/services/{slug}`.
 - `GET /api/v1/identity/csrf`, customer `POST /api/v1/identity/register` and `/login`, authenticated `POST /logout`, and `GET/PATCH /identity/me`.
 - Owner-only staff account listing/creation, permission choices, permission replacement and account deactivation/reactivation under `/api/v1/staff/accounts`.
+- Public `GET /api/v1/cms/branding` returns only company identity, the safe dashboard palette and update time; owner-only `GET/PATCH /api/v1/cms/owner/branding` reads and updates the singleton identity/palette record.
 - `GET /api/v1/workforce/workers` requires `service_id`, `starts_at`, and `ends_at`; both timestamps must include an offset, and the interval must be valid and future. Its result is explicitly advisory and says `requires_operational_review`; it does not claim availability.
 - Staff-only service and public worker-profile create/update/list endpoints under `/catalog/staff/services` and `/workforce/staff/workers`. Unpublishing preserves records. They do not operate assignment or readiness facts.
 - Customer and staff create/list/detail/update APIs for recruitment and rental **requests**. Staff customer lookup requires `customers.view_customerprofile`; staff request actions require the relevant Django permission. Request updates can be internal or customer-visible.
@@ -31,12 +32,23 @@ This log records only code and checks that exist. A passing check does not pass 
 
 The live UI is enabled at build time with `NEXT_PUBLIC_BACKEND_ENABLED=true` and `BACKEND_API_ORIGIN=<backend origin>`. With the flag false, the existing local prototype remains available. The browser is not given a database credential. Production CSRF trusted origins, secure cookie behavior and the Next.js proxy path must be verified against the actual Render/Vercel topology before use.
 
+## Dashboard separation and branding slice
+
+The owner-authorized dashboard work was completed in four sequential steps:
+
+1. **Authority boundary:** `/manager/*` is owner-only, `/workspace/*` is staff-only, and staff-account/permission and branding writes remain protected by backend owner checks. Staff receive only navigation entries allowed by assigned permissions. Existing manager controls create accounts, replace permission sets, suspend and reactivate employee accounts.
+2. **Shared control-panel shell:** the manager and staff portals use a persistent header and responsive side navigation. The header shows authenticated identity and live Riyadh-local date/time. Page search routes only to a destination visible to that user.
+3. **Branding controls:** the owner can change the company display name, short mark and twelve named dashboard colors. Validated values are saved through the backend and shared with employee sessions; staff can read the theme but cannot edit it. This does not cover full public-site CMS management.
+4. **Review and evidence:** API, browser, build, lint, type and prototype regression checks were run; planning documents and this evidence log were synchronized.
+
+This is a tested slice of Phases 08 and 09, not a completed management portal or CMS phase. The browser journey used synthetic identities and mocked HTTP responses for the client shell; backend authorization and persistence were tested separately against Neon PostgreSQL.
+
 ## Neon development resource
 
 - Project: `recruitment-management-dev` (`spring-sky-19698546`).
 - Branch: `backend-development` (`br-flat-mode-bge4nhya`), PostgreSQL 17, AWS Frankfurt (`aws-eu-central-1`).
 - Database: `neondb`. Django migrations were applied to this development branch. The restricted runtime role was verified as not a superuser and unable to create objects in `public`.
-- Only synthetic test data was used. The temporary `test_neondb` database was removed after tests. The project and Frankfurt region are not approved for production or real personal data.
+- Only synthetic test data was used. The dedicated `test_neondb_dashboard_verify_20261227` test database is retained by Django's `--keepdb`; an older `test_neondb` database was left untouched after a schema mismatch was detected. The project and Frankfurt region are not approved for production or real personal data.
 - No Render service exists. The owner will create and configure it.
 
 ## Checks run
@@ -48,13 +60,15 @@ The live UI is enabled at build time with `NEXT_PUBLIC_BACKEND_ENABLED=true` and
 | `python manage.py spectacular --validate --fail-on-warn --file NUL` | PASS — schema generated without warnings/errors |
 | `python manage.py migrate --noinput` with the migration role | PASS — applied recruitment, workforce and rental migrations to the Neon development branch |
 | `python manage.py test --keepdb apps.identity apps.catalog apps.customers apps.workforce apps.recruitment apps.rentals` | PASS — 17 tests on Neon PostgreSQL 17, including simultaneous requests with the same idempotency key; temporary test database removed afterwards |
+| Full backend suite on an isolated Neon PostgreSQL test database | PASS — 21 tests, including four CMS API tests and the concurrent duplicate-request scenario; dedicated test database retained |
 | `npm run typecheck` | PASS |
 | `npm run lint` | PASS with two advisory `no-img-element` warnings for company-managed remote image URLs |
 | `npm run test:invariants` | PASS — existing local-prototype acceptance scenarios |
 | `npm run build` | PASS — Next.js production build |
+| Playwright with installed Microsoft Edge | PASS — manager/staff route separation, owner-only links, owner staff-account creation and permission grant, header identity/date, dashboard search, palette save, mobile drawer interaction, and no horizontal overflow at 375/768/1024/1440/1920 px; client API responses mocked with synthetic identities |
 | Local Next rewrite smoke check with backend mode enabled | PASS — health/readiness and paginated catalog passed through the same-origin proxy; CSRF-protected customer registration and authenticated profile read passed; the synthetic account was removed afterwards |
 
-The backend tests cover account access, owner permission boundaries, customer request isolation, sequential and concurrent request idempotency, staff request updates, rental interval validation, advisory availability, and permission-gated service/worker-profile changes. They do **not** prove concurrent allocation safety because no allocation/return/readiness model exists yet.
+The backend tests cover account access, owner permission boundaries, customer request isolation, sequential and concurrent request idempotency, staff request updates, rental interval validation, advisory availability, and permission-gated service/worker-profile changes. The initial full-suite attempt encountered a stale pre-existing `test_neondb` schema; the suite passed on a separate isolated test database, and the old database was left untouched. Tests do **not** prove concurrent allocation safety because no allocation/return/readiness model exists yet.
 
 ## Remaining decisions and risks
 
@@ -74,4 +88,4 @@ The backend tests cover account access, owner permission boundaries, customer re
 
 ## Next authorized work
 
-Continue the backend foundation and end-to-end request path within the owner's authorization. Before calling Phase 01 complete, record the required architecture/security review and production/deployment boundary evidence. Do not mark later phases complete until their open decisions and acceptance criteria are resolved and verified. Do not deploy this development database as production.
+Continue only with an explicitly owner-authorized slice. Before calling Phase 01 complete, record the required architecture/security review and production/deployment boundary evidence. Do not mark full Phases 08–09 complete until all their own scope, acceptance criteria and unresolved decisions are resolved and verified. Do not deploy this development database as production.

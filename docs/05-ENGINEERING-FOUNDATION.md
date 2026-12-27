@@ -16,7 +16,7 @@ Translate the existing product, domain, architecture and data decisions into a p
 
 **Engineering priorities:** protect correctness and worker/customer privacy; keep ownership and dependencies explicit; make ordinary changes easy; verify critical behavior before release; maintain a reproducible, independently operable product. Optimize only against measured bottlenecks. Prefer framework conventions and small modules over architectural ceremony. `AN` is a fictional brand example, not a dependency or a company identifier in core code.
 
-The seven planning documents and root `AGENTS.md` are the baseline. Document 01 owns functional requirements (FR-01–70), quality requirements (NFR-01–12) and acceptance criteria (AC-01–24); document 02 owns domain semantics (INV-01–09); documents 03 and 04 own proposed architecture and database/API design. The current base contract is web-only; mobile is a future extension. This document adds proposed engineering controls without overriding those sources. Conflicts require review and a documented decision, not a silent implementation choice.
+The seven planning documents and root `AGENTS.md` are the baseline. Document 01 owns functional requirements (FR-01–70), quality requirements (NFR-01–12) and acceptance criteria (AC-01–27); document 02 owns domain semantics (INV-01–09); documents 03 and 04 own proposed architecture and database/API design. The current base contract is web-only; mobile is a future extension. This document adds proposed engineering controls without overriding those sources. Conflicts require review and a documented decision, not a silent implementation choice.
 
 ## 2. Repository organization
 
@@ -184,6 +184,7 @@ Use OWASP ASVS as a practical review checklist, not a claim of certification. Ap
 |---|---|
 | Authentication | Implemented web foundation: framework password hashing, session auth, CSRF and owner-managed specific staff permissions. MFA, recovery/verification provider, broader abuse controls and future mobile auth remain subject to OPEN-07. |
 | Authorization | Server-side RBAC and per-object/field scope; deny by default. Check customer ownership, active staff and applicable permission on each action, download, nested object and idempotent replay. |
+| Owner/staff boundary | Owner-only account, permission and dashboard-branding APIs; staff navigation and UI controls follow assigned operational permissions. Client route hiding is not a security boundary. |
 | Web transport | HTTPS; secure cookies if used; CSRF and CORS according to actual topology; no wildcard trusted origins with credentials. Validate headers, output encoding and safe CMS content. |
 | Personal information | Minimize identifiers; mask public projections; restrict private documents and exports; protect transit and at-rest storage according to risk. Approve retention, access logging and deletion/legal holds (OPEN-07). |
 | Files/Excel | Validate size, type and structure; reject unsafe archives/active content, do not evaluate formulas or execute macros, bound resource use, scan files as approved, private object keys and scoped downloads. Import matching must not bypass assignment or readiness rules. |
@@ -225,6 +226,8 @@ Test observable business guarantees, not merely successful requests or high line
 | AC-21 | Clean independent installation with new credentials and no previous company data or developer-account dependency. |
 | AC-22–23 | Concurrent firm-commit attempts depending on unverified return are denied; existing confirmed future reservations are preserved, flagged and protected from conflicting handover. |
 | AC-24 | Availability queries require service and offset-aware interval, return scoped advisory outcomes and are revalidated during commitment. |
+| AC-25–26 | Staff direct calls cannot read or mutate owner controls; owner branding writes persist, validate allowlisted HEX tokens and render in both portals. |
+| AC-27 | Browser checks cover role-scoped navigation/search, account identity, Riyadh date/time and responsive shell behavior. |
 
 Maintain the INV-01–09 traceability from document 02 and the persistence checks in document 04. A failure in any mandatory invariant blocks the affected release. Do not waive an invariant because a demo looks complete. Record actual commands, environment, commit SHA, observed results and outstanding issues. Do not claim a skipped or mocked-only check is a passed production integration test.
 
@@ -321,4 +324,4 @@ The foundation is accepted only when the reviewed scaffold, not this document al
 
 OPEN-01–04, OPEN-06, OPEN-08 and OPEN-09 remain unresolved as in document 01. OPEN-05 is partly resolved: no new firm commitment may rely on unverified physical return; retain/risk-flag existing future reservations and block conflicting handover. Temporary holds, capacity scope and verification-code policy remain open. OPEN-10 release sequence is resolved as web-only base contract with mobile deferred to separate future approval; notification channels/providers remain open. For OPEN-07, customer email/password and owner-created staff accounts with specific server permissions are approved for the current web foundation. MFA, account recovery/email verification provider, private-field scope, access-log retention and production personal-data handling remain unresolved. Other workflow policies remain gated by their owning domain and prior documents. Development uses a synthetic-data Neon branch in Frankfurt; it is not approved for production personal data. No Render service or production release has been created. Evidence for the current implementation and checks is recorded in `IMPLEMENTATION-STATUS.md`.
 
-**Next:** continue Phase 01 foundation work under the owner's explicit backend authorization. Do not mark the phase complete until its documented gates, security review and evidence are recorded. This document remains a proposed engineering baseline; implementation claims belong in `IMPLEMENTATION-STATUS.md`.
+**Next:** continue Phase 01 foundation work. The owner-authorized dashboard slice in document 06 is implemented and evidenced in `IMPLEMENTATION-STATUS.md`; do not mark Phase 01 or full Phases 08–09 complete until their documented gates, security review and evidence are recorded. This document remains a proposed engineering baseline; implementation claims belong in `IMPLEMENTATION-STATUS.md`.

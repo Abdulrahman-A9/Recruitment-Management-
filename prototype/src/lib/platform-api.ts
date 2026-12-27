@@ -120,6 +120,26 @@ export interface PermissionChoice {
   name: string;
 }
 
+export type DashboardBranding = {
+  company_name: string;
+  brand_mark: string;
+  colors: {
+    primary: string;
+    primary_hover: string;
+    sidebar_background: string;
+    sidebar_text: string;
+    header_background: string;
+    page_background: string;
+    surface_background: string;
+    section_background: string;
+    text: string;
+    muted: string;
+    border: string;
+    accent: string;
+  };
+  updated_at?: string;
+};
+
 export interface StaffCustomer {
   id: number;
   full_name: string;
@@ -216,6 +236,10 @@ export const platformApi = {
   staffCustomers: (search = "") => request<ApiPage<StaffCustomer>>(`/staff/customers?q=${encodeURIComponent(search)}`),
   staffAccounts: () => request<StaffAccount[]>("/staff/accounts"),
   permissionChoices: () => request<PermissionChoice[]>("/staff/accounts/permissions"),
+  branding: () => request<DashboardBranding>("/cms/branding"),
+  ownerBranding: () => request<DashboardBranding>("/cms/owner/branding"),
+  updateOwnerBranding: (input: Pick<DashboardBranding, "company_name" | "brand_mark" | "colors">) =>
+    request<DashboardBranding>("/cms/owner/branding", { method: "PATCH", body: JSON.stringify(input) }),
   createStaffAccount: (input: { email: string; full_name: string; password: string; permissions: string[] }) =>
     request<StaffAccount>("/staff/accounts", { method: "POST", body: JSON.stringify(input) }),
   updateStaffPermissions: (id: number, permissions: string[]) =>

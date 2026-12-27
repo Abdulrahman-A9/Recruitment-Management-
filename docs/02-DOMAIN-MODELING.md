@@ -343,7 +343,7 @@ The nine inherited invariants are non-negotiable. Each must have enforcement in 
 | INV-08 | Approved historical terms and operational evidence are preserved; correction is auditable. | Contracts, Handover & Return, CMS and relevant owners | AC-12, AC-17 |
 | INV-09 | No manual edit, import or alternate API bypasses the rules. | All write paths | AC-10, AC-14–15 |
 
-Additional required scenarios inherited from the PRD: unauthorized record access (AC-02), trusted payment verification and replay (AC-13), permitted CMS customization and advertisement scheduling (AC-16–18), honest financial metrics (AC-19), blocked unverified official workflow (AC-20), independent clean deployment (AC-21), guarded future commitments and availability reads (AC-22–24). These are test scenarios, not test results; no tests have been implemented or run at this planning stage.
+Additional required scenarios inherited from the PRD: unauthorized record access (AC-02), trusted payment verification and replay (AC-13), permitted CMS customization and advertisement scheduling (AC-16–18), honest financial metrics (AC-19), blocked unverified official workflow (AC-20), independent clean deployment (AC-21), guarded future commitments and availability reads (AC-22–24), owner/staff separation and dashboard branding (AC-25–27). These are test scenarios, not test results; implemented test evidence is recorded only in `IMPLEMENTATION-STATUS.md`.
 
 ### 9.1 Failure and race scenarios to carry forward
 
@@ -411,3 +411,11 @@ Until a blocking decision is resolved, use a documented conservative design assu
 - [ ] The architecture and persistence/API proposals reflect these boundaries without unnecessary abstraction; no downstream decision is left inconsistent.
 
 **Next:** continue the owner-authorized backend foundation while retaining this document as the domain proposal. Review actual company workflows and complete the architecture/security review before passing Phase 01. Production and unresolved domain workflows remain gated.
+
+### Approved dashboard separation and identity slice (2026-12-27)
+
+- The company owner is the only actor who creates, disables or changes employee accounts and permissions. Staff grants cover operational work only and cannot confer owner authority.
+- `cms` owns the single `CompanyBranding` record for this independent deployment. The implemented record is a single-row configuration, not a multi-company or multi-branch model.
+- The owner changes a bounded company name, short text mark and named dashboard colors. Staff read the effective branding; only owner commands mutate it. Branding does not represent readiness, service availability, contractual terms or any other operational fact.
+- A web route or hidden control is not an authorization boundary. Identity & Access and the owner-only backend permission remain authoritative.
+- Full company workflow, multi-branch and regulatory decisions remain governed by OPEN-01–10 and are not resolved by this slice.

@@ -1,6 +1,6 @@
 # Recruitment Management Platform
 
-> **Implementation-status addendum (2026-12-27):** the owner has explicitly authorized the Python backend foundation, a synthetic-data Neon development branch, and connecting the web prototype to the implemented API subset. Phase 01 is in progress and has not passed its completion gate. This authorization does not approve production data/deployment or unresolved contract, payment, government, delivery, return/readiness, privacy or notification workflows. See `IMPLEMENTATION-STATUS.md` for evidence; this addendum supersedes older next-step statements below that said implementation had not been authorized.
+> **Implementation-status addendum (2026-12-27):** the owner has explicitly authorized the Python backend foundation, a synthetic-data Neon development branch, connecting the web prototype to the implemented API subset, and the dashboard separation/branding slice recorded in document 06. Phase 01 is in progress and has not passed its completion gate; the dashboard work is only a subset of Phases 08–09. This authorization does not approve production data/deployment or unresolved contract, payment, government, delivery, return/readiness, privacy or notification workflows. See `IMPLEMENTATION-STATUS.md` for evidence; this addendum supersedes older next-step statements below that said implementation had not been authorized.
 ## 00 — Project Overview | الوثيقة الأساسية للمشروع
 
 | البند | القيمة |
@@ -227,6 +227,8 @@
 
 يملك المدير المفوض إدارة الموظفين والحسابات والأدوار والصلاحيات، مع فرض ضوابط الوصول إلى البيانات الحساسة والعمليات الحرجة. الصلاحيات الإدارية لا تعني السماح بكسر قواعد الحجز أو تغيير السجلات المعتمدة دون أثر تدقيقي.
 
+**حدود الواجهة الإدارية المعتمدة:** حساب المالك/المدير هو المسار الوحيد لإدارة حسابات الموظفين وصلاحياتهم وهوية الشركة. لكل موظف مساحة تشغيلية مستقلة تعرض الوحدات والإجراءات التي تسمح بها صلاحيات حسابه؛ لا تظهر فيها صفحات الفريق أو إعدادات الهوية، كما يرفض الخادم طلباتها المباشرة. توحيد مكونات الهيدر أو تصميم اللوحة لا يدمج الصلاحيات.
+
 ### 9.2 استيراد بيانات العاملات من Excel
 
 تحتاج الشركة إلى نقل بياناتها الحالية من Excel، وإضافة عاملات بصورة جماعية دون إدخال كل سجل يدويًا.
@@ -246,6 +248,7 @@
 ### 10.1 الهوية والمحتوى والخدمات
 
 - تغيير الشعار والاسم الظاهر والألوان ضمن نظام تصميم متناسق، واختيار خيارات التخطيط والعرض المحددة مسبقًا.
+- في الشريحة الحالية، يستطيع المالك وحده تعديل اسم الشركة والعلامة النصية ولوحة ألوان لوحة التحكم. تُطبق القيم المحفوظة على لوحات المالك والموظفين، ويظل تعديل محتوى الموقع والإعلانات وخيارات تخطيط عامة ضمن نطاق CMS الأوسع غير المكتمل.
 - تعديل العناوين والنصوص والصور ومحتوى الصفحات والأقسام القابلة للتحرير، والفوتر والروابط ومعلومات التواصل.
 - إضافة الخدمات والتصنيفات وتعديلها وإعادة ترتيبها وتفعيلها وإيقافها ضمن أنواع الخدمات وقواعد التشغيل المدعومة.
 - إدارة ظهور التصنيفات والخدمات في الصفحة الرئيسية وقوائم البحث والتصفية، دون الحاجة إلى نشر كود جديد.
@@ -406,4 +409,4 @@
 
 **معيار نجاح المنتج:** تستطيع شركة الاستقدام تشغيل خدماتها وإدارة موظفيها وعملائها وعاملاتها وعقودها ومدفوعاتها ومحتواها من نظام مستقل؛ وتبقى الحالات والبيانات متسقة حتى عند التأخير والتعارض والأخطاء، ويمكن صيانة المنتج وإعادة نشر نسخة نظيفة منه دون الاعتماد على المطور الأصلي في الإدارة اليومية.
 
-**Next:** continue the owner-authorized Phase 01 backend foundation. Keep the phase gate open until completion criteria, review and evidence are recorded; do not deploy production or enable unresolved workflows.
+**Next:** continue the owner-authorized Phase 01 backend foundation. The narrow dashboard separation/branding slice in document 06 is implemented and recorded in `IMPLEMENTATION-STATUS.md`; this does not pass Phase 01 or the full Phase 08/09 gates. Do not deploy production or enable unresolved workflows.

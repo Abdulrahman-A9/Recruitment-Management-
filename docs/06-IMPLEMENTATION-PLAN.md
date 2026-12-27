@@ -32,7 +32,7 @@ The seven documents have been reconciled with this decision. The long-term mobil
 | Document | Governing responsibility |
 |---|---|
 | `00-PROJECT-OVERVIEW.md` | Product vision, independent-sale model and original scope |
-| `01-PRODUCT-REQUIREMENTS.md` | FR-01–70, NFR-01–12, AC-01–24, OPEN-01–10 |
+| `01-PRODUCT-REQUIREMENTS.md` | FR-01–70, NFR-01–12, AC-01–27, OPEN-01–10 |
 | `02-DOMAIN-MODELING.md` | Domain terminology, ownership, lifecycles and INV-01–09 |
 | `03-SYSTEM-ARCHITECTURE.md` | Module boundaries, allowed dependencies and architecture decisions |
 | `04-DATABASE-AND-API.md` | Logical schema, persistence guards, transactions, locking and API contracts |
@@ -171,7 +171,7 @@ Use approved provider adapters and sandbox/fakes during development. Verify prov
 **Dependencies:** Phases 01–09 implemented to their applicable gates; affected operational and regulatory decisions resolved before release validation. This phase consolidates tests already run throughout implementation.
 
 **Deliverables:**
-- Full requirements/invariants traceability and regression suite: all applicable FR-01–70, NFR-01–12, AC-01–24 and INV-01–09. Explicitly record native mobile verification as deferred, not passed.
+- Full requirements/invariants traceability and regression suite: all applicable FR-01–70, NFR-01–12, AC-01–27 and INV-01–09. Explicitly record native mobile verification as deferred, not passed.
 - Independent architecture review of allowed dependencies, module ownership, migration compatibility, duplicated rules and alternate mutation paths.
 - Security/privacy verification: protected files, object/field permissions, input validation, abuse controls, administrative access, secret leakage, callback validation and dependency findings.
 - Real PostgreSQL concurrency and failure testing; browser-based customer/staff UAT in staging; synthetic representative performance tests and query analysis. Agree measurable latency, error rate, workload, resource and recovery targets under OPEN-09 before judging results; do not invent numerical targets or load-test production without authorization.
@@ -215,20 +215,20 @@ Record decision, authorized approver, affected source/requirements and test impl
 
 ## 5. Progress tracking and evidence
 
-Use one lightweight implementation progress record (for example `docs/IMPLEMENTATION-STATUS.md`, created when implementation starts), not a new application feature. The initial state of every phase is **Not started** until actual implementation evidence exists. Documentation completion is not implementation completion.
+Use one lightweight implementation progress record (`docs/IMPLEMENTATION-STATUS.md`) rather than a new application feature. Keep this status snapshot synchronized with that evidence log. A phase is **In progress** only when an evidenced implementation subset exists; this does not pass the phase gate. Documentation completion is not implementation completion.
 
 | Phase | Initial status |
 |---|---|
-| 01 Foundation | Not started |
-| 02 Identity & Access | Not started |
-| 03 Workforce & Customers | Not started |
-| 04 Recruitment & Rentals | Not started |
+| 01 Foundation | In progress (completion gate not passed) |
+| 02 Identity & Access | In progress (implemented identity and owner-managed staff-account subset; full gate not passed) |
+| 03 Workforce & Customers | In progress (customer/public profile subset; protected workforce and operational readiness remain absent) |
+| 04 Recruitment & Rentals | In progress (request workflows only; bookings and commitments remain absent) |
 | 05 Contracts & Operations | Not started |
 | 06 Finance & Payments | Not started |
-| 07 Customer Website | Not started |
-| 08 Management Portal | Not started |
-| 09 CMS & Branding | Not started |
-| 10 Quality Assurance | Not started |
+| 07 Customer Website | In progress (connected customer catalog/request/account subset; full web scope not passed) |
+| 08 Management Portal | In progress (owner/staff dashboard slice only; full phase gate not passed) |
+| 09 CMS & Branding | In progress (dashboard identity/palette subset only; full CMS phase gate not passed) |
+| 10 Quality Assurance | In progress (partial automated and browser checks; full acceptance/security/accessibility gates not passed) |
 | 11 Production & Delivery | Not started |
 
 Allowed statuses: `Not started`, `In progress`, `Blocked`, `Ready for review`, `Accepted`. Deferred work is recorded separately as `Out of current scope`. If progress percentages are useful, calculate them from accepted in-scope checklist items divided by the agreed total, not from AI estimates. They indicate checklist completion, not hours spent or commercial readiness. Never exclude a blocked required item to inflate progress.
@@ -272,6 +272,8 @@ The detailed expected outcomes are defined by document 01 §7 and documents 02�
 | AC-21 | 10, 11 | Independent clean install and company-owned deployment without previous data/credentials/developer dependency |
 | AC-22–23 | 04, 05, 08, 10 | Real PostgreSQL races deny new commitments dependent on unverified return; preserve and flag pre-existing future reservations and block conflicting handover |
 | AC-24 | 04, 07, 08 | Required service and offset-aware period; advisory scoped response; authoritative recheck under lock at commitment |
+| AC-25–26 | 02, 08, 09 | Employee direct access to owner routes/APIs denied; owner branding updates persist and render across portals with safe input validation |
+| AC-27 | 08 | Role-scoped dashboard navigation/search and responsive Riyadh-local header verified in a browser |
 
 All nine invariants must pass the relevant tests. In particular, no elapsed timer, claim, rejected claim, code alone, admin edit, import, or payment event can release physical custody or make a worker available in contradiction to the authoritative return/readiness/commitment facts. The document 04 lock order and local transaction boundaries apply to every competing writer. Run concurrency tests with real PostgreSQL, not SQLite. Enforce both planned-overlap and open-actual-assignment protections; neither substitutes for the other.
 
@@ -300,9 +302,11 @@ Do not weaken a release gate to meet an informal deadline. Fix the issue or obta
 
 ## 8. Current authorized step and phase gate
 
-All seven planning documents now have a defined role, and root `AGENTS.md` is prepared. The owner has explicitly authorized a Python backend, Neon development database and connection of the web prototype to backend APIs. Phase 01 is in progress and has not passed its completion gate. Continue only within that authorization and keep production deployment, production data and unresolved domain workflows gated.
+All seven planning documents now have a defined role, and root `AGENTS.md` is prepared. The owner has explicitly authorized a Python backend, Neon development database, connecting the web prototype to backend APIs, and the dashboard separation/branding work below. Phase 01 is in progress and has not passed its completion gate. The four-step dashboard work is a narrow, owner-approved slice of Phase 08 and Phase 09; it does not complete those full phases. Continue only within the explicit authorization and keep production deployment, production data and unresolved domain workflows gated.
 
-1. Treat this documentation reconciliation and `AGENTS.md` as complete; review the final files and unresolved decisions.
-2. After the current foundation checks, record architecture/security review and synchronize decisions, API contracts and phase evidence before treating any phase as complete. This authorization does not approve unresolved payment, contract, government, handover, return/readiness or production-region decisions.
+1. Continue the existing authorized foundation work and keep its Phase 01 gate open until its criteria and evidence pass.
+2. The four-step dashboard slice is implemented: owner/staff route and API boundary; responsive role-specific shell; owner-only identity/palette editor; and architecture/security, API, browser and regression review. Its scope and evidence are recorded in `IMPLEMENTATION-STATUS.md`.
+3. The slice's acceptance checks passed: employees cannot access manager pages or owner APIs directly; staff-account and permission controls remain owner-only; validated identity/colors persist and render in both portals; unsupported colors/CSS are rejected; and responsive interactions pass. The slice does not complete the full Phase 08/09 gates.
+4. This authorization does not approve unresolved payment, contract, government, handover, return/readiness, production-region or full Phase 08/09 scope decisions.
 
 This document records the approved current web-only scope and release sequence plus a proposed implementation plan. It is not completed implementation, tests, repository setup, production deployment, regulatory approval or client acceptance. No calendar timetable, fixed duration, or mobile development phase is included.

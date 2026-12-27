@@ -7,7 +7,7 @@
 | Version | 1.0 |
 | Status | Proposed requirements baseline — pending review and approval |
 | Parent document | `00-PROJECT-OVERVIEW.md` |
-| Current next action | Continue owner-authorized backend foundation work; phase acceptance remains unpassed until evidence is reviewed |
+| Current next action | Continue owner-authorized Phase 01 backend foundation; the dashboard separation/branding slice is implemented, while full phase acceptance remains unpassed |
 | Delivery model | White-label, independent single-company deployments |
 
 ## 1. Purpose and scope
@@ -37,10 +37,10 @@ Requirements use stable identifiers (`FR-*`, `NFR-*`, `AC-*`). **Required** mean
 | Operations employee | Manage workforce records, rental requests, schedules, assignments, handovers and returns within granted permissions. |
 | Finance employee | Review financial records, outstanding amounts, payments, refunds and operational expenses within granted permissions. |
 | Support employee | Respond to authorized customer conversations, tickets and disputes. |
-| Content administrator | Manage approved content, branding, services, banners and publication settings. |
-| Company owner / delegated administrator | View authorized company-wide operations and reports; manage employees, roles and permissions. |
+| Content administrator | Manage approved content and services only where the owner has granted the corresponding operational permissions. |
+| Company owner / manager | View authorized company-wide operations and reports; exclusively create/deactivate employee accounts, assign/revoke staff permissions, and edit company identity and control-panel branding. |
 
-Employee roles are suggested groupings, not hard-coded permission bundles. The company may assign multiple responsibilities to one employee. Administrative authority must not bypass operational invariants, contractual record protection or privacy controls. All protected actions require server-side authorization, including access to individual records and documents.
+Employee roles are suggested groupings, not hard-coded permission bundles. The company may assign multiple operational responsibilities to one employee. A staff grant never conveys owner authority: staff cannot manage staff accounts/permissions or edit company branding. Administrative authority must not bypass operational invariants, contractual record protection or privacy controls. All protected actions require server-side authorization, including access to individual records and documents.
 
 ## 3. Product surfaces
 
@@ -146,8 +146,8 @@ A signed or approved contract is not proof of actual handover or actual return. 
 | FR-46 | Support operational readiness review following return and manage legitimate availability restrictions under approved policy. Manual edits must not release a worker in active or unverified custody. |
 | FR-47 | Provide an operations center listing requests requiring review, upcoming handovers/returns, overdue returns, pending verification tasks, expiring contracts/residency documents and unresolved support items relevant to the employee. |
 | FR-48 | Authorized staff can review customer records, related requests, contracts and service history within their permissions. |
-| FR-49 | The company owner or delegated administrator can create, deactivate and manage employee accounts, assign/revoke granular permissions and review relevant audit history. |
-| FR-50 | Provide role-appropriate administrative experiences. Revoking access prevents subsequent protected actions; historical records retain the identity of the employee responsible for prior actions. |
+| FR-49 | The company owner/manager alone can create, deactivate and manage employee accounts, assign/revoke granular operational permissions and review relevant audit history. Employee permissions cannot grant owner or employee-administration authority. |
+| FR-50 | Provide separate owner/manager and employee navigation and experiences. Employees cannot view or invoke owner-only routes or APIs; revoking access prevents subsequent protected actions; historical records retain the identity of the employee responsible for prior actions. |
 
 ### 4.8 Excel workforce import
 
@@ -175,7 +175,7 @@ The actual spreadsheet format, column mapping, unique identifiers and duplicate/
 
 | ID | Requirement |
 |---|---|
-| FR-61 | Authorized administrators can change the displayed company name, logo, brand colors and predefined design/layout options without code changes or redeployment. |
+| FR-61 | The company owner/manager can change the displayed company name, approved identity mark and allowlisted brand colors without code changes or redeployment. In the dashboard slice, those colors apply to the owner and employee header, sidebar, page, sections, cards and buttons; employees are read-only. Broader website/logo/layout CMS controls remain governed by the full CMS scope. |
 | FR-62 | Manage editable public page sections, headings, descriptions, images, contact information, footer links and content within the supported design system. |
 | FR-63 | Create, edit, reorder, activate, deactivate and retire service offerings and categories within supported operational types. Configure visibility on homepage, search and filters. |
 | FR-64 | Retiring a previously used service hides it from new requests as appropriate without destroying historical references, contracts or agreed prices. Creating a CMS category does not create new executable business logic. |
@@ -285,6 +285,9 @@ These are testable product-level scenarios, not claims that tests have been exec
 | AC-22 | A new confirmed commitment would depend on an actual worker assignment whose physical return is unverified, whether or not its expected return time has passed. | Reject the firm commitment across customer web, staff and API paths. Re-evaluate under the worker/capacity lock at commit time. A request may remain unconfirmed; it must not reserve the worker as a firm commitment. | FR-14–16, INV-01–04, OPEN-05 approved initial policy |
 | AC-23 | An earlier actual assignment becomes overdue while a future reservation was already confirmed. | Preserve the confirmed reservation, flag it as an operational risk, and block conflicting physical handover until the earlier return is verified and readiness passes. Do not silently cancel, rewrite or substitute. | FR-19–21, INV-02–03, INV-06–08 |
 | AC-24 | A client requests worker availability. | Require an offering/service and an explicit valid start/end interval with offset-aware timestamps. Return only a period- and service-scoped advisory result; reject missing/invalid inputs and re-check authoritative state at commitment. | FR-11–16, INV-04, NFR-04 |
+| AC-25 | An employee opens a manager route or calls an owner-only account/branding API directly. | The employee is redirected to their staff workspace or receives a server-side denial; no owner data or mutation is exposed. The owner can still manage employee accounts and permissions. | FR-49–50, NFR-01 |
+| AC-26 | The owner changes company identity or a supported dashboard color, then a staff member opens the portal. | Valid values persist and render consistently in manager and employee control panels; malformed colors, unknown tokens and arbitrary CSS are rejected; staff cannot change settings. | FR-61, NFR-01, NFR-07 |
+| AC-27 | A manager or employee uses the dashboard shell on desktop and mobile. | The persistent header shows the Riyadh-local day/date/time and authenticated account; search reveals only pages available to that role; the sidebar remains usable at supported viewport widths. | FR-50, NFR-07 |
 
 ## 8. Scope exclusions and unresolved decisions
 
@@ -324,4 +327,6 @@ Before marking this document approved:
 
 `design-references/` contains visual references only. It does not define required screens, fields, prices, policies, metrics or operational workflows; this PRD and other approved project decisions remain the functional source of truth.
 
-**Next:** continue the owner-authorized backend foundation in `backend/` and record evidence in `IMPLEMENTATION-STATUS.md`. Phase 01 is in progress, not passed. This PRD remains the functional source of truth; only explicitly approved decisions are binding, and unresolved business/regulatory requirements remain gated.
+**Approved dashboard slice (2026-12-27):** FR-49, FR-50 and FR-61 are clarified in this document and AC-25–27 are added. The authorized slice covers owner/staff portal separation and dashboard identity/palette. It does not complete the full employee operations portal or the full website CMS. See document 06 for its four sequential gates and `IMPLEMENTATION-STATUS.md` for evidence.
+
+**Next:** continue the owner-authorized backend foundation in `backend/`, recording evidence in `IMPLEMENTATION-STATUS.md`. The approved dashboard slice is implemented; Phase 01 and full Phase 08/09 gates remain unpassed. This PRD remains the functional source of truth; only explicitly approved decisions are binding, and unresolved business/regulatory requirements remain gated.

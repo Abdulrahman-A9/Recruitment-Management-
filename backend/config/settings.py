@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "apps.catalog.apps.CatalogConfig",
     "apps.identity.apps.IdentityConfig",
+    "apps.cms.apps.CmsConfig",
     "apps.customers.apps.CustomersConfig",
     "apps.workforce.apps.WorkforceConfig",
     "apps.recruitment.apps.RecruitmentConfig",
