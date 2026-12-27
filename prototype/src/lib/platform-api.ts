@@ -1,3 +1,5 @@
+import type { DashboardColors } from "@/types/dashboard-branding";
+
 export const backendEnabled = process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
 
 export interface PlatformUser {
@@ -123,20 +125,7 @@ export interface PermissionChoice {
 export type DashboardBranding = {
   company_name: string;
   brand_mark: string;
-  colors: {
-    primary: string;
-    primary_hover: string;
-    sidebar_background: string;
-    sidebar_text: string;
-    header_background: string;
-    page_background: string;
-    surface_background: string;
-    section_background: string;
-    text: string;
-    muted: string;
-    border: string;
-    accent: string;
-  };
+  colors: DashboardColors;
   updated_at?: string;
 };
 

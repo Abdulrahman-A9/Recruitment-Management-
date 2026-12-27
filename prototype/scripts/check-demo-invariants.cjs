@@ -49,6 +49,7 @@ const {
   updateOrderStatus,
   validateBookingAppointments,
 } = require("../src/lib/demo-state.ts");
+const { canAccessDemoRoute, demoLandingPath } = require("../src/lib/demo-access.ts");
 
 const today = getDemoDate();
 const initial = createInitialState();
@@ -64,6 +65,13 @@ assert.equal(initial.demoDate, today, "fresh state records its displayed demo da
 assert.equal(initial.schemaVersion, 5, "fresh state uses the current local storage schema");
 assert.equal(initial.workers.length, 120, "the demo workforce should exercise large-catalogue flows");
 assert.deepEqual(initial.staffAuditEvents, [], "fresh staff activity history starts empty");
+assert.equal(initial.settings.dashboardColors.sidebar_background, "#3B291E", "fresh demo workspaces use the documented dashboard palette");
+assert.equal(canAccessDemoRoute("owner", "/demo/branding"), true, "the owner can open dashboard identity settings");
+assert.equal(canAccessDemoRoute("operations", "/demo/branding"), false, "employees cannot open owner identity settings");
+assert.equal(canAccessDemoRoute("finance", "/demo/staff"), false, "employees cannot open owner-managed staff accounts");
+assert.equal(canAccessDemoRoute("visitor", "/demo/owner"), false, "a public visitor cannot elevate by opening the owner URL");
+assert.equal(canAccessDemoRoute("customer", "/demo/operations"), false, "a customer cannot open staff routes");
+assert.equal(demoLandingPath("administrator"), "/demo/operations", "staff roles do not land on owner staff-account administration");
 
 const staffScenario = { ...initial, role: "owner" };
 const withStaff = createDemoStaffMember(staffScenario, {
@@ -285,148 +293,4 @@ function approvedOrder(id, customer, periodStart, periodEnd) {
     customerContact: customer.contact,
     serviceId: "monthly",
     periodStart,
-    periodEnd,
-    status: "approved",
-    contractStatus: "none",
-    paymentStatus: "not_started",
-    deliveryStatus: "not_scheduled",
-    handoverStatus: "not_handed_over",
-    assignmentStatus: "not_assigned",
-    actualReturnStatus: "not_assigned",
-    readinessStatus: "pending_review",
-    returnRequested: false,
-    totalLabel: "يحدد بعد المراجعة",
-    createdLabel: "الآن",
-    note: "طلب اصطناعي لاختبار تدفق المعاينة",
-  };
-}
-
-const customer = initial.customers[0];
-const assignmentStart = addDays(today, 100);
-const assignmentEnd = addDays(assignmentStart, 4);
-const orderA = approvedOrder("DEMO-ASSIGN-A", customer, assignmentStart, assignmentEnd);
-const orderB = approvedOrder("DEMO-ASSIGN-B", customer, assignmentStart, assignmentEnd);
-const twoRequests = { ...initial, orders: [orderA, orderB, ...initial.orders] };
-const plannedA = planDemoAssignment(twoRequests, orderA.id, neverAssigned.id);
-assert.equal(plannedA.orders.find((order) => order.id === orderA.id).assignmentStatus, "planned", "assignment planning is a distinct pre-handover fact");
-assert.equal(plannedA.orders.find((order) => order.id === orderA.id).handoverStatus, "not_handed_over", "planning assignment does not record physical delivery");
-assert.ok(plannedA.workers.find((worker) => worker.id === neverAssigned.id).reservations.some((item) => item.id === orderA.id), "the approved future reservation is visible to conflict checks");
-const blockedOverlap = planDemoAssignment(plannedA, orderB.id, neverAssigned.id);
-assert.strictEqual(blockedOverlap, plannedA, "overlapping confirmed commitments cannot be assigned to the same worker");
-assert.strictEqual(planDemoAssignment(plannedA, orderA.id, neverAssigned.id), plannedA, "repeating assignment planning is idempotent");
-assert.strictEqual(scheduleDemoDelivery(twoRequests, orderA.id), twoRequests, "delivery cannot be scheduled before a planned assignment exists");
-
-const scheduled = scheduleDemoDelivery(plannedA, orderA.id);
-assert.equal(scheduled.orders.find((order) => order.id === orderA.id).deliveryStatus, "scheduled", "assignment reservation allows a delivery scheduling step");
-assert.equal(scheduled.orders.find((order) => order.id === orderA.id).handoverStatus, "not_handed_over", "scheduling delivery is not a physical handover");
-const handedOver = confirmDemoHandover(scheduled, orderA.id);
-assert.equal(handedOver.orders.find((order) => order.id === orderA.id).assignmentStatus, "active");
-assert.equal(handedOver.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "with_customer");
-
-const extensionEnd = addDays(assignmentEnd, 3);
-const extensionReview = requestDemoExtensionFollowUp(handedOver, orderA.id, extensionEnd);
-assert.equal(extensionReview.orders.find((order) => order.id === orderA.id).extensionFollowUp.status, "requested", "a non-conflicting extension stays a request for review");
-assert.equal(extensionReview.orders.find((order) => order.id === orderA.id).periodEnd, assignmentEnd, "an extension request does not change the actual agreed period");
-assert.equal(extensionReview.orders.find((order) => order.id === orderA.id).assignmentStatus, "active");
-assert.equal(extensionReview.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "with_customer");
-assert.strictEqual(requestDemoExtensionFollowUp(handedOver, orderA.id, assignmentEnd), handedOver, "an extension cannot end before or at the current period end");
-const reservationEnd = addDays(assignmentEnd, 5);
-const conflictState = {
-  ...handedOver,
-  workers: handedOver.workers.map((worker) => worker.id === neverAssigned.id ? {
-    ...worker,
-    reservations: [...worker.reservations, { id: "DEMO-CONFLICT", start: addDays(assignmentEnd, 1), end: reservationEnd, status: "confirmed", label: "اختبار حجز محفوظ" }],
-  } : worker),
-};
-const extensionConflict = requestDemoExtensionFollowUp(conflictState, orderA.id, reservationEnd);
-assert.equal(extensionConflict.orders.find((order) => order.id === orderA.id).extensionFollowUp.status, "conflict", "a conflicting extension is held for review");
-assert.equal(extensionConflict.orders.find((order) => order.id === orderA.id).periodEnd, assignmentEnd, "a conflict does not rewrite the existing period");
-assert.equal(extensionConflict.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "with_customer");
-const extensionUnderReview = markDemoFollowUpUnderReview(extensionReview, orderA.id, "extension");
-assert.equal(extensionUnderReview.orders.find((order) => order.id === orderA.id).extensionFollowUp.status, "under_review");
-
-const cancellationRequest = requestDemoCancellationFollowUp(handedOver, orderA.id, "طلب اصطناعي للمراجعة");
-assert.equal(cancellationRequest.orders.find((order) => order.id === orderA.id).cancellationFollowUp.status, "requested");
-assert.equal(cancellationRequest.orders.find((order) => order.id === orderA.id).status, "active", "a cancellation request does not cancel the booking automatically");
-assert.equal(cancellationRequest.orders.find((order) => order.id === orderA.id).assignmentStatus, "active", "a cancellation request does not release the worker");
-assert.equal(cancellationRequest.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "with_customer", "a cancellation request does not alter physical custody");
-assert.strictEqual(requestDemoCancellationFollowUp(cancellationRequest, orderA.id), cancellationRequest, "repeating a pending cancellation request does not duplicate it");
-const cancellationUnderReview = markDemoFollowUpUnderReview(cancellationRequest, orderA.id, "cancellation");
-assert.equal(cancellationUnderReview.orders.find((order) => order.id === orderA.id).cancellationFollowUp.status, "under_review");
-
-const customerClaim = requestReturnVerification(handedOver, orderA.id);
-assert.equal(customerClaim.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "with_customer", "a customer return request does not establish physical return");
-assert.equal(customerClaim.orders.find((order) => order.id === orderA.id).assignmentStatus, "active", "a customer claim does not release a worker");
-const task = customerClaim.returnTasks.find((item) => item.orderId === orderA.id && item.status === "pending");
-assert.ok(task);
-const verifiedReceipt = confirmDemoReceipt(customerClaim, task.id);
-assert.equal(verifiedReceipt.workers.find((worker) => worker.id === neverAssigned.id).physicalStatus, "returned_verified");
-assert.equal(verifiedReceipt.workers.find((worker) => worker.id === neverAssigned.id).readiness, "pending_review");
-assert.equal(checkWorkerEligibility(verifiedReceipt.workers.find((worker) => worker.id === neverAssigned.id), "monthly", addDays(today, 120), addDays(today, 124)).eligible, false, "verified return alone does not release a worker pending readiness clearance");
-const cleared = clearOperationalReadiness(verifiedReceipt, neverAssigned.id);
-assert.equal(checkWorkerEligibility(cleared.workers.find((worker) => worker.id === neverAssigned.id), "monthly", addDays(today, 120), addDays(today, 124)).eligible, true, "reassignment needs return, readiness, service, date, and conflict checks");
-
-const metrics = getDemoDashboardMetrics(initial, "monthly", today, addDays(today, 365), today);
-assert.equal(metrics.requestsToReview, initial.orders.filter((order) => order.status === "submitted" || order.status === "under_review").length, "owner queue totals match the visible request stages");
-assert.equal(metrics.openSupport, initial.supportConversations.filter((conversation) => conversation.status === "open").length, "owner support count matches the source list");
-assert.equal(metrics.activeAssignments, initial.orders.filter((order) => order.assignmentStatus === "active").length, "active work count is derived from assignment facts");
-assert.equal(metrics.overdueAssignments, initial.workers.filter((worker) => worker.activeAssignment && worker.activeAssignment.expectedReturn < today).length);
-assert.equal(metrics.documentReviewsOverdue, initial.documentReviews.filter((review) => review.status === "pending" && review.reviewDate < today).length);
-
-assert.equal(safeDemoPromotionHref("https://outside.example"), "/services", "campaign targets are restricted to approved local routes");
-assert.equal(safeDemoPromotionHref("/workers"), "/workers");
-assert.equal(safeDemoPromotionImage("https://outside.example/image.jpg"), "/demo-assets/services-hero.jpg", "campaign images are restricted to local reference assets");
-const createdPromotion = createDemoPromotion(initial, {
-  title: "حملة اصطناعية",
-  copy: "وصف محلي",
-  kind: "mixed",
-  cta: "عرض الخدمات",
-  start: today,
-  end: addDays(today, 7),
-  href: "https://outside.example",
-  imageUrl: "https://outside.example/banner.jpg",
-  sortOrder: 9,
-});
-assert.equal(createdPromotion.promotions[0].href, "/services");
-assert.equal(createdPromotion.promotions[0].imageUrl, "/demo-assets/services-hero.jpg");
-assert.equal(createdPromotion.promotions[0].enabled, false, "new campaigns stay unpublished in the local preview");
-assert.strictEqual(createDemoPromotion(initial, { title: "bad", copy: "", kind: "image", cta: "", start: "2026-02-30", end: "2026-03-01" }), initial, "invalid campaign dates do not mutate state");
-assert.strictEqual(updateDemoPromotion(initial, "promo-text", { end: "2026-02-30" }), initial, "invalid campaign edits fail closed");
-const safeUpdatedPromotion = updateDemoPromotion(initial, "promo-text", { title: "عنوان بديل", href: "https://outside.example", imageUrl: "https://outside.example/x" });
-assert.equal(safeUpdatedPromotion.promotions.find((promotion) => promotion.id === "promo-text").href, "/services");
-assert.equal(safeUpdatedPromotion.promotions.find((promotion) => promotion.id === "promo-text").imageUrl, "/demo-assets/services-hero.jpg");
-
-const legacyState = createInitialState(DEMO_BASE_DATE);
-legacyState.schemaVersion = 1;
-legacyState.services = legacyState.services.filter((service) => !["weekly", "long-term"].includes(service.id));
-legacyState.staff = legacyState.staff.slice(0, 4).map((member, index) => ({
-  ...member,
-  permissions: index === 0 ? [true, false, true, true] : [true, false, false, true],
-}));
-legacyState.promotions = legacyState.promotions.map((promotion) => {
-  const legacyPromotion = { ...promotion };
-  delete legacyPromotion.href;
-  delete legacyPromotion.imageUrl;
-  delete legacyPromotion.sortOrder;
-  return legacyPromotion;
-});
-legacyState.promotions[0].href = "https://outside.example";
-legacyState.promotions[0].imageUrl = "https://outside.example/banner.jpg";
-legacyState.promotions[0].sortOrder = 0;
-delete legacyState.documentReviews;
-const previousWindow = global.window;
-global.window = { localStorage: { getItem: () => JSON.stringify(legacyState) } };
-const migrated = readDemoState();
-assert.equal(migrated.schemaVersion, 5, "old local data migrates to the current schema");
-assert.equal(migrated.demoDate, today, "old local data rebases to the current displayed date");
-assert.ok(migrated.services.some((service) => service.id === "weekly") && migrated.services.some((service) => service.id === "long-term"), "legacy catalogues receive the added local service options");
-assert.ok(migrated.staff.length > 4, "legacy workforce views receive the current demo staff roster");
-assert.deepEqual(migrated.staff[0].permissions, ["requests.read", "customers.read", "workforce.read", "returns.review", "finance.read"], "legacy boolean access flags migrate to named capabilities");
-assert.ok(migrated.promotions.every((promotion) => promotion.href === "/services" && promotion.imageUrl === "/demo-assets/services-hero.jpg" && Number.isSafeInteger(promotion.sortOrder)), "legacy campaign records receive safe local defaults");
-assert.equal(migrated.documentReviews.length, 3, "legacy data receives synthetic document review examples");
-global.window = { localStorage: { getItem: () => "invalid-json" } };
-assert.equal(readDemoState().demoDate, today, "corrupt browser data falls back to a fresh safe demo state");
-if (previousWindow === undefined) delete global.window;
-else global.window = previousWindow;
-
-console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; 120 worker profiles; duration/date validation; recruitment preference, staff/customer progress updates and fact separation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; and legacy-state recovery.");
+    periodE

@@ -1,3 +1,5 @@
+import type { DashboardColors } from "@/types/dashboard-branding";
+
 export type DemoRole = "visitor" | "customer" | "customer_service" | "operations" | "finance" | "administrator" | "manager" | "owner";
 
 export type DemoStaffPermission =
@@ -216,10 +218,12 @@ export interface DemoDocumentReview {
 
 export interface SiteSettings {
   displayName: string;
+  brandMark?: string;
   heroTitle: string;
   heroCopy: string;
   footerCopy: string;
   primaryColor: string;
+  dashboardColors?: DashboardColors;
 }
 
 export interface DemoState {

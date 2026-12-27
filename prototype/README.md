@@ -29,6 +29,8 @@ For Vercel, enable backend mode only after the owner-provisioned Render API is a
 
 Use synthetic data only in local mode. Demo edits and requests stay in this browser's `localStorage`; use the reset control to restore starter fixtures. Never enter real customer or worker information in local mode.
 
+The local login screen is a workspace preview selector, not an authentication form. Owner and employee-preview navigation are separated in the interface so a staff preview does not show owner account or dashboard-branding pages. This is not an authorization boundary: only backend mode with an authenticated server session and owner checks can enforce real account permissions. The public Vercel deployment must use backend mode after the Render API is available before it can accept real employee credentials.
+
 - A submitted request is not a confirmed booking, contract, payment, worker assignment or handover.
 - Booking dates, contract state, payment state, delivery, actual return, assignment, readiness and period-scoped eligibility remain separate facts.
 - A customer return request does not end physical custody. The staff demonstration has separate physical receipt and readiness review actions; these are not backend-backed actions.

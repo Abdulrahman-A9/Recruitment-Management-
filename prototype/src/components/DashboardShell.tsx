@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { platformApi } from "@/lib/platform-api";
+import { DEFAULT_DASHBOARD_COLORS } from "@/types/dashboard-branding";
 import type { DashboardBranding, PlatformUser } from "@/lib/platform-api";
 
 export type { DashboardBranding } from "@/lib/platform-api";
@@ -12,20 +13,7 @@ export type { DashboardBranding } from "@/lib/platform-api";
 export const DEFAULT_DASHBOARD_BRANDING: DashboardBranding = {
   company_name: "شركة الاستقدام",
   brand_mark: "AN",
-  colors: {
-    primary: "#704A32",
-    primary_hover: "#573723",
-    sidebar_background: "#3B291E",
-    sidebar_text: "#F8F2EB",
-    header_background: "#FFFCF8",
-    page_background: "#F6F2ED",
-    surface_background: "#FFFCF8",
-    section_background: "#F0E8DF",
-    text: "#2D231C",
-    muted: "#776A60",
-    border: "#E5DCD2",
-    accent: "#B07C52",
-  },
+  colors: { ...DEFAULT_DASHBOARD_COLORS },
 };
 
 const BrandingContext = createContext<{
