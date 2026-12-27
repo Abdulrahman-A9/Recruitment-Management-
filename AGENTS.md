@@ -12,7 +12,7 @@ Use a Modular Monolith and document 02–03 ownership rules. Owning modules writ
 
 ## Business invariants
 
-Preserve `INV-01`–`INV-09`. Keep booking, contract, payment, delivery, actual return, worker assignment and availability separate. Expiry never releases a worker; a return request or code never proves physical return. New assignments require verified return, readiness and conflict checks. Do not confirm commitments relying on unverified return. Preserve/risk-flag existing future reservations affected by overdue returns; block conflicting handover. Retain document 04 transaction, lock, integrity and idempotency rules.
+Preserve `INV-01`–`INV-09`. Keep booking, contract, payment, delivery, actual return, worker assignment and availability separate. Expiry never releases a worker; a return request or code never proves physical return. Previously assigned workers require verified physical return and operational clearance before reassignment. Every worker must pass service eligibility, operational readiness, requested-period availability and conflict checks. Do not confirm commitments relying on unverified return. Preserve/risk-flag existing future reservations affected by overdue returns; block conflicting handover. Retain document 04 transaction, lock, integrity and idempotency rules.
 
 ## Security, quality and documentation
 

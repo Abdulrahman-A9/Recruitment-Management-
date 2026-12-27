@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | Current web-only scope and release sequence approved; detailed phase plan remains proposed and Phase 01 is not authorized |
+| Status | Current web-only scope and release sequence approved; backend foundation work explicitly authorized and in progress; Phase 01 gate not yet passed |
 | Delivery model | White-label, independently deployed, single-company installation |
 | Current delivery scope | Customer website, staff and executive web portal, backend and database |
 | Architecture | Modular Monolith |
@@ -298,11 +298,11 @@ All nine invariants must pass the relevant tests. In particular, no elapsed time
 
 Do not weaken a release gate to meet an informal deadline. Fix the issue or obtain an authorized scope/contract decision where lawful; mandatory integrity, security and regulatory protections are not waivable by an AI agent.
 
-## 8. Next eligible step (requires explicit approval)
+## 8. Current authorized step and phase gate
 
-All seven planning documents now have a defined role, and root `AGENTS.md` is prepared. The next eligible phase is Phase 01, but it is not authorized yet. Before creating production code:
+All seven planning documents now have a defined role, and root `AGENTS.md` is prepared. The owner has explicitly authorized a Python backend, Neon development database and connection of the web prototype to backend APIs. Phase 01 is in progress and has not passed its completion gate. Continue only within that authorization and keep production deployment, production data and unresolved domain workflows gated.
 
 1. Treat this documentation reconciliation and `AGENTS.md` as complete; review the final files and unresolved decisions.
-2. If ready, explicitly authorize Phase 01 only; then initialize the repository/scaffold and validate its foundation gate. No work starts from this plan alone, and an unrestricted instruction to build the entire product is not implied.
+2. After the current foundation checks, record architecture/security review and synchronize decisions, API contracts and phase evidence before treating any phase as complete. This authorization does not approve unresolved payment, contract, government, handover, return/readiness or production-region decisions.
 
 This document records the approved current web-only scope and release sequence plus a proposed implementation plan. It is not completed implementation, tests, repository setup, production deployment, regulatory approval or client acceptance. No calendar timetable, fixed duration, or mobile development phase is included.

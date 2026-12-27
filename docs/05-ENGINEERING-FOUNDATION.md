@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | Proposed engineering baseline — pending review; no repository setup or implementation is authorized by this document |
+| Status | Proposed engineering baseline; a limited owner-authorized implementation is in progress and tracked in `IMPLEMENTATION-STATUS.md` |
 | Upstream | `00-PROJECT-OVERVIEW.md` through `04-DATABASE-AND-API.md` |
 | Downstream | `06-IMPLEMENTATION-PLAN.md`, root `AGENTS.md`, implementation repository |
 | Architecture | Modular Monolith; explicit domain boundaries; PostgreSQL |
@@ -182,7 +182,7 @@ Use OWASP ASVS as a practical review checklist, not a claim of certification. Ap
 
 | Area | Required controls |
 |---|---|
-| Authentication | Framework-supported password hashing and session/token handling; throttling, expiration/revocation and privileged account protection. Approve current web auth and any future mobile auth/MFA design under OPEN-07 before implementation. |
+| Authentication | Implemented web foundation: framework password hashing, session auth, CSRF and owner-managed specific staff permissions. MFA, recovery/verification provider, broader abuse controls and future mobile auth remain subject to OPEN-07. |
 | Authorization | Server-side RBAC and per-object/field scope; deny by default. Check customer ownership, active staff and applicable permission on each action, download, nested object and idempotent replay. |
 | Web transport | HTTPS; secure cookies if used; CSRF and CORS according to actual topology; no wildcard trusted origins with credentials. Validate headers, output encoding and safe CMS content. |
 | Personal information | Minimize identifiers; mask public projections; restrict private documents and exports; protect transit and at-rest storage according to risk. Approve retention, access logging and deletion/legal holds (OPEN-07). |
@@ -319,6 +319,6 @@ The foundation is accepted only when the reviewed scaffold, not this document al
 - [ ] CI runs required checks, preserves evidence and cannot deploy arbitrary code to production.
 - [ ] Independent delivery and recovery procedure reviewed; final hosting and operational responsibility confirmed before release.
 
-OPEN-01–04, OPEN-06–09 remain unresolved as in document 01. OPEN-05 is partly resolved: no new firm commitment may rely on unverified physical return; retain/risk-flag existing future reservations and block conflicting handover. Temporary holds, capacity scope and verification-code policy remain open. OPEN-10 release sequence is resolved as web-only base contract with mobile deferred to separate future approval; notification channels/providers remain open. OPEN-07 blocks final authentication/permission/privacy design; OPEN-09 blocks final hosting, resource, performance and recovery targets. Other workflow policies remain gated by their owning domain and prior documents. Resolve exact library patches and provider configuration through future authorized compatibility checks, not by assumption. No code, repository setup, production environment, CI workflow, test run or deployment has been created as part of this document.
+OPEN-01–04, OPEN-06, OPEN-08 and OPEN-09 remain unresolved as in document 01. OPEN-05 is partly resolved: no new firm commitment may rely on unverified physical return; retain/risk-flag existing future reservations and block conflicting handover. Temporary holds, capacity scope and verification-code policy remain open. OPEN-10 release sequence is resolved as web-only base contract with mobile deferred to separate future approval; notification channels/providers remain open. For OPEN-07, customer email/password and owner-created staff accounts with specific server permissions are approved for the current web foundation. MFA, account recovery/email verification provider, private-field scope, access-log retention and production personal-data handling remain unresolved. Other workflow policies remain gated by their owning domain and prior documents. Development uses a synthetic-data Neon branch in Frankfurt; it is not approved for production personal data. No Render service or production release has been created. Evidence for the current implementation and checks is recorded in `IMPLEMENTATION-STATUS.md`.
 
-**Next:** the plan and root `AGENTS.md` are now present. Do not begin Phase 01 until the project owner explicitly approves it. When authorized, review the implementation gates in document 06 and the actual host/tool constraints before scaffolding. This document is a proposed foundation, not evidence that a scaffold, dependency lock or check exists.
+**Next:** continue Phase 01 foundation work under the owner's explicit backend authorization. Do not mark the phase complete until its documented gates, security review and evidence are recorded. This document remains a proposed engineering baseline; implementation claims belong in `IMPLEMENTATION-STATUS.md`.

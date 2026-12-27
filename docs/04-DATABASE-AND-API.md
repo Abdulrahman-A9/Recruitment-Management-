@@ -15,7 +15,7 @@
 
 Translate the established scope, FR-01–70, INV-01–09, AC-01–24 and ADR-001–010 into a relational design and API contract that a developer can later implement and verify. The current base contract is web-only; keep APIs reusable for a separately approved future mobile client. The central objective is to preserve business integrity under concurrent requests, retries, delayed physical returns, provider failures and privileged user actions.
 
-This is a proposed logical schema and persistence protocol, not an executable migration or completed OpenAPI specification. Names and implementation details may be refined in review without weakening guarantees. OPEN-01–09 and unresolved parts of OPEN-05/10 remain as indicated. No real data, government integration or payment route is approved by describing its schema. Proposed SQL/API behavior has not been implemented or tested. `AN` is a fictional design identity, not a database or code constant.
+This document remains the proposed full-product logical schema and persistence protocol. A limited, explicitly owner-authorized backend subset now exists under `backend/`; its exact routes and evidence are listed in `docs/IMPLEMENTATION-STATUS.md`. Names and implementation details may be refined without weakening guarantees. OPEN-01–09 and unresolved parts of OPEN-05/10 remain as indicated. No real data, government integration or payment route is approved by describing its schema. The proposed SQL constraints and full-product API behavior below have not been implemented or tested unless an implemented subset is explicitly identified. `AN` is a fictional design identity, not a database or code constant.
 
 ## 2. Relational conventions
 
@@ -335,7 +335,7 @@ Base path: `/api/v1/`. Current web surfaces use the same authoritative backend; 
 | Concern | Convention |
 |---|---|
 | Transport | HTTPS and JSON; multipart or authorized storage upload for permitted files; no secrets in URLs. |
-| Authentication | Public read endpoints explicitly anonymous; all transactional and staff paths authenticated. Final session/token, CSRF, CORS and future mobile auth design OPEN-07. Staff-only access must not be inferred from a frontend route. |
+| Authentication | The implemented web subset uses Django sessions, CSRF protection, customer email/password and server-side specific staff permissions. The owner creates staff accounts. MFA, recovery/verification delivery, remaining privacy controls and future mobile auth remain OPEN-07. Staff-only access is enforced by the API, not inferred from a frontend route. |
 | Object access | Check customer ownership and employee permission/scope on every request and referenced object, including downloads, nested relations and idempotent replay. |
 | Commands | Use explicit POST actions for state transitions; PATCH only allowlisted profile/content fields. No generic PATCH of protected lifecycle, financial truth or availability. |
 | Dates | ISO 8601 offset-aware timestamps; local calendar dates for date-only fields; return planned and actual fields separately. |
@@ -379,8 +379,8 @@ Use stable machine-readable codes such as `WORKER_UNAVAILABLE`, `ALLOCATION_CONF
 | Context | Proposed endpoints (relative to `/api/v1/`) | Access / guard |
 |---|---|---|
 | Public discovery | `GET /public/site`, `/public/services`, `/public/workers`, `/public/candidates`, `/public/advertisements` | Published projection only; filters, channel/time eligibility, no private identifiers. |
-| Availability | `GET /api/v1/public/workers/{id}/availability?offering_id={uuid}&service_start={ISO8601}&service_end={ISO8601}` | All parameters required; offset-aware timestamps and valid interval. Echo worker, offering and requested period with evaluation time and a period-scoped decision. Advisory only; never unconditional availability; final check at commit. |
-| Identity | `POST /auth/register`, `/auth/login`, `/auth/logout`; approved refresh/recovery routes; `GET /me` | Auth mechanism OPEN-07; rate limits, staff controls. |
+| Availability | Proposed full contract: `GET /api/v1/public/workers/{id}/availability?offering_id={uuid}&service_start={ISO8601}&service_end={ISO8601}`. Implemented subset: `GET /api/v1/workforce/workers?service_id={uuid}&starts_at={offset ISO8601}&ends_at={offset ISO8601}` | All three implemented query parameters are required; timestamps need offsets and a valid future interval. The current result is only a service/period-scoped profile list with `advisory_only: true` and `requires_operational_review`. No authoritative availability calculation or final commit check is implemented yet. |
+| Identity | Implemented: `POST /api/v1/identity/register`, `/login`, `/logout`; `GET/PATCH /api/v1/identity/me`; `GET /api/v1/identity/csrf`. Refresh/recovery and verification delivery are not implemented. | Customer email/password and owner-created specific-permission staff accounts are approved. MFA, recovery/verification provider and remaining privacy/security controls stay open under OPEN-07. |
 | Customers | `GET/PATCH /me/profile`; `GET /me/requests`; `GET /staff/customers`, `/staff/customers/{id}` | Own profile and history; scoped staff access. |
 | Workforce | `GET/POST /staff/workers`; `GET/PATCH /staff/workers/{id}`; document management; `POST /staff/workers/{id}/readiness-review`, `/restrictions` | Explicit Workforce commands; cannot edit actual assignment or bookability. |
 | Recruitment | `POST /recruitment/requests`; `GET /recruitment/requests/{id}`; `GET /staff/recruitment`; `POST /staff/recruitment/{id}/review`, `/milestones`, `/cancel` | Approved recruitment procedure and scoped records; official refs only when verified or labeled pending. |
@@ -559,11 +559,11 @@ No new feature scope has been introduced. The following are design blockers inhe
 | OPEN-04 | Approved contracts/signatures, official references, government access and permissible collection route. |
 | OPEN-05 | Resolved initial policy: no new firm commitment relying on unverified physical return; preserve/risk-flag confirmed future reservations and block conflicting handover. Still open: holds, detailed capacity scope, code TTL/attempt/reissue and authorized exception resolution. |
 | OPEN-06 | Real Excel sample, matching key, create/update/partial-import policy and migration of existing active assignments. |
-| OPEN-07 | Auth/session mechanism, staff permission matrix, necessary identity fields, encryption/key handling and retention. |
+| OPEN-07 | Approved for current web foundation: customer email/password; owner creates staff accounts and grants specific permissions. Still open: MFA, verification/recovery provider, extra staff controls, necessary private fields, encryption/key handling and retention. |
 | OPEN-08 | Financial entry definitions, taxes/invoices, adjustments, refunds, settlement and reporting basis. |
 | OPEN-09 | Hosting/region/extension support, workload, latency and reliability targets, recovery requirements. |
 | OPEN-10 | Resolved: web-only base contract; mobile future extension by separate approval. Notification channels/providers and mobile push remain open. |
 
 Before feature implementation, review the table ownership, key relationships, state/constraint names, lock order, immutable snapshot approach and endpoint authorization. Resolve the applicable business gates before implementing or activating those workflows. Review the SQL sketch against the selected PostgreSQL/Django versions; it has not been executed. Validate the actual migration and generated OpenAPI contract during implementation; this document is not a substitute for either.
 
-**Next:** review this proposed design with the project owner. Do not begin Phase 01 or production feature work before explicit approval. Proposed SQL constraints, API designs and test scenarios in this document have not been implemented or executed.
+**Next:** use `docs/IMPLEMENTATION-STATUS.md` for the implemented route subset and evidence. Continue only owner-authorized foundation work. Proposed SQL constraints, locking for allocations, physical return/readiness flows, payment operations and the remaining full-product API designs in this document have not been implemented or tested.

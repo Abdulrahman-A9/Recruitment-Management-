@@ -1,0 +1,52 @@
+# Backend
+
+Python/Django/DRF modular monolith API using PostgreSQL. The implemented API subset and its limits are recorded in `../docs/IMPLEMENTATION-STATUS.md`.
+
+## Local setup (PowerShell)
+
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+$env:DATABASE_ROLE = "migration"
+python manage.py migrate --noinput
+Remove-Item Env:DATABASE_ROLE
+python manage.py check
+python manage.py runserver
+```
+
+`DATABASE_URL` is the restricted runtime role. `MIGRATION_DATABASE_URL` is a separate owner/migrator URL used only by reviewed migration commands. Do not put the migrator URL in the Render web service environment. Do not use customer data or production URLs locally. Keep `.env` out of source control.
+
+## Implemented routes
+
+- `GET /api/v1/health/live` — process liveness.
+- `GET /api/v1/health/ready` — database readiness.
+- `GET /api/v1/catalog/services` — published service descriptions.
+- `/api/v1/identity/*` — CSRF token, customer register/login/logout, current customer profile.
+- `/api/v1/staff/accounts*` — owner-managed staff accounts and Django permissions.
+- `GET /api/v1/workforce/workers?service_id=…&starts_at=…&ends_at=…` — service/period-scoped advisory profile results, never unconditional availability.
+- `/api/v1/catalog/staff/services*` and `/api/v1/workforce/staff/workers*` — permission-gated public content/profile maintenance.
+- `/api/v1/recruitment/*` and `/api/v1/rentals/*` — customer and staff request creation, listing, and customer-visible/internal progress updates.
+- `/api/v1/docs` — generated OpenAPI documentation for implemented routes.
+- `/admin/` — Django administration for explicitly created superusers.
+
+Request endpoints store **requests for review**, not confirmed bookings, contracts, payments, worker assignments, handovers or returns. The public worker response is advisory because authoritative assignment/readiness records are not implemented.
+
+## First owner account
+
+After migrations are applied to the intended development database, create the initial owner with `python manage.py createsuperuser` using the runtime role. Do not use a default or committed password. The owner can create staff accounts from the web workspace after the web app is configured.
+
+## Render and Vercel handoff
+
+The owner creates the Render web service. Use `backend` as its root directory, install with `pip install -r requirements.txt`, and start with:
+
+```text
+gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+```
+
+Set `APP_ENV=production`, `DJANGO_DEBUG=false`, a private random `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS` to the Render host, `DATABASE_ROLE=runtime`, and `DATABASE_URL` to the restricted Neon runtime connection. Set exact `CSRF_TRUSTED_ORIGINS` to the Vercel production and approved preview origins. Do not expose database URLs to the browser or put the Neon owner URL in the web service environment. Apply reviewed migrations from a separate trusted environment with the migration URL before deploying code that requires them.
+
+For the Vercel `prototype/` project, set `NEXT_PUBLIC_BACKEND_ENABLED=true` and server-side `BACKEND_API_ORIGIN=https://<render-service-host>`. The Next.js rewrite keeps browser API calls same-origin. Validate CSRF cookies and origins against the actual deployment before enabling customer traffic. The Neon development branch in Frankfurt is synthetic-data only, not production.
+
+No Render service has been created or deployed by this repository setup.

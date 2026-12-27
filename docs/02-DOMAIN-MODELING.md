@@ -410,4 +410,4 @@ Until a blocking decision is resolved, use a documented conservative design assu
 - [ ] Proposed states/commands and conditional hold policy are reviewed; unresolved requirements remain explicit.
 - [ ] The architecture and persistence/API proposals reflect these boundaries without unnecessary abstraction; no downstream decision is left inconsistent.
 
-**Next:** the seven documents and root `AGENTS.md` have been reconciled. Do not begin Phase 01 or production implementation before explicit project-owner approval. Architecture review remains subject to the proposed designs and unresolved business decisions documented here.
+**Next:** continue the owner-authorized backend foundation while retaining this document as the domain proposal. Review actual company workflows and complete the architecture/security review before passing Phase 01. Production and unresolved domain workflows remain gated.

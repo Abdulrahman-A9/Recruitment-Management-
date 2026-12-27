@@ -1,0 +1,32 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Local font source archive and macOS metadata (the web client keeps only its approved WOFF2 files under prototype/public/fonts)
+Thmanyah-Font-Family/
+__MACOSX/
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+backend/.venv/
+backend/venv/
+.ruff_cache/
+.pytest_cache/
+coverage.xml
+htmlcov/
+
+# Build output
+prototype/.next/
+prototype/node_modules/
+prototype/tsconfig.tsbuildinfo
+
+# Local databases and logs
+*.sqlite3
+*.log

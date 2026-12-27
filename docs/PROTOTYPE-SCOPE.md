@@ -29,9 +29,10 @@ Build an interactive preview of a **white-label recruitment and domestic workfor
 | Realistic, consistent fictional records and clickable scripted scenarios | Real rental commitments, inventory guarantees or physical handovers |
 | Local simulated booking, contract, handover/return and payment status | Real card payments, bank accounts, refunds, invoices or legal e-signatures |
 | Editable demo CMS content, services and banners with visible preview | Persistent hosted CMS, actual third-party services or production workflows |
-| Frontend-only implementation, deployed on Vercel | Customer mobile application, Expo, real government/Musaned integration |
+| Arabic-first customer and staff web experience; Vercel may host the web frontend | Customer mobile application, Expo, real government/Musaned integration |
 
-**The seven established product documents (`00`–`06`) describe the future full product. This document is an approved *presentation-layer scope* only once the owner signs off. Do not silently change any core business invariants.** `AGENTS.md` governs production work; for this isolated prototype, explicitly authorize frontend-only work under `prototype/` without authorizing Phase 01 of the full product.
+> **Implementation-status addendum (2026-12-27):** this document specifies the local synthetic sales-demo mode. The web application also has an opt-in API-connected development mode, and the owner has authorized its Python backend foundation and Neon development database. The exact implemented subset and checks are recorded in `docs/IMPLEMENTATION-STATUS.md`; do not infer that simulated contracts, payments, assignments or return workflows are implemented.
+**The seven established product documents (`00`–`06`) remain the functional source of truth. This document describes the sales-presentation experience and its synthetic demo behavior. The owner has since explicitly authorized the Phase 01 Python backend foundation, a synthetic-data Neon development branch, and connecting the web prototype to the implemented API subset.** `AGENTS.md` and `docs/06-IMPLEMENTATION-PLAN.md` govern that work. Production deployment, real personal data, live payment, unresolved operational workflows and later implementation phases remain gated.
 
 ---
 
@@ -305,7 +306,7 @@ Recruitment-Management-Platform/
     └── package.json
 ```
 
-The structure is intentionally indicative; organize by actual reuse rather than forcing empty directories. Keep production code outside `prototype/` untouched. **Do not start the full-product implementation plan (`Phase 01` etc.).**
+The structure is intentionally indicative; organize by actual reuse rather than forcing empty directories. Keep the API in `backend/` and the web client in `prototype/`; keep their boundary same-origin and server-mediated. Implement only the API subset authorized for the current Phase 01 foundation. Do not treat demo fixtures as persisted backend records or mark Phase 01 complete without its documented gates.
 
 ### Engineering behavior
 
@@ -397,7 +398,7 @@ The owner may consider the **sales prototype** complete when:
 7. The owner can edit promotional content, service visibility, footer and limited brand settings in demo mode and immediately preview changes on public pages.
 8. Management views show coherent synthetic metrics, sample obligations, support tickets and employees/permissions.
 9. Mobile and desktop layouts are readable, navigable and free of major overflow; interactions are keyboard-friendly where feasible.
-10. The prototype is deployed through owner-controlled Vercel, with **no** live backend/database/personal data/payment services, and can be reset for repeat presentations.
+10. The local sales-demo mode can be deployed through owner-controlled Vercel with **no** backend/database/personal data/payment services. The separately configured development mode connects to the implemented API subset only and must use synthetic data.
 11. The prototype is labeled as a demonstration; internal documentation names its limitations plainly.
 12. The original seven product documents and production implementation gates remain unchanged unless separately approved.
 
@@ -411,13 +412,13 @@ Completion must be verified by actual local build/lint/manual walkthrough and re
 - Vercel deployment is a **non-production demonstration website** with no real customer information. Review applicable Vercel plan/commercial usage terms before public sales use; do not assume a free plan permits commercial use.
 - Restrict access to the demo where appropriate (password/platform protection if supported); avoid publishing sensitive business proposals or proprietary docs in the website's public directory.
 - Sample company identity is **AN** only. When displaying to a prospect, explain its fictitious nature and that final branding, operational policies, pricing, integrations and regulatory workflows are subject to scope and approval.
-- If a company signs: return to original `docs/00`–`06`, resolve business/legal decisions with the client, agree SOW and acceptance criteria, then authorize genuine backend/full-product phases. Reuse UI/design tokens where appropriate, but do **not** treat the local demo state as production architecture.
+- When a company signs: return to `docs/00`–`06`, resolve business/legal decisions with the client, agree SOW and acceptance criteria, and close applicable phase gates before production deployment or enabling unresolved workflows. The backend foundation is already owner-authorized; the local demo state remains separate from authoritative backend records.
 
 ---
 
 ## 13. Implementation-agent instruction / prompt to follow this document
 
-> Read `docs/00-PROJECT-OVERVIEW.md` through `docs/06-IMPLEMENTATION-PLAN.md`, root `AGENTS.md`, then `docs/PROTOTYPE-SCOPE.md` and available `design-references/`. Treat the latter as style inspiration only. Your **only authorized scope** upon explicit owner approval is a frontend-only interactive sales prototype under `prototype/`; do not start production Phase 01, change the seven documents, create backend/database infrastructure, integrate real payments, initialize mobile or expand business features. Implement the four small checkpoints in Section 10, report actual checks and limitations at each checkpoint, and avoid invented claims or dead-end flows. Preserve the distinction between booking expiry, physical custody, return verification and eligibility, even in simulated interactions. Ensure a visually premium, Arabic-first RTL interface with a cohesive off-white/beige/brown design and a license-compliant Thmanyah typography strategy. Stop if an unresolved requirement materially impacts correctness or user trust; otherwise use labeled synthetic fixtures and reversible presentation choices.
+> Read `docs/00-PROJECT-OVERVIEW.md` through `docs/06-IMPLEMENTATION-PLAN.md`, root `AGENTS.md`, then relevant sections of `docs/PROTOTYPE-SCOPE.md` and available `design-references/`. Treat design references as visual inspiration only. The owner has explicitly authorized Phase 01 foundation work: Python backend, synthetic-data Neon development database and connection from the web prototype to the implemented API subset. Keep the Modular Monolith and existing invariant rules. Do not deploy production, use real customer or worker data, enable live payment, infer unresolved operations, initialize mobile, or begin later phases. Report actual tests and remaining limits; preserve the difference between request, contract, payment, assignment, handover, actual return, readiness and availability. Use permission checks, object authorization, CSRF protection and synthetic data. Stop if an unresolved requirement materially affects correctness or user trust.
 
 ---
 

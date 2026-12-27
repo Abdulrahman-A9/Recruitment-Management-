@@ -315,4 +315,4 @@ Review before proceeding:
 - [ ] Confirm company ownership of production resources and bounded self-management of content.
 - [ ] Confirm ADRs and identify unresolved blockers without adding product scope or unnecessary infrastructure.
 
-**Next:** review the reconciled proposal with the project owner. Do not begin Phase 01, feature coding or production provisioning before explicit approval. Document 04 remains a proposed database/API design; its constraints and contracts are not implemented or tested.
+**Next:** review the actual Django module boundaries and API subset against this proposed architecture as Phase 01 evidence. The owner has authorized the backend foundation; production provisioning and unresolved domain workflows remain gated. Document 04's full-product constraints and contracts remain proposed unless implementation evidence identifies a specific subset.

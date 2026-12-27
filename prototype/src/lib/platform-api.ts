@@ -1,0 +1,249 @@
+export const backendEnabled = process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
+
+export interface PlatformUser {
+  id: number;
+  email: string;
+  fullName: string;
+  role: "owner" | "staff" | "customer";
+  permissions: string[];
+}
+
+export interface CustomerProfile {
+  id: number;
+  email: string;
+  full_name: string;
+  phone: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PublicService {
+  id: string;
+  slug: string;
+  name: string;
+  summary: string;
+  description: string;
+  kind: "recruitment" | "rental";
+  image_url: string;
+}
+
+export interface ManagedService extends PublicService {
+  is_published: boolean;
+  display_order: number;
+}
+
+export interface PublicWorker {
+  id: string;
+  public_reference: string;
+  public_name: string;
+  nationality: string;
+  languages: string[];
+  experience_years: number;
+  biography: string;
+  portrait_url: string;
+  skills: string[];
+  availability: {
+    status: "requires_operational_review";
+    advisory_only: true;
+    reason_codes: string[];
+  };
+}
+
+export interface WorkerManagementProfile {
+  id: string;
+  public_reference: string;
+  public_name: string;
+  nationality: string;
+  languages: string[];
+  experience_years: number;
+  biography: string;
+  portrait_url: string;
+  services: string[];
+  skill_names: string[];
+  is_published: boolean;
+}
+
+export interface ApiPage<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
+export interface RequestUpdate {
+  id: string;
+  status_after: string;
+  message: string;
+  customer_visible: boolean;
+  created_at: string;
+}
+
+export interface RecruitmentRequest {
+  id: string;
+  service_id: string;
+  service_name: string;
+  nationality_preference: string;
+  customer_note: string;
+  status: "submitted" | "under_review" | "closed";
+  created_at: string;
+  updated_at: string;
+  updates: RequestUpdate[];
+  customer_id?: number;
+}
+
+export interface RentalRequest {
+  id: string;
+  service_id: string;
+  service_name: string;
+  requested_worker_id: string | null;
+  requested_worker_name: string | null;
+  starts_at: string;
+  ends_at: string;
+  customer_note: string;
+  status: "submitted" | "under_review" | "closed";
+  created_at: string;
+  updated_at: string;
+  updates: RequestUpdate[];
+  customer_id?: number;
+}
+
+export interface StaffAccount {
+  id: number;
+  email: string;
+  full_name: string;
+  is_active: boolean;
+  permissions: string[];
+}
+
+export interface PermissionChoice {
+  code: string;
+  name: string;
+}
+
+export interface StaffCustomer {
+  id: number;
+  full_name: string;
+  email: string;
+  phone: string;
+}
+
+export class PlatformApiError extends Error {
+  readonly status: number;
+  readonly body: unknown;
+
+  constructor(status: number, body: unknown, message: string) {
+    super(message);
+    this.name = "PlatformApiError";
+    this.status = status;
+    this.body = body;
+  }
+}
+
+async function parseResponse<T>(response: Response): Promise<T> {
+  if (response.status === 204) return undefined as T;
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = typeof body === "object" && body !== null && "detail" in body && typeof body.detail === "string"
+      ? body.detail
+      : typeof body === "object" && body !== null && "code" in body && typeof body.code === "string"
+        ? body.code
+        : "تعذر إكمال الطلب. تحققي من البيانات أو حاولي لاحقًا.";
+    throw new PlatformApiError(response.status, body, detail);
+  }
+  return body as T;
+}
+
+async function csrfToken(): Promise<string> {
+  const response = await fetch("/backend-api/identity/csrf", { credentials: "same-origin", cache: "no-store" });
+  const body = await parseResponse<{ csrfToken: string }>(response);
+  return body.csrfToken;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? "GET").toUpperCase();
+  const headers = new Headers(init.headers);
+  if (init.body) headers.set("Content-Type", "application/json");
+  if (!(["GET", "HEAD", "OPTIONS"].includes(method))) headers.set("X-CSRFToken", await csrfToken());
+  return parseResponse<T>(await fetch(`/backend-api${path}`, {
+    ...init,
+    method,
+    headers,
+    credentials: "same-origin",
+    cache: "no-store",
+  }));
+}
+
+export const platformApi = {
+  currentAccount: () => request<PlatformUser | CustomerProfile>("/identity/me"),
+  registerCustomer: (input: { email: string; password: string; full_name: string; phone: string }) =>
+    request<CustomerProfile>("/identity/register", { method: "POST", body: JSON.stringify(input) }),
+  login: (input: { email: string; password: string }) =>
+    request<{ user: PlatformUser }>("/identity/login", { method: "POST", body: JSON.stringify(input) }),
+  logout: () => request<void>("/identity/logout", { method: "POST" }),
+  updateCustomerProfile: (input: { full_name: string; phone: string }) =>
+    request<CustomerProfile>("/identity/me", { method: "PATCH", body: JSON.stringify(input) }),
+  services: () => request<ApiPage<PublicService>>("/catalog/services"),
+  staffServices: () => request<ManagedService[]>("/catalog/staff/services"),
+  createStaffService: (input: { slug: string; name: string; summary: string; description: string; kind: PublicService["kind"]; image_url: string; is_published: boolean; display_order: number }) =>
+    request<ManagedService>("/catalog/staff/services", { method: "POST", body: JSON.stringify(input) }),
+  updateStaffService: (id: string, input: Partial<{ slug: string; name: string; summary: string; description: string; kind: PublicService["kind"]; image_url: string; is_published: boolean; display_order: number }>) =>
+    request<ManagedService>(`/catalog/staff/services/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+  staffWorkers: () => request<WorkerManagementProfile[]>("/workforce/staff/workers"),
+  createStaffWorker: (input: { public_reference: string; public_name: string; nationality: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; skill_names: string[]; is_published: boolean }) =>
+    request<WorkerManagementProfile>("/workforce/staff/workers", { method: "POST", body: JSON.stringify(input) }),
+  updateStaffWorker: (id: string, input: Partial<{ public_reference: string; public_name: string; nationality: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; skill_names: string[]; is_published: boolean }>) =>
+    request<WorkerManagementProfile>(`/workforce/staff/workers/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+  workers: (query: { service_id: string; starts_at: string; ends_at: string }) => {
+    const params = new URLSearchParams(query);
+    return request<ApiPage<PublicWorker>>(`/workforce/workers?${params.toString()}`);
+  },
+  recruitmentRequests: () => request<RecruitmentRequest[]>("/recruitment/requests"),
+  createRecruitmentRequest: (input: { service_id: string; nationality_preference: string; customer_note: string }) =>
+    request<RecruitmentRequest>("/recruitment/requests", {
+      method: "POST",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify(input),
+    }),
+  rentalRequests: () => request<RentalRequest[]>("/rentals/requests"),
+  createRentalRequest: (input: { service_id: string; requested_worker_id?: string; starts_at: string; ends_at: string; customer_note: string }) =>
+    request<RentalRequest>("/rentals/requests", {
+      method: "POST",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify(input),
+    }),
+  staffRecruitmentRequests: () => request<ApiPage<RecruitmentRequest>>("/recruitment/staff/requests"),
+  staffRentalRequests: () => request<ApiPage<RentalRequest>>("/rentals/staff/requests"),
+  staffCustomers: (search = "") => request<ApiPage<StaffCustomer>>(`/staff/customers?q=${encodeURIComponent(search)}`),
+  staffAccounts: () => request<StaffAccount[]>("/staff/accounts"),
+  permissionChoices: () => request<PermissionChoice[]>("/staff/accounts/permissions"),
+  createStaffAccount: (input: { email: string; full_name: string; password: string; permissions: string[] }) =>
+    request<StaffAccount>("/staff/accounts", { method: "POST", body: JSON.stringify(input) }),
+  updateStaffPermissions: (id: number, permissions: string[]) =>
+    request<StaffAccount>(`/staff/accounts/${id}/permissions`, { method: "PUT", body: JSON.stringify({ permissions }) }),
+  updateStaffStatus: (id: number, is_active: boolean) =>
+    request<StaffAccount>(`/staff/accounts/${id}/status`, { method: "PATCH", body: JSON.stringify({ is_active }) }),
+  createStaffRecruitmentRequest: (customerId: number, input: { service_id: string; nationality_preference: string; customer_note: string }) =>
+    request<RecruitmentRequest>(`/recruitment/staff/customers/${customerId}/requests`, {
+      method: "POST",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify(input),
+    }),
+  createStaffRentalRequest: (customerId: number, input: { service_id: string; requested_worker_id?: string; starts_at: string; ends_at: string; customer_note: string }) =>
+    request<RentalRequest>(`/rentals/staff/customers/${customerId}/requests`, {
+      method: "POST",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify(input),
+    }),
+  updateRecruitmentRequest: (id: string, input: { status_after?: RecruitmentRequest["status"]; message?: string; customer_visible: boolean }) =>
+    request<RecruitmentRequest>(`/recruitment/staff/requests/${id}/updates`, {
+      method: "POST",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify(input),
+    }),
+  updateRentalRequest: (id: string, input: { status_after?: RentalRequest["status"]; message?: string; customer_visible: boolean }) =>
+    request<RentalRequest>(`/rentals/staff/requests/${id}/updates`, {
+      method: "POST",
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify(input),
+    }),
+};

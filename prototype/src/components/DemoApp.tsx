@@ -48,6 +48,8 @@ import {
 } from "@/lib/demo-state";
 import type { DemoMessageInput, DemoRole, DemoStaffPermission, DemoState, PaymentMethod, Promotion, SiteSettings } from "@/types/demo";
 import { Icon, Notice } from "@/components/ui";
+import { backendEnabled } from "@/lib/platform-api";
+import { PlatformApp } from "@/components/PlatformApp";
 
 const roleOptions: { value: DemoRole; label: string }[] = [
   { value: "visitor", label: "الموقع" },
@@ -147,14 +149,14 @@ export function DemoApp() {
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      setState(readDemoState());
+      setState(backendEnabled ? createInitialState() : readDemoState());
       setHydrated(true);
     });
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || backendEnabled) return;
     try {
       window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -258,6 +260,8 @@ export function DemoApp() {
   if (!hydrated) {
     return <main className="demo-hydration" aria-live="polite"><span className="brand-mark">AN</span><p>جارٍ تحميل بيانات المعاينة المحلية…</p></main>;
   }
+
+  if (backendEnabled) return <PlatformApp />;
 
   return (
     <div className={`app-root ${isAdmin ? "app-root-admin" : "app-root-public"}`} style={{ "--brown-700": state.settings.primaryColor } as React.CSSProperties}>

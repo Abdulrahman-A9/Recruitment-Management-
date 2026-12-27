@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed execution roadmap for owner review; not implementation authorization |
+| Status | Execution strategy for the owner-authorized Phase 01 foundation; Phase 01 is in progress and its completion gate has not passed |
 | Governing documents | `docs/00-PROJECT-OVERVIEW.md` through `docs/06-IMPLEMENTATION-PLAN.md`, plus root `AGENTS.md` |
 | Current base contract | Customer and staff/owner web applications, backend and database; mobile is future scope |
 
@@ -14,7 +14,7 @@ The approved current release is web-only: customer website, staff/owner portal, 
 
 ## 2. Architecture and business rules
 
-Keep a **Modular Monolith** with clear ownership boundaries and local transactions. The proposed Next.js, Django/DRF and PostgreSQL stack is a starting point to validate during foundation work, not an installed or tested technology lock. Current web clients use an authoritative, versioned backend API designed to remain reusable for a separately approved mobile client. Keep each white-label deployment independent. Add no services, abstractions, dependencies or operational-site architecture without a demonstrated requirement.
+Keep a **Modular Monolith** with clear ownership boundaries and local transactions. The current foundation uses Next.js, Django/DRF and PostgreSQL; this stack has passed local build and development-database checks, while production hosting and operations still require review. Current web clients use a versioned backend API designed to remain reusable for a separately approved mobile client. Keep each white-label deployment independent. Add no services, abstractions, dependencies or operational-site architecture without a demonstrated requirement.
 
 All nine invariants (`INV-01`–`INV-09`) govern every phase. In particular:
 
@@ -33,9 +33,9 @@ This roadmap groups the eleven detailed phases in document 06 into seven practic
 
 ### Phase 1 — Foundation
 
-**Work:** After explicit authorization, create the minimal repository and web/backend skeleton, select compatible pinned runtimes, configure development/test environments, PostgreSQL, migrations, OpenAPI, secret handling and CI. Keep `mobile/README.md` only; do not initialize Expo or add mobile dependencies.
+**Work:** Continue the explicitly authorized foundation: maintain the minimal web/backend skeleton, pinned runtimes, development/test environments, PostgreSQL, migrations, OpenAPI, secret handling and CI. Keep `mobile/README.md` only; do not initialize Expo or add mobile dependencies.
 
-**Depends on:** Owner approval to begin Phase 01; review of documents 00–07 and `AGENTS.md`; foundation-level choices required for the scaffold.
+**Depends on:** The owner's explicit authorization to build the Python backend, create a synthetic-data Neon development branch and connect the web prototype to the implemented API subset; review of documents 00–07 and `AGENTS.md`; foundation-level choices required for the scaffold.
 
 **Complete and verify:** A clean checkout can install, migrate, run checks and build using documented commands; CI exercises real PostgreSQL; environment templates contain placeholders only; no production infrastructure, real data or mobile application is created. Record actual versions, commands, results and unresolved limitations.
 
@@ -119,6 +119,6 @@ The product is complete when every agreed web, staff and owner capability is del
 
 The main technical risk is implementing a design that is still proposed: host compatibility, runtime pins, database constraints and concurrency behavior require evidence during authorized phases. Regulatory or operational gates may block individual routes; keep those routes disabled rather than guessing.
 
-The clarified return rule exposes an existing wording mismatch: `AGENTS.md` says “New assignments require verified return,” and PRD FR-21 states a worker becomes eligible only after return. Read those guards as applying to **previously assigned** workers; never-assigned workers still require the full normal checks listed above. This roadmap records the clarification but does not replace or edit the source documents. Synchronize their wording in a separate documentation-only review before implementation so agents are not given conflicting instructions.
+The clarified return rule is synchronized in `AGENTS.md` and PRD FR-21: the verified-return prerequisite applies to previously assigned workers, while all workers must pass ordinary service, readiness, period-availability and conflict checks. Never-assigned workers do not need a nonexistent return record.
 
-No phase starts by implication from this roadmap. The project owner must explicitly approve Phase 01 before any repository scaffold, application code or dependency installation begins.
+Phase 01 implementation is explicitly authorized and in progress, but its completion gate has not passed. This roadmap does not authorize production deployment, real customer data, live payment or later phases.

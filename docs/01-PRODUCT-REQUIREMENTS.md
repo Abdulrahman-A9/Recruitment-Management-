@@ -7,7 +7,7 @@
 | Version | 1.0 |
 | Status | Proposed requirements baseline — pending review and approval |
 | Parent document | `00-PROJECT-OVERVIEW.md` |
-| Current next action | Review this proposed baseline; Phase 01 requires explicit project-owner approval |
+| Current next action | Continue owner-authorized backend foundation work; phase acceptance remains unpassed until evidence is reviewed |
 | Delivery model | White-label, independent single-company deployments |
 
 ## 1. Purpose and scope
@@ -65,7 +65,7 @@ The current release includes customer web and staff/owner web surfaces. It must 
 | FR-03 | Public listings expose only authorized professional information; identity and residency numbers, passport details, private documents and personal contact information remain private. Photos and videos are published only with an appropriate lawful basis and authorization. |
 | FR-04 | Starting a request, booking, payment or other customer-specific transaction requires an authenticated account. Preserve the selected service context after authentication where feasible. |
 | FR-05 | Customers can manage their permitted account and contact information and review their own current and historical requests, contracts, receipts and support conversations. |
-| FR-06 | Collect identity, name, telephone and email when required for the verified contracting process. Authentication and identity-verification methods remain open. |
+| FR-06 | Collect identity, name, telephone and email only when required for an approved process. Customer email/password authentication and owner-managed staff permissions are approved; identity verification and contract-specific fields remain open. |
 
 ### 4.2 Recruitment from abroad
 
@@ -92,7 +92,7 @@ Recruitment is a separate workflow from time-based rentals. Exact milestones, ap
 | FR-18 | Provide authorized staff with a scheduling view showing allocations, service periods, handovers, expected returns, overdue returns and operational unavailability. |
 | FR-19 | Support authorized extension, rescheduling, cancellation and replacement requests according to approved policies. Revalidate eligibility, conflicts, financial and contractual requirements before committing changes. |
 | FR-20 | When an expected return time passes without verified return, retain the actual allocation and raise an overdue-return condition. Do not mark the worker available or automatically close the service. |
-| FR-21 | A worker becomes eligible for a new service only after verified physical return, applicable readiness/rest checks and validation against other allocations. Returning a worker does not itself establish readiness. |
+| FR-21 | Previously assigned workers require verified physical return and operational clearance before reassignment. Every worker, including one never assigned, must pass service eligibility, operational readiness, availability for the requested service and period, and conflict checks. Returning a worker does not itself establish readiness. |
 
 **Future availability — approved initial-release rule:** block every new firm reservation that depends on an unverified physical return, whether or not the expected return time has passed. A request may remain unconfirmed, but it must not reserve the worker as a firm commitment. Preserve confirmed future reservations made earlier if the preceding assignment becomes overdue; flag the operational risk and block conflicting physical handover. Temporary holds and detailed exception/resolution procedures remain open under OPEN-05.
 
@@ -305,7 +305,7 @@ These are testable product-level scenarios, not claims that tests have been exec
 | OPEN-04 | Official contractual, work notification, identity and payment procedures; permitted electronic approval mechanism; provider access. | Activation of affected contracting/payment services. |
 | OPEN-05 | **Approved initial-release rule:** no new firm commitment may depend on an unverified physical return. Preserve previously confirmed future reservations affected by overdue returns, flag operational risk and prevent conflicting delivery. Still open: temporary holds, detailed capacity scope, code lifetime/attempt/reissue policy and authorized resolution procedures. | Final scheduling and return designs; unresolved sub-decisions before activating affected behaviors. |
 | OPEN-06 | Actual Excel sample, identifiers, mapping, duplicates, update and partial-import rules; migration of outstanding assignments. | Production import. |
-| OPEN-07 | Authentication methods, role/permission assignments, required private fields and retention periods. | Final access design and real-data processing. |
+| OPEN-07 | **Approved for the current web foundation:** customers authenticate by email/password; the owner creates staff accounts and grants specific permissions. Still open: MFA, email verification and recovery provider, additional staff-authentication controls, required private fields, access/audit retention, deletion/legal holds and production data handling. | Final access/privacy design and real-data processing. |
 | OPEN-08 | Financial definitions, applicable taxes, invoicing, refunds and settlement requirements. | Final pricing and financial workflows. |
 | OPEN-09 | Expected volumes, response-time and reliability targets, recovery objectives, compliant hosting location and operating responsibility. | Production acceptance. |
 | OPEN-10 | **Release sequence resolved:** current base contract is web-only; customer mobile is a future extension requiring separate explicit approval. **Still open:** notification channels/providers and mobile push decisions. | Notification integrations; any later mobile scope change. |
@@ -324,4 +324,4 @@ Before marking this document approved:
 
 `design-references/` contains visual references only. It does not define required screens, fields, prices, policies, metrics or operational workflows; this PRD and other approved project decisions remain the functional source of truth.
 
-**Next:** the seven documents have been reconciled and `AGENTS.md` is prepared. Do not begin Phase 01 or production implementation before the project owner explicitly approves it. This PRD remains a proposed requirements baseline pending its broader review.
+**Next:** continue the owner-authorized backend foundation in `backend/` and record evidence in `IMPLEMENTATION-STATUS.md`. Phase 01 is in progress, not passed. This PRD remains the functional source of truth; only explicitly approved decisions are binding, and unresolved business/regulatory requirements remain gated.

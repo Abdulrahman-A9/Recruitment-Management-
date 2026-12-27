@@ -1,4 +1,6 @@
 # Recruitment Management Platform
+
+> **Implementation-status addendum (2026-12-27):** the owner has explicitly authorized the Python backend foundation, a synthetic-data Neon development branch, and connecting the web prototype to the implemented API subset. Phase 01 is in progress and has not passed its completion gate. This authorization does not approve production data/deployment or unresolved contract, payment, government, delivery, return/readiness, privacy or notification workflows. See `IMPLEMENTATION-STATUS.md` for evidence; this addendum supersedes older next-step statements below that said implementation had not been authorized.
 ## 00 — Project Overview | الوثيقة الأساسية للمشروع
 
 | البند | القيمة |
@@ -404,4 +406,4 @@
 
 **معيار نجاح المنتج:** تستطيع شركة الاستقدام تشغيل خدماتها وإدارة موظفيها وعملائها وعاملاتها وعقودها ومدفوعاتها ومحتواها من نظام مستقل؛ وتبقى الحالات والبيانات متسقة حتى عند التأخير والتعارض والأخطاء، ويمكن صيانة المنتج وإعادة نشر نسخة نظيفة منه دون الاعتماد على المطور الأصلي في الإدارة اليومية.
 
-**الخطوة التالية:** اكتملت مراجعة الوثائق وإعداد `AGENTS.md`. لا تبدأ Phase 01 أو كتابة كود قبل موافقة صريحة من مالك المشروع.
+**Next:** continue the owner-authorized Phase 01 backend foundation. Keep the phase gate open until completion criteria, review and evidence are recorded; do not deploy production or enable unresolved workflows.

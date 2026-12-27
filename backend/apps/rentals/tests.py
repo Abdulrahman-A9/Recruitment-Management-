@@ -1,0 +1,152 @@
+import json
+import uuid
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.test import Client, TestCase
+
+from apps.catalog.models import ServiceOffering
+from apps.customers.models import CustomerProfile
+from apps.rentals.models import RentalRequest, RentalRequestUpdate
+from apps.workforce.models import WorkerProfile, WorkerSkill
+
+
+class RentalRequestApiTests(TestCase):
+    def setUp(self):
+        self.customer_user = get_user_model().objects.create_user(
+            username="customer@example.invalid",
+            email="customer@example.invalid",
+            password="A9-Private-Customer-Test-Password-489!",
+        )
+        self.customer = CustomerProfile.objects.create(user=self.customer_user, full_name="Synthetic Customer", phone="+966500000001")
+        self.service = ServiceOffering.objects.create(
+            slug="rental-test",
+            name="Synthetic rental service",
+            kind=ServiceOffering.Kind.RENTAL,
+            is_published=True,
+        )
+        self.worker = WorkerProfile.objects.create(
+            public_reference="synthetic-worker",
+            public_name="Synthetic Worker",
+            nationality="Synthetic nationality",
+            experience_years=3,
+            is_published=True,
+        )
+        self.worker.services.add(self.service)
+        self.worker.skills.add(WorkerSkill.objects.create(name="Synthetic public skill"))
+        self.client = Client()
+        self.client.force_login(self.customer_user)
+        self.payload = {
+            "service_id": str(self.service.id),
+            "requested_worker_id": str(self.worker.id),
+            "starts_at": "2030-01-12T09:00:00+03:00",
+            "ends_at": "2030-01-14T09:00:00+03:00",
+            "customer_note": "Synthetic request note",
+        }
+
+    def post_json(self, path, data, key):
+        return self.client.post(
+            path,
+            data=json.dumps(data),
+            content_type="application/json",
+            HTTP_IDEMPOTENCY_KEY=str(key) if key else "",
+        )
+
+    def test_customer_request_is_idempotent_and_worker_is_only_a_preference(self):
+        key = uuid.uuid4()
+        first = self.post_json("/api/v1/rentals/requests", self.payload, key)
+        retry = self.post_json("/api/v1/rentals/requests", self.payload, key)
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(first.json()["id"], retry.json()["id"])
+        self.assertEqual(first.json()["status"], RentalRequest.Status.SUBMITTED)
+        self.assertEqual(first.json()["requested_worker_id"], str(self.worker.id))
+        self.assertEqual(RentalRequest.objects.count(), 1)
+        self.assertFalse(hasattr(RentalRequest.objects.get()._meta.model, "assignment"))
+
+    def test_invalid_interval_and_missing_offset_are_rejected(self):
+        reversed_interval = {**self.payload, "starts_at": "2030-01-15T09:00:00+03:00", "ends_at": "2030-01-14T09:00:00+03:00"}
+        no_offset = {**self.payload, "starts_at": "2030-01-12T09:00:00"}
+        self.assertEqual(self.post_json("/api/v1/rentals/requests", reversed_interval, uuid.uuid4()).status_code, 400)
+        self.assertEqual(self.post_json("/api/v1/rentals/requests", no_offset, uuid.uuid4()).status_code, 400)
+        self.assertEqual(RentalRequest.objects.count(), 0)
+
+    def test_availability_requires_service_and_period_and_is_advisory(self):
+        missing = self.client.get("/api/v1/workforce/workers")
+        query = self.client.get(
+            "/api/v1/workforce/workers",
+            {"service_id": str(self.service.id), "starts_at": self.payload["starts_at"], "ends_at": self.payload["ends_at"]},
+        )
+        self.assertEqual(missing.status_code, 400)
+        self.assertEqual(query.status_code, 200)
+        result = query.json()
+        self.assertTrue(result["advisory_only"])
+        self.assertEqual(result["results"][0]["availability"]["status"], "requires_operational_review")
+        self.assertTrue(result["results"][0]["availability"]["advisory_only"])
+        self.assertNotIn("available", result["results"][0]["availability"])
+
+    def test_staff_can_create_for_existing_customer_and_publish_progress_by_permission(self):
+        owner = get_user_model().objects.create_superuser(
+            username="owner@example.invalid",
+            email="owner@example.invalid",
+            password="A9-Private-Owner-Test-Password-489!",
+        )
+        staff = get_user_model().objects.create_user(
+            username="staff@example.invalid",
+            email="staff@example.invalid",
+            password="A9-Private-Staff-Test-Password-489!",
+            is_staff=True,
+        )
+        add_permission = Permission.objects.get(codename="add_rentalrequest", content_type__app_label="rentals")
+        change_permission = Permission.objects.get(codename="change_rentalrequest", content_type__app_label="rentals")
+        customer_permission = Permission.objects.get(codename="view_customerprofile", content_type__app_label="customers")
+        staff.user_permissions.add(add_permission, change_permission, customer_permission)
+        self.client.force_login(staff)
+        created = self.post_json(
+            f"/api/v1/rentals/staff/customers/{self.customer.pk}/requests",
+            self.payload,
+            uuid.uuid4(),
+        )
+        self.assertEqual(created.status_code, 201)
+        request_id = created.json()["id"]
+        updated = self.post_json(
+            f"/api/v1/rentals/staff/requests/{request_id}/updates",
+            {"status_after": "under_review", "message": "Synthetic customer-visible progress", "customer_visible": True},
+            uuid.uuid4(),
+        )
+        self.assertEqual(updated.status_code, 201)
+        self.assertEqual(updated.json()["status"], "under_review")
+        self.assertEqual(RentalRequestUpdate.objects.count(), 1)
+
+        self.client.force_login(self.customer_user)
+        customer_view = self.client.get(f"/api/v1/rentals/requests/{request_id}")
+        self.assertEqual(customer_view.status_code, 200)
+        self.assertEqual(customer_view.json()["updates"][0]["message"], "Synthetic customer-visible progress")
+
+    def test_internal_staff_update_is_hidden_from_customer(self):
+        owner = get_user_model().objects.create_superuser(
+            username="owner@example.invalid",
+            email="owner@example.invalid",
+            password="A9-Private-Owner-Test-Password-489!",
+        )
+        item = RentalRequest.objects.create(
+            customer=self.customer,
+            service=self.service,
+            starts_at="2030-01-12T09:00:00+03:00",
+            ends_at="2030-01-14T09:00:00+03:00",
+            created_by=self.customer_user,
+            idempotency_key=uuid.uuid4(),
+            request_fingerprint="e" * 64,
+        )
+        RentalRequestUpdate.objects.create(
+            request=item,
+            created_by=owner,
+            idempotency_key=uuid.uuid4(),
+            request_fingerprint="f" * 64,
+            message="Internal review note",
+            customer_visible=False,
+        )
+        response = self.client.get(f"/api/v1/rentals/requests/{item.id}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["updates"], [])
