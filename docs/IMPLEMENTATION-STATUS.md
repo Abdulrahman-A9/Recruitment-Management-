@@ -16,7 +16,7 @@ This log records only code and checks that exist. A passing check does not pass 
 | 08 Management portal | In progress | In backend-enabled code, owner and employee routes are separate, staff navigation/search follows assigned Django permissions, and owner-only account APIs reject employees. The deployed Vercel site currently serves the local preview. Its preview now separates owner-only pages visually and prevents staff-preview navigation to them, but this is not authentication or a security boundary. Full operational modules are absent. |
 | 09 CMS & branding | In progress | Backend-enabled code stores the owner-controlled company name, text mark and twelve validated dashboard palette tokens in `company_branding`, and returns the shared theme to owner and employee portals. The local preview now includes an owner-only visual palette editor persisted in browser storage; it is not server persistence. Published service description, image URL, order and visibility can also be managed through the staff API. Full website branding, campaign, media storage and review workflow are absent. |
 | 10 Quality assurance | In progress | The full 21-test backend suite, frontend typecheck, lint, prototype invariants, production build and mocked browser role/responsive checks passed. No full business acceptance suite, allocation/capacity race suite, independent security review, accessibility review or production UAT has passed. |
-| 11 Production & delivery | Not started | No Render backend or production database has been created. Region, personal-data handling, backup/recovery, operations and release controls remain unapproved. |
+| 11 Production & delivery | Not started | A Render Free API service now runs against the Neon development branch. No production database or approved production data environment exists. Region, personal-data handling, backup/recovery, operations and release controls remain unapproved. |
 
 ## Implemented API subset
 
@@ -49,7 +49,7 @@ This is a tested slice of Phases 08 and 09, not a completed management portal or
 - Branch: `backend-development` (`br-flat-mode-bge4nhya`), PostgreSQL 17, AWS Frankfurt (`aws-eu-central-1`).
 - Database: `neondb`. Django migrations were applied to this development branch. The restricted runtime role was verified as not a superuser and unable to create objects in `public`.
 - Only synthetic test data was used. The dedicated `test_neondb_dashboard_verify_20261227` test database is retained by Django's `--keepdb`; an older `test_neondb` database was left untouched after a schema mismatch was detected. The project and Frankfurt region are not approved for production or real personal data.
-- No Render service exists. The owner will create and configure it.
+- Render service `Recruitment-Management-` is deployed on the Free plan at `https://recruitment-management-y8d7.onrender.com`, using the `backend/` root, Python runtime, `main` branch, and existing Neon development branch. No new Render or Neon resources were created. Render is in Oregon and Neon is in Frankfurt; cross-region latency and usage quota remain relevant.
 
 ## Checks run
 
@@ -61,6 +61,8 @@ This is a tested slice of Phases 08 and 09, not a completed management portal or
 | `python manage.py migrate --noinput` with the migration role | PASS — applied recruitment, workforce and rental migrations to the Neon development branch |
 | `python manage.py test --keepdb apps.identity apps.catalog apps.customers apps.workforce apps.recruitment apps.rentals` | PASS — 17 tests on Neon PostgreSQL 17, including simultaneous requests with the same idempotency key; temporary test database removed afterwards |
 | Full backend suite on an isolated Neon PostgreSQL test database | PASS — 21 tests, including four CMS API tests and the concurrent duplicate-request scenario; dedicated test database retained |
+| Render Free first deploy from `main` | PASS — service deployed successfully after production settings and the restricted Neon runtime connection were configured |
+| Live Render `GET /api/v1/health/live`, `/api/v1/health/ready`, and `/api/v1/catalog/services` | PASS — all returned HTTP 200; database readiness returned `ready`; catalog currently has zero published services |
 | `npm run typecheck` | PASS |
 | `npm run lint` | PASS with two advisory `no-img-element` warnings for company-managed remote image URLs |
 | `npm run test:invariants` | PASS — existing local-prototype acceptance scenarios |
@@ -87,7 +89,8 @@ The backend tests cover account access, owner permission boundaries, customer re
 - **OPEN-09:** production region/data residency, PostgreSQL extensions, backup/recovery, availability and performance objectives.
 - **OPEN-10:** notification channels and providers remain unresolved; only web-first/mobile-deferred release order is approved.
 - Development is in Frankfurt. Do not add real customer or worker data until hosting and data-transfer decisions are approved.
-- The web backend mode has not been deployed or browser-tested end to end against Render. The current frontend points to the API only when its build-time flag and server-side origin are configured.
+- The Render backend is live, but the Vercel frontend is not yet configured to use it. `NEXT_PUBLIC_BACKEND_ENABLED` and `BACKEND_API_ORIGIN` still need to be set in Vercel, and the Vercel deployment currently reports failure. No live Vercel-to-Render browser flow has been verified.
+- Render and Neon are both currently on Free plans. Free-tier quotas and availability limits apply; the Render connector does not expose current workspace build-minute usage or billing spend limits.
 - The Neon development branch currently has schema/migrations but no owner account, published service offerings or worker profiles. Customer screens remain empty until the owner creates the initial superuser and authorized staff populate the catalog and public profiles.
 - Application throttling currently uses Django's configured cache; a multi-process production rate-limit store and account lockout/abuse policy have not been approved or implemented.
 - No background processing, support messaging, document storage, contracts, payment, custody or assignment operations are live.

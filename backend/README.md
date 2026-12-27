@@ -49,4 +49,8 @@ Set `APP_ENV=production`, `DJANGO_DEBUG=false`, a private random `DJANGO_SECRET_
 
 For the Vercel `prototype/` project, set `NEXT_PUBLIC_BACKEND_ENABLED=true` and server-side `BACKEND_API_ORIGIN=https://<render-service-host>`. The Next.js rewrite keeps browser API calls same-origin. Validate CSRF cookies and origins against the actual deployment before enabling customer traffic. The Neon development branch in Frankfurt is synthetic-data only, not production.
 
-No Render service has been created or deployed by this repository setup.
+## Current non-production deployment
+
+As of 2026-12-28, the API is deployed as a Render Free web service at `https://recruitment-management-y8d7.onrender.com`. It uses the existing Neon Free project `recruitment-management-dev`, branch `backend-development`, database `neondb`, and the restricted `recruitment_app` runtime role. The API live/readiness checks and service catalog endpoint returned HTTP 200. The branch is development-only and contains synthetic data; it is not approved for customer or worker personal data.
+
+The Render service is in Oregon while Neon is in Frankfurt. This cross-region setup works, but adds latency and uses the Neon project's included network-transfer quota. Render and Neon are currently on Free plans; quotas apply and free services may suspend or become unavailable when limits are reached. No additional paid Render or Neon resources were created. The Vercel frontend has not yet been connected to this API; its build-time flag and server-side origin still need configuration and an end-to-end check.
