@@ -437,4 +437,45 @@ assert.equal(readDemoState().demoDate, today, "corrupt browser data falls back t
 if (previousWindow === undefined) delete global.window;
 else global.window = previousWindow;
 
-console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; 120 worker profiles; duration/date validation; recruitment preference, staff/customer progress updates and fact separation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; and legacy-state recovery.");
+const stylesheet = fs.readFileSync(path.resolve(__dirname, "../src/app/globals.css"), "utf8");
+const cssRule = (selector) => {
+  const start = stylesheet.indexOf(selector);
+  assert.notEqual(start, -1, `visual regression guard: CSS must include ${selector}`);
+  const open = stylesheet.indexOf("{", start);
+  const close = stylesheet.indexOf("}", open);
+  assert.ok(open > start && close > open, `visual regression guard: ${selector} must have a complete CSS rule`);
+  return stylesheet.slice(open + 1, close);
+};
+
+for (const selector of [
+  ".live-home-page",
+  ".live-home-hero",
+  ".live-services-page",
+  ".live-catalog-hero",
+  ".live-service-card-grid",
+  ".live-service-detail",
+  ".live-workers-page",
+  ".live-workers-hero",
+  ".live-worker-search-section",
+  ".live-worker-card-grid",
+]) {
+  assert.match(cssRule(selector), /display\s*:\s*(?:grid|flex)/, `visual regression guard: ${selector} keeps a page layout`);
+}
+
+for (const selector of [
+  ".hero-visual",
+  ".services-hero-media",
+  ".campaign-image-stack",
+  ".promotion-media-preview",
+  ".promotion-editor-preview",
+  ".live-home-image",
+  ".live-catalog-hero-image",
+  ".live-service-art",
+  ".live-service-detail-art",
+  ".live-workers-hero-image",
+  ".live-worker-photo",
+]) {
+  assert.match(cssRule(selector), /position\s*:\s*(?:relative|absolute|fixed|sticky)/, `visual regression guard: filled image wrapper ${selector} anchors its image`);
+}
+
+console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; 120 worker profiles; duration/date validation; recruitment preference, staff/customer progress updates and fact separation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; legacy-state recovery; and page/image layout guards.");
