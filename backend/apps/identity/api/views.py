@@ -24,6 +24,7 @@ from .serializers import (
     PermissionChoiceSerializer,
     StaffAccountCreateSerializer,
     StaffAccountSerializer,
+    StaffPermissionAuditSerializer,
     ApiErrorSerializer,
     CsrfTokenSerializer,
     EmptyResponseSerializer,
@@ -174,8 +175,8 @@ class StaffAccountListCreateView(APIView):
 
 
 def _assignable_permissions():
-    return Permission.objects.select_related("content_type").exclude(
-        content_type__app_label__in=("auth", "admin", "contenttypes", "sessions", "identity")
+    return Permission.objects.select_related("content_type").filter(
+        content_type__app_label__in=("catalog", "customers", "recruitment", "rentals", "workforce")
     )
 
 
@@ -186,6 +187,15 @@ class PermissionChoicesView(APIView):
     def get(self, request):
         permissions = _assignable_permissions().order_by("content_type__app_label", "codename")
         return Response(PermissionChoiceSerializer(permissions, many=True).data)
+
+
+class StaffAccountAuditView(APIView):
+    permission_classes = (IsOwner,)
+
+    @extend_schema(responses=StaffPermissionAuditSerializer(many=True), operation_id="staff_accounts_audit")
+    def get(self, request):
+        events = StaffPermissionAudit.objects.select_related("staff_user", "actor").order_by("-created_at", "-id")[:40]
+        return Response(StaffPermissionAuditSerializer(events, many=True).data)
 
 
 class StaffPermissionUpdateView(APIView):

@@ -72,6 +72,12 @@ Shared infrastructure (storage, external integration adapters, audit persistence
 
 **Important boundary:** Workforce owns restrictions/readiness, Rental & Scheduling owns the final rental availability decision and allocation release, and Handover & Return owns evidence of actual transfer. A coordinated operation is required when these facts change together. No module may directly edit another module's state to bypass its rules. Document 03 will define the concrete collaboration mechanism.
 
+### 3.1 Permission presets and account audit
+
+The owner-facing employee form may provide named preset bundles such as general employee, customer service and operations. A preset is a presentation-layer shortcut that selects an explicit set of permissions returned by Identity & Access. It does not create a role, bypass server authorization or imply capabilities absent from the current backend. The broadest employee preset still excludes owner authority and staff-account administration. A finance preset must remain unavailable until an approved finance module exposes real permission choices. The owner may edit the selected set; a non-matching set is shown as custom.
+
+Identity & Access owns the employee account, permission grants, activation state and immutable audit attribution. Audit reads are owner-only and bounded; the staff portal cannot list the team or audit history. Public website branding and staff/owner portal branding are distinct configuration scopes. CMS owns both allowlisted palettes, while Identity & Access controls who may change them; changing the public palette does not change the portal palette.
+
 ## 4. Conceptual domain objects and consistency boundaries
 
 These are logical business objects, not mandatory tables or separate aggregates for every row. An aggregate is a consistency boundary that protects rules during a change; it is not necessarily the complete relationship graph shown in an ERD.

@@ -438,6 +438,8 @@ if (previousWindow === undefined) delete global.window;
 else global.window = previousWindow;
 
 const stylesheet = fs.readFileSync(path.resolve(__dirname, "../src/app/globals.css"), "utf8");
+const platformAppSource = fs.readFileSync(path.resolve(__dirname, "../src/components/PlatformApp.tsx"), "utf8");
+const dashboardShellSource = fs.readFileSync(path.resolve(__dirname, "../src/components/DashboardShell.tsx"), "utf8");
 const cssRule = (selector) => {
   const start = stylesheet.indexOf(selector);
   assert.notEqual(start, -1, `visual regression guard: CSS must include ${selector}`);
@@ -446,6 +448,14 @@ const cssRule = (selector) => {
   assert.ok(open > start && close > open, `visual regression guard: ${selector} must have a complete CSS rule`);
   return stylesheet.slice(open + 1, close);
 };
+
+assert.match(platformAppSource, /function PublicFooter\(/, "public shell must include a real site footer");
+assert.match(platformAppSource, /<PublicFooter branding=\{websiteBranding\}/, "the footer must use the persisted public company identity");
+assert.match(dashboardShellSource, /platformApi\.dashboardBranding\(\)/, "dashboard colors must come from the staff-only dashboard branding API");
+assert.match(platformAppSource, /website_colors: \{ \.\.\.DEFAULT_WEBSITE_COLORS \}/, "public pages must start with a separate site palette");
+assert.match(platformAppSource, /function PermissionSelection\(/, "staff permission choices must be grouped for the owner");
+assert.match(platformAppSource, /يتطلب إضافة وحدة وصلاحيات مالية معتمدة/, "the finance preset must stay unavailable without real finance permissions");
+assert.match(platformAppSource, /platformApi\.staffAccountAudit\(\)/, "the employee page must read actual access audit events");
 
 for (const selector of [
   ".live-home-page",
@@ -458,6 +468,12 @@ for (const selector of [
   ".live-workers-hero",
   ".live-worker-search-section",
   ".live-worker-card-grid",
+  ".public-site-header-inner",
+  ".public-site-footer-inner",
+  ".staff-summary-grid",
+  ".staff-insight-grid",
+  ".staff-role-preset-grid",
+  ".team-permission-groups",
 ]) {
   assert.match(cssRule(selector), /display\s*:\s*(?:grid|flex)/, `visual regression guard: ${selector} keeps a page layout`);
 }
@@ -478,4 +494,4 @@ for (const selector of [
   assert.match(cssRule(selector), /position\s*:\s*(?:relative|absolute|fixed|sticky)/, `visual regression guard: filled image wrapper ${selector} anchors its image`);
 }
 
-console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; 120 worker profiles; duration/date validation; recruitment preference, staff/customer progress updates and fact separation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; legacy-state recovery; and page/image layout guards.");
+console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; separated site and dashboard palettes; public header/footer and staff role/audit UI guards; 120 worker profiles; duration/date validation; recruitment preference, staff/customer progress updates and fact separation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; legacy-state recovery; and page/image layout guards.");

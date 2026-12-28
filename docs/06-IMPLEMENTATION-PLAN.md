@@ -32,7 +32,7 @@ The seven documents have been reconciled with this decision. The long-term mobil
 | Document | Governing responsibility |
 |---|---|
 | `00-PROJECT-OVERVIEW.md` | Product vision, independent-sale model and original scope |
-| `01-PRODUCT-REQUIREMENTS.md` | FR-01–70, NFR-01–12, AC-01–27, OPEN-01–10 |
+| `01-PRODUCT-REQUIREMENTS.md` | FR-01–70, NFR-01–12, AC-01–29, OPEN-01–10 |
 | `02-DOMAIN-MODELING.md` | Domain terminology, ownership, lifecycles and INV-01–09 |
 | `03-SYSTEM-ARCHITECTURE.md` | Module boundaries, allowed dependencies and architecture decisions |
 | `04-DATABASE-AND-API.md` | Logical schema, persistence guards, transactions, locking and API contracts |
@@ -150,28 +150,28 @@ Use approved provider adapters and sandbox/fakes during development. Verify prov
 
 **Dependencies:** Phases 02–06 and the relevant customer journeys; OPEN-07, OPEN-08 and OPEN-10 decisions affecting roles, metrics and notification providers.
 
-**Deliverables:** finish staff and owner portal navigation, operations center, workforce/customer/recruitment/rental views, schedules and overdue queues, contracts/documents, financial views, employee permissions, support conversations/complaints/disputes, in-system notifications and executive reports. Integrate existing owning services rather than introducing parallel CRUD paths that mutate protected facts. Provide date-range reporting and clear metric definitions.
+**Deliverables:** finish staff and owner portal navigation, operations center, workforce/customer/recruitment/rental views, schedules and overdue queues, contracts/documents, financial views, employee permissions, support conversations/complaints/disputes, in-system notifications and executive reports. Team administration includes an owner-only account/permission-change audit and Arabic owner-friendly permission controls. Role presets are UI bundles over server-allowlisted permissions, not backend roles; a finance preset is unavailable until actual finance permissions exist. Integrate owning services rather than introducing parallel CRUD paths that mutate protected facts. Provide date-range reporting and clear metric definitions.
 
 **Traceability:** FR-44–60 and relevant operational requirements from FR-07–43; AC-02, AC-05–10, AC-14–15, AC-19; NFR-01, NFR-06–07.
 
-**Acceptance gate:** each role can perform its approved tasks and cannot bypass restrictions using direct API calls; overdue returns, impending expiries and pending verification tasks are visible; support messages remain private; real calculated metrics and incomplete-expense limitations are displayed correctly. Verify customer-to-staff support and operations journeys end to end. No invented production dashboard figures or full accounting system.
+**Acceptance gate:** each role can perform its approved tasks and cannot bypass restrictions using direct API calls; only owners can list/manage staff accounts, change permissions or review audit events; displayed employee permissions are understandable in Arabic; overdue returns, impending expiries and pending verification tasks are visible; support messages remain private; real calculated metrics and incomplete-expense limitations are displayed correctly. Verify customer-to-staff support and operations journeys end to end. No invented production dashboard figures or full accounting system.
 
 ### Phase 09 — CMS & Branding
 
 **Dependencies:** approved service configuration from Phase 04, Phase 02 permissions, Phase 07 public site and Phase 08 portal. The company-specific branding is configuration, not hard-coded product logic.
 
-**Deliverables:** owner/authorized employee controls for display name, logo, palette, predefined layout options, editable content, footer/contact links, homepage visibility, service/category management and filter configuration. Provide editable main hero and separate RTL promotional carousel immediately below it, supporting multiple text, image or combined ads with preview, publication state, order, link/CTA and start/end dates. Respect configured channels and invalidate or expire cached content safely.
+**Deliverables:** owner controls for display name, logo, separate public-website and staff/owner portal palettes, predefined layout options, editable content, footer/contact links, homepage visibility, service/category management and filter configuration. The public header and footer use the website palette; portal colors remain independent and staff read-only. Provide editable main hero and separate RTL promotional carousel immediately below it, supporting multiple text, image or combined ads with preview, publication state, order, link/CTA and start/end dates. Respect configured channels and invalidate or expire cached content safely.
 
 **Traceability:** FR-61–70; AC-14, AC-16–18; INV-08–09; NFR-07–09.
 
-**Acceptance gate:** approved content changes update the website without a deployment; service retirement preserves contract/request history and cannot bypass operational commitments; unsafe media/links/content are rejected; carousel shows only eligible web/both ads in order, excludes expired/future/disabled/app-only ads, and supports RTL/manual navigation and appropriate motion controls. Native app display remains deferred. Arbitrary layout/code editing and arbitrary executable service logic are excluded.
+**Acceptance gate:** each palette persists and renders only on its intended surface; staff cannot change either palette; approved content changes update the website without a deployment; service retirement preserves contract/request history and cannot bypass operational commitments; unsafe media/links/content are rejected; carousel shows only eligible web/both ads in order, excludes expired/future/disabled/app-only ads, and supports RTL/manual navigation and appropriate motion controls. Native app display remains deferred. Arbitrary layout/code editing and arbitrary executable service logic are excluded.
 
 ### Phase 10 — Quality Assurance
 
 **Dependencies:** Phases 01–09 implemented to their applicable gates; affected operational and regulatory decisions resolved before release validation. This phase consolidates tests already run throughout implementation.
 
 **Deliverables:**
-- Full requirements/invariants traceability and regression suite: all applicable FR-01–70, NFR-01–12, AC-01–27 and INV-01–09. Explicitly record native mobile verification as deferred, not passed.
+- Full requirements/invariants traceability and regression suite: all applicable FR-01–70, NFR-01–12, AC-01–29 and INV-01–09. Explicitly record native mobile verification as deferred, not passed.
 - Independent architecture review of allowed dependencies, module ownership, migration compatibility, duplicated rules and alternate mutation paths.
 - Security/privacy verification: protected files, object/field permissions, input validation, abuse controls, administrative access, secret leakage, callback validation and dependency findings.
 - Real PostgreSQL concurrency and failure testing; browser-based customer/staff UAT in staging; synthetic representative performance tests and query analysis. Agree measurable latency, error rate, workload, resource and recovery targets under OPEN-09 before judging results; do not invent numerical targets or load-test production without authorization.
@@ -302,12 +302,11 @@ Do not weaken a release gate to meet an informal deadline. Fix the issue or obta
 
 ## 8. Current authorized step and phase gate
 
-All seven planning documents now have a defined role, and root `AGENTS.md` is prepared. The owner has explicitly authorized a Python backend, Neon development database, connecting the web prototype to backend APIs, and the dashboard separation/branding work below. Phase 01 is in progress and has not passed its completion gate. The four-step dashboard work is a narrow, owner-approved slice of Phase 08 and Phase 09; it does not complete those full phases. Continue only within the explicit authorization and keep production deployment, production data and unresolved domain workflows gated.
+All seven planning documents have defined roles, and root `AGENTS.md` governs coding-agent work. The owner has authorized a Python backend, a Neon development database, connecting the web prototype to APIs, and incremental work on the staff/owner portal and public-site branding. Phase 01 remains in progress and has not passed its completion gate. The slices below add evidence to Phases 08–09 but do not complete them.
 
-1. Continue the existing authorized foundation work and keep its Phase 01 gate open until its criteria and evidence pass.
-2. The four-step dashboard slice is implemented: owner/staff route and API boundary; responsive role-specific shell; owner-only identity/palette editor; and architecture/security, API, browser and regression review. Its scope and evidence are recorded in `IMPLEMENTATION-STATUS.md`.
-3. The earlier separation and branding slice's acceptance checks passed: employees cannot access manager pages or owner APIs directly; staff-account and permission controls remain owner-only; validated identity/colors persist and render in both portals; unsupported colors/CSS are rejected; and responsive interactions pass. That slice does not complete the full Phase 08/09 gates.
-4. A further owner-authorized portal slice now adds a read-only owner reporting endpoint and a record-first dashboard, plus card/list management screens whose add/edit forms open from explicit actions. It reports only facts already persisted by the implemented API and does not add financial or operational lifecycle facts. Its API, browser, build, and documentation evidence is recorded in `IMPLEMENTATION-STATUS.md`; it remains a narrow Phase 08/09 increment.
-5. This authorization does not approve unresolved payment, contract, government, handover, return/readiness, production-region or full Phase 08/09 scope decisions.
+1. Continue the existing foundation work and keep the Phase 01 gate open until its criteria and evidence pass.
+2. Owner/staff route and API separation, responsive dashboard shell, owner identity/dashboard palette, owner reporting and record-first management screens remain implemented narrow slices.
+3. The latest owner-authorized increment separates the public website palette from the portal palette, adds a public header/footer using the shared site palette, localizes assignable staff permissions, adds UI-only role bundles based on current server permissions, keeps finance unavailable without actual finance permissions, and adds owner-only staff-account audit reads. The existing owner reporting response now has an explicit OpenAPI contract. See `IMPLEMENTATION-STATUS.md` for exact migrations and checks.
+4. These slices do not add full content management, private worker identity/document workflows, company finance, real payment, contracts, handover, physical return, readiness or resolved legal/government processes. Production release and real customer data remain gated.
 
 This document records the approved current web-only scope and release sequence plus a proposed implementation plan. It is not completed implementation, tests, repository setup, production deployment, regulatory approval or client acceptance. No calendar timetable, fixed duration, or mobile development phase is included.

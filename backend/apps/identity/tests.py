@@ -111,3 +111,54 @@ class IdentityApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["code"], "unknown_permissions")
         self.assertFalse(get_user_model().objects.filter(username="staff@example.invalid").exists())
+
+    def test_permission_choices_are_arabic_and_exclude_owner_only_finance_and_identity(self):
+        owner = get_user_model().objects.create_superuser(
+            username="owner@example.invalid",
+            email="owner@example.invalid",
+            password="A9-Private-Owner-Test-Password-489!",
+        )
+        self.client.force_login(owner)
+        response = self.client.get("/api/v1/staff/accounts/permissions", **self.host)
+
+        self.assertEqual(response.status_code, 200)
+        choices = response.json()
+        self.assertTrue(choices)
+        self.assertTrue(all(item["label"] and item["group"] for item in choices))
+        self.assertTrue(all(not item["code"].startswith(("cms.", "identity.", "auth.")) for item in choices))
+        self.assertTrue(any(item["group"] == "طلبات الاستقدام" for item in choices))
+        self.assertFalse(any(item["code"].startswith("finance.") for item in choices))
+
+    def test_owner_audit_lists_account_changes_but_staff_cannot_read_it(self):
+        owner = get_user_model().objects.create_superuser(
+            username="owner@example.invalid",
+            email="owner@example.invalid",
+            password="A9-Private-Owner-Test-Password-489!",
+        )
+        view_catalog = Permission.objects.get(codename="view_serviceoffering", content_type__app_label="catalog")
+        self.client.force_login(owner)
+        created = self.post_json(
+            "/api/v1/staff/accounts",
+            {
+                "email": "audited-staff@example.invalid",
+                "full_name": "Synthetic Audited Staff",
+                "password": "A9-Private-Staff-Test-Password-489!",
+                "permissions": [f"catalog.{view_catalog.codename}"],
+            },
+            self.csrf_headers(),
+        )
+        self.assertEqual(created.status_code, 201)
+        audit = self.client.get("/api/v1/staff/accounts/audit", **self.host)
+
+        self.assertEqual(audit.status_code, 200)
+        self.assertGreaterEqual(len(audit.json()), 2)
+        self.assertEqual(audit.json()[0]["staff_name"], "Synthetic Audited Staff")
+        self.assertEqual(audit.json()[0]["actor_name"], "owner@example.invalid")
+        self.assertTrue(audit.json()[0]["action_label"])
+        self.assertTrue(audit.json()[0]["permission_label"])
+        self.assertNotIn("catalog.view_serviceoffering", str(audit.json()))
+
+        staff = get_user_model().objects.get(username="audited-staff@example.invalid")
+        self.client.force_login(staff)
+        denied = self.client.get("/api/v1/staff/accounts/audit", **self.host)
+        self.assertEqual(denied.status_code, 403)

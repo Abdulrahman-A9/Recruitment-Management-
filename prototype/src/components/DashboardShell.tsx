@@ -113,7 +113,7 @@ export function DashboardShell({ account, path, onLogout, children }: {
 
   useEffect(() => {
     let active = true;
-    platformApi.branding().then((value) => { if (active) setBranding(value); }).catch(() => undefined);
+    platformApi.dashboardBranding().then((value) => { if (active) setBranding(value); }).catch(() => undefined);
     return () => { active = false; };
   }, []);
   useEffect(() => {

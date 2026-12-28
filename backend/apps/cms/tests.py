@@ -20,6 +20,7 @@ class CompanyBrandingApiTests(TestCase):
             password="A9-Private-Staff-Test-Password-489!",
             is_staff=True,
         )
+        self.branding, _ = CompanyBranding.objects.get_or_create(singleton_key="company")
 
     def test_public_branding_contains_only_public_company_settings(self):
         response = self.client.get(self.url, HTTP_HOST="localhost")
@@ -27,8 +28,21 @@ class CompanyBrandingApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["company_name"], "شركة الاستقدام")
         self.assertEqual(response.json()["brand_mark"], "AN")
-        self.assertEqual(response.json()["colors"]["primary"], "#704A32")
+        self.assertEqual(response.json()["website_colors"]["primary"], "#704A32")
+        self.assertEqual(response.json()["website_colors"]["footer_background"], "#35251C")
+        self.assertNotIn("colors", response.json())
         self.assertNotIn("updated_by", response.json())
+
+    def test_dashboard_palette_is_available_only_to_authenticated_staff(self):
+        self.client.force_login(self.staff)
+        response = self.client.get("/api/v1/cms/dashboard-branding", HTTP_HOST="localhost")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["colors"]["sidebar_background"], "#3B291E")
+        self.assertNotIn("website_colors", response.json())
+        self.client.logout()
+        denied = self.client.get("/api/v1/cms/dashboard-branding", HTTP_HOST="localhost")
+        self.assertNotEqual(denied.status_code, 200)
 
     def test_staff_cannot_read_or_change_owner_branding(self):
         self.client.force_login(self.staff)
@@ -52,6 +66,7 @@ class CompanyBrandingApiTests(TestCase):
                 "company_name": "شركة اختبار الاستقدام",
                 "brand_mark": "AT",
                 "colors": {"primary": "#315A78", "sidebar_background": "#162B3B"},
+                "website_colors": {"primary": "#276B5B", "footer_background": "#173E35"},
             },
             content_type="application/json",
             HTTP_HOST="localhost",
@@ -66,6 +81,11 @@ class CompanyBrandingApiTests(TestCase):
         self.assertEqual(branding.page_background, "#F6F2ED")
         public_response = self.client.get(self.url, HTTP_HOST="localhost")
         self.assertEqual(public_response.json()["company_name"], "شركة اختبار الاستقدام")
+        self.assertEqual(public_response.json()["website_colors"]["primary"], "#276B5B")
+        self.assertNotIn("colors", public_response.json())
+        dashboard_response = self.client.get("/api/v1/cms/dashboard-branding", HTTP_HOST="localhost")
+        self.assertEqual(dashboard_response.json()["colors"]["primary"], "#315A78")
+        self.assertNotIn("website_colors", dashboard_response.json())
 
     def test_owner_cannot_store_arbitrary_css_or_unknown_color_tokens(self):
         self.client.force_login(self.owner)
@@ -81,7 +101,14 @@ class CompanyBrandingApiTests(TestCase):
             content_type="application/json",
             HTTP_HOST="localhost",
         )
+        unknown_website = self.client.patch(
+            self.owner_url,
+            data={"website_colors": {"custom_css": "#000000"}},
+            content_type="application/json",
+            HTTP_HOST="localhost",
+        )
 
         self.assertEqual(unsafe.status_code, 400)
         self.assertEqual(unknown.status_code, 400)
+        self.assertEqual(unknown_website.status_code, 400)
         self.assertEqual(CompanyBranding.objects.get(pk="company").primary_color, "#704A32")

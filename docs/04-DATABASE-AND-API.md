@@ -104,7 +104,7 @@ Movement history is a scoped read view over effective handover/return evidence, 
 | Owner / proposed table | Principal fields and relationships | Integrity / behavior |
 |---|---|---|
 | CMS `company_settings` | singleton key, display name, logo/media refs, approved color/design tokens, contact settings, configuration revision | Validated fields; not arbitrary executable layout/code. |
-| CMS `company_branding` (implemented dashboard subset) | fixed singleton key, company name, short text mark, 12 named dashboard color tokens, update time and optional owner actor | Check-constrained to one company key per independent deployment; colors are six-digit HEX; no arbitrary CSS, script or public private-data fields. |
+| CMS `company_branding` (implemented identity/palette subset) | fixed singleton key, company name, short text mark, 12 named portal colors, 10 named public-website colors, update time and optional owner actor | Check-constrained to one company key per independent deployment; each color is six-digit HEX; no arbitrary CSS, script or private data in the public projection. |
 | CMS `service_categories` | name, slug, display order, publication state, visibility flags | Unique slug; retire used categories safely. |
 | CMS `service_offerings` | category FK, supported workflow type, name/slug, approved commercial and duration configuration, visibility, lifecycle | Supported types only; publication is not permission to operate an unapproved service. Protect references; snapshot historical price/terms. |
 | CMS `page_sections` | stable section key, channel, approved section type, bounded content, publication state, revision | Safe structured content; no arbitrary scripts. Footer and hero use supported section types/keys. |
@@ -548,8 +548,10 @@ These are required tests, not results. Use real PostgreSQL for transaction/const
 | AC-23 | Existing future confirmed reservation remains stored and is flagged as at risk after earlier overdue assignment; conflicting handover is denied; no silent rewrite/cancellation/substitution. |
 | AC-24 | Availability query rejects missing service/period, returns explicit requested scope and `advisory: true`, never returns unconditional availability, and is revalidated at commitment. |
 | AC-25 | Direct employee requests to owner-only staff account or branding routes fail without changing protected state. |
-| AC-26 | Owner branding changes persist and render in both portals; invalid HEX and unknown tokens are rejected. |
+| AC-26 | Independent owner public/portal palette changes persist and render only on the intended surface; invalid HEX and unknown tokens are rejected. |
 | AC-27 | Dashboard role navigation/search stays scoped; Riyadh date/time, authenticated identity and responsive shell are visible. |
+| AC-28 | Staff permission choices are Arabic, derived from server-assignable modules, and hide owner-only settings; finance is unavailable without real permission records; owner audit reads are bounded and staff-denied. |
+| AC-29 | Public header/footer render on connected web pages and use only the persisted public palette; portal tokens remain separate. |
 | NFR-04–05,11 | Representative query plans, bounded pagination, measured latency/error rates, safe lock waits, retry/reconciliation and redacted logs; targets set under OPEN-09. |
 
 ## 13. Open decisions and review gate
@@ -573,18 +575,28 @@ For remaining domain-feature implementation, review table ownership, key relatio
 
 **Next:** use `docs/IMPLEMENTATION-STATUS.md` for the implemented route subset and evidence. Continue only owner-authorized work. Proposed business SQL constraints, locking for allocations, physical return/readiness flows, payment operations and the remaining full-product API designs in this document have not been implemented or tested.
 
-### Implemented company dashboard branding API
+### Implemented company and portal branding API subset
 
 | Method and path | Access | Behavior |
 |---|---|---|
-| `GET /api/v1/cms/branding` | Public read | Returns company name, short text mark, named dashboard palette and update time only. |
-| `GET /api/v1/cms/owner/branding` | Active owner session | Reads the branding record for the manager editor. |
-| `PATCH /api/v1/cms/owner/branding` | Active owner session | Updates supplied identity fields and/or allowlisted palette tokens. Staff and anonymous writes are denied. |
+| `GET /api/v1/cms/branding` | Public read | Returns company name, short text mark and the 10-token public website palette only. |
+| `GET /api/v1/cms/dashboard-branding` | Authenticated active staff or owner | Returns company identity and the 12-token owner/employee portal palette only. Customers and anonymous sessions are denied. |
+| `GET /api/v1/cms/owner/branding` | Active owner session | Reads identity and both palette sets for the owner editor. |
+| `PATCH /api/v1/cms/owner/branding` | Active owner session | Updates supplied identity fields and/or one or both allowlisted palettes. Staff and anonymous writes are denied. |
 
-The implemented model uses table `company_branding`, fixed key `company`, and a database check that forbids additional keys. Palette keys are `primary`, `primary_hover`, `sidebar_background`, `sidebar_text`, `header_background`, `page_background`, `surface_background`, `section_background`, `text`, `muted`, `border`, and `accent`. Values must match `#[0-9A-Fa-f]{6}`; unknown keys and CSS strings are rejected. This is the current dashboard subset only; other CMS content remains outside this implementation slice. Four CMS API tests passed as part of the full 21-test suite on a fresh Neon PostgreSQL 17 test database. The full-product business constraints and allocation lock protocols remain proposed and untested.
+The implemented model uses table `company_branding`, fixed key `company`, and a database check that forbids additional keys. The portal palette remains the 12 allowlisted tokens `primary`, `primary_hover`, `sidebar_background`, `sidebar_text`, `header_background`, `page_background`, `surface_background`, `section_background`, `text`, `muted`, `border`, and `accent`. The public palette has 10 separate tokens: `primary`, `primary_hover`, `page_background`, `surface_background`, `surface_alt`, `text`, `muted`, `border`, `accent`, and `footer_background`. Values must match `#[0-9A-Fa-f]{6}`; unknown keys and CSS strings are rejected. The public read does not expose portal colors or update metadata. Website content, logo/media management, campaigns and full CMS workflow remain outside this slice. Apply the additive palette migration to the authorized development branch before deploying code that reads these columns. These statements describe the implemented API/model design; do not infer that the full CMS or business constraints are implemented.
+
+### Implemented employee access management subset
+
+| Method and path | Access | Behavior |
+|---|---|---|
+| `GET /api/v1/staff/accounts/permissions` | Active owner session | Returns only permissions from assignable operational apps (`catalog`, `customers`, `recruitment`, `rentals`, `workforce`) with Arabic display labels and group labels. Owner, identity, CMS and finance capabilities are excluded. |
+| `GET /api/v1/staff/accounts/audit` | Active owner session | Returns at most 40 newest account/permission change events with employee, actor, action label, optional Arabic permission label and timestamp. |
+
+Named presets are composed in the web form from these server-returned choices and have no separate backend authority. An unimplemented finance permission set is not represented as granted access. Staff cannot read this owner-only account audit endpoint.
 
 ### Implemented owner reporting read model
 
 `GET /api/v1/reporting/owner-dashboard` is a read-only projection guarded by the owner permission. It returns an as-of timestamp and timezone; database-derived counts for services, published/draft service records by type, public worker profiles, customers and active/inactive staff; recruitment and rental request counts split by submitted, under-review, closed and open; seven daily request totals for the current Riyadh-local date and previous six days; and at most eight recent request summaries containing request ID, type, service name, status and creation time. Recent summaries intentionally omit customer names, email addresses, phone numbers and notes.
 
-The projection performs aggregate/read queries only. It introduces no schema, workflow or write path and cannot be used as evidence of payment, booking, contract, handover, actual return, assignment or operational readiness. No revenue, margin or utilization metric is returned because the implemented API has no authoritative source for those facts. The endpoint and owner/staff access tests are implemented in `backend/apps/reporting/`; SQLite tests establish API behavior only and do not establish PostgreSQL concurrency or constraint evidence.
+The projection performs aggregate/read queries only. Its nested response shape is explicitly described by `OwnerDashboardSummarySerializer` in the generated OpenAPI contract. It introduces no schema, workflow or write path and cannot be used as evidence of payment, booking, contract, handover, actual return, assignment or operational readiness. No revenue, margin or utilization metric is returned because the implemented API has no authoritative source for those facts. The endpoint and owner/staff access tests are implemented in `backend/apps/reporting/`; SQLite tests establish API behavior only and do not establish PostgreSQL concurrency or constraint evidence.

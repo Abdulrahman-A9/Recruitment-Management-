@@ -91,7 +91,8 @@ DATABASES = {
 }
 DATABASES["default"]["CONN_MAX_AGE"] = 0
 DATABASES["default"].setdefault("OPTIONS", {})
-DATABASES["default"]["OPTIONS"].setdefault("connect_timeout", 5)
+if DATABASES["default"]["ENGINE"] != "django.db.backends.sqlite3":
+    DATABASES["default"]["OPTIONS"].setdefault("connect_timeout", 5)
 DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
 if APP_ENV != "development":
     DATABASES["default"]["OPTIONS"].setdefault("sslmode", "require")
@@ -133,6 +134,7 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "ENUM_NAME_OVERRIDES": {
+        "ServiceKindEnum": "apps.catalog.models.ServiceOffering.Kind",
         "RequestStatusEnum": "apps.recruitment.models.RecruitmentRequest.Status",
     },
 }

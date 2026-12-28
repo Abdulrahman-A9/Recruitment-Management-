@@ -294,7 +294,7 @@ These records capture the baseline for review, not proof that alternatives have 
 | Immutable approved snapshots and auditable corrections | INV-08; AC-12, AC-17 | Snapshot/version, retirement and correction history tests |
 | Verified provider results and idempotent effects | AC-13 | Authentic/invalid, duplicate, late and out-of-order callback tests; reconciliation failure cases |
 | Server authorization and restricted projections | AC-01–02, AC-14; NFR-01–02 | Direct API permission, object access, private file and secret exposure tests |
-| Owner/staff control-panel boundary and branding | AC-25–27; FR-49–50, FR-61 | Owner-only account/branding APIs, role-scoped navigation/search, persistent safe palette shared by manager/staff |
+| Owner/staff boundary, team administration and separate palettes | AC-25–29; FR-49–50, FR-61–62 | Owner-only account/audit/write APIs; role-scoped navigation; Arabic permission bundles derived from server allowlists; independent public and portal palettes; responsive public shell |
 | Import command boundary | AC-10, AC-15 | Invalid/duplicate/assigned worker import and concurrent updates |
 | CMS settings and effective publication | AC-16–18 | Branding/filter updates, historic references, ad ordering/schedule/channel/RTL tests |
 | Financial reporting semantics | AC-19 | Defined metrics and incomplete expense data cases |
@@ -318,6 +318,8 @@ Review before proceeding:
 
 **Next:** review the actual Django module boundaries and API subset against this proposed architecture as Phase 01 evidence. The owner has authorized the backend foundation; production provisioning and unresolved domain workflows remain gated. Document 04's full-product constraints and contracts remain proposed unless implementation evidence identifies a specific subset.
 
-### Authorized dashboard slice (2026-12-27)
+### Authorized management and branding slices (2026-12-28)
 
-Owner and employee routes are separated as `/manager/*` and `/workspace/*`; login routes by the server-returned role. The employee UI receives only role-allowed navigation. `cms` owns one `company_branding` row, with a public-safe read projection and owner-only update endpoint. The current Django owner predicate is the authenticated, active superuser; the staff account and permission APIs remain owner-only. These route rules do not replace backend checks. The dashboard shell remains part of the existing Next.js web client and Django Modular Monolith; no new deployable, dependency or tenant boundary is introduced.
+Owner and employee routes are separated as `/manager/*` and `/workspace/*`; login routes by the server-returned role. The employee UI receives only role-allowed navigation. `identity` owns employee accounts, grants and bounded owner-only audit reads. Permission presets are UI bundles derived from the current server allowlist, not new backend roles. A finance preset remains unavailable because the finance module and assignable financial permissions are not implemented.
+
+`cms` owns one `company_branding` row with separate public-website and staff-portal palettes. Public `GET /api/v1/cms/branding` returns only company identity and website colors; authenticated staff read only the portal palette through `GET /api/v1/cms/dashboard-branding`; the owner alone updates either palette through `PATCH /api/v1/cms/owner/branding`. These are bounded settings in the existing Next.js web client and Django Modular Monolith; no new deployable, dependency or tenant boundary is introduced. The public header/footer and team views consume existing routes and data; they do not establish broader content editing or financial workflows.

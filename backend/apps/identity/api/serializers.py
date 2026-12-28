@@ -75,14 +75,83 @@ class StaffAccountCreateSerializer(serializers.Serializer):
 
 class PermissionChoiceSerializer(serializers.ModelSerializer):
     code = serializers.SerializerMethodField()
+    label = serializers.SerializerMethodField()
+    group = serializers.SerializerMethodField()
 
     class Meta:
         model = Permission
-        fields = ("code", "name")
+        fields = ("code", "name", "label", "group")
 
     @extend_schema_field(serializers.CharField())
     def get_code(self, obj):
         return f"{obj.content_type.app_label}.{obj.codename}"
+
+    @extend_schema_field(serializers.CharField())
+    def get_group(self, obj):
+        return {
+            "catalog": "الخدمات",
+            "customers": "العملاء",
+            "recruitment": "طلبات الاستقدام",
+            "rentals": "طلبات التأجير",
+            "workforce": "ملفات العاملات",
+        }.get(obj.content_type.app_label, "عمليات الشركة")
+
+    @extend_schema_field(serializers.CharField())
+    def get_label(self, obj):
+        targets = {
+            "serviceoffering": "الخدمات",
+            "customerprofile": "بيانات العملاء",
+            "recruitmentrequest": "طلبات الاستقدام",
+            "recruitmentupdate": "تحديثات طلبات الاستقدام",
+            "rentalrequest": "طلبات التأجير",
+            "rentalupdate": "تحديثات طلبات التأجير",
+            "workerprofile": "ملفات العاملات",
+        }
+        actions = {"view": "عرض", "add": "إضافة", "change": "تعديل", "delete": "حذف"}
+        action, _, target = obj.codename.partition("_")
+        return f"{actions.get(action, 'إدارة')} {targets.get(target, 'سجلات الشركة')}"
+
+
+class StaffPermissionAuditSerializer(serializers.ModelSerializer):
+    staff_name = serializers.SerializerMethodField()
+    actor_name = serializers.SerializerMethodField()
+    action_label = serializers.SerializerMethodField()
+    permission_label = serializers.SerializerMethodField()
+
+    class Meta:
+        from apps.identity.models import StaffPermissionAudit
+
+        model = StaffPermissionAudit
+        fields = ("id", "staff_name", "actor_name", "action", "action_label", "permission_label", "created_at")
+
+    @extend_schema_field(serializers.CharField())
+    def get_staff_name(self, obj):
+        return obj.staff_user.get_full_name() or obj.staff_user.email
+
+    @extend_schema_field(serializers.CharField())
+    def get_actor_name(self, obj):
+        return obj.actor.get_full_name() or obj.actor.email
+
+    @extend_schema_field(serializers.CharField())
+    def get_action_label(self, obj):
+        return {
+            "granted": "منح صلاحية",
+            "revoked": "سحب صلاحية",
+            "created": "إنشاء حساب",
+            "deactivated": "إيقاف حساب",
+            "reactivated": "إعادة تفعيل حساب",
+        }.get(obj.action, "تغيير في الحساب")
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_permission_label(self, obj):
+        if not obj.permission_code:
+            return None
+        app_label, _, codename = obj.permission_code.partition(".")
+        permission = Permission.objects.select_related("content_type").filter(
+            content_type__app_label=app_label,
+            codename=codename,
+        ).first()
+        return PermissionChoiceSerializer(permission).data["label"] if permission else "صلاحية غير متاحة"
 
 
 class StaffAccountSerializer(serializers.Serializer):

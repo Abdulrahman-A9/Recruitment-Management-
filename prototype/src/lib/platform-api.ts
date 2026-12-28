@@ -1,4 +1,4 @@
-import type { DashboardColors } from "@/types/dashboard-branding";
+import type { DashboardColors, WebsiteColors } from "@/types/dashboard-branding";
 
 export const backendEnabled = process.env.NEXT_PUBLIC_BACKEND_ENABLED === "true";
 
@@ -120,6 +120,8 @@ export interface StaffAccount {
 export interface PermissionChoice {
   code: string;
   name: string;
+    label: string;
+    group: string;
 }
 
 export type DashboardBranding = {
@@ -128,6 +130,24 @@ export type DashboardBranding = {
   colors: DashboardColors;
   updated_at?: string;
 };
+
+export type WebsiteBranding = {
+    company_name: string;
+    brand_mark: string;
+    website_colors: WebsiteColors;
+};
+
+export type OwnerBranding = DashboardBranding & { website_colors: WebsiteColors };
+
+export interface StaffPermissionAuditEvent {
+    id: number;
+    staff_name: string;
+    actor_name: string;
+    action: "granted" | "revoked" | "created" | "deactivated" | "reactivated";
+    action_label: string;
+    permission_label: string | null;
+    created_at: string;
+}
 
 export interface StaffCustomer {
   id: number;
@@ -300,11 +320,13 @@ export const platformApi = {
   staffCustomers: (search = "") => request<ApiPage<StaffCustomer>>(`/staff/customers?q=${encodeURIComponent(search)}`),
   staffAccounts: () => request<StaffAccount[]>("/staff/accounts"),
   permissionChoices: () => request<PermissionChoice[]>("/staff/accounts/permissions"),
+  staffAccountAudit: () => request<StaffPermissionAuditEvent[]>("/staff/accounts/audit"),
   ownerDashboard: () => request<OwnerDashboardSummary>("/reporting/owner-dashboard"),
-  branding: () => request<DashboardBranding>("/cms/branding"),
-  ownerBranding: () => request<DashboardBranding>("/cms/owner/branding"),
-  updateOwnerBranding: (input: Pick<DashboardBranding, "company_name" | "brand_mark" | "colors">) =>
-    request<DashboardBranding>("/cms/owner/branding", { method: "PATCH", body: JSON.stringify(input) }),
+  branding: () => request<WebsiteBranding>("/cms/branding"),
+  dashboardBranding: () => request<DashboardBranding>("/cms/dashboard-branding"),
+  ownerBranding: () => request<OwnerBranding>("/cms/owner/branding"),
+  updateOwnerBranding: (input: Partial<Pick<OwnerBranding, "company_name" | "brand_mark" | "colors" | "website_colors">>) =>
+    request<OwnerBranding>("/cms/owner/branding", { method: "PATCH", body: JSON.stringify(input) }),
   createStaffAccount: (input: { email: string; full_name: string; password: string; permissions: string[] }) =>
     request<StaffAccount>("/staff/accounts", { method: "POST", body: JSON.stringify(input) }),
   updateStaffPermissions: (id: number, permissions: string[]) =>

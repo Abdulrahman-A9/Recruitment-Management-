@@ -1,6 +1,6 @@
 # Recruitment Management Platform
 
-> **Implementation-status addendum (2026-12-27):** the owner has explicitly authorized the Python backend foundation, a synthetic-data Neon development branch, connecting the web prototype to the implemented API subset, and the dashboard separation/branding slice recorded in document 06. Phase 01 is in progress and has not passed its completion gate; the dashboard work is only a subset of Phases 08–09. This authorization does not approve production data/deployment or unresolved contract, payment, government, delivery, return/readiness, privacy or notification workflows. See `IMPLEMENTATION-STATUS.md` for evidence; this addendum supersedes older next-step statements below that said implementation had not been authorized.
+> **Implementation-status addendum (2026-12-28):** the owner has authorized the Python backend foundation, a synthetic-data Neon development branch, the connected web/API subset, and incremental work on the public site, management portal and branding. The current authorized slice adds separate website and staff-portal palettes, a public header/footer, Arabic staff-permission labels/presets and an owner-visible account audit. Phase 01 and Phases 08–09 remain in progress and have not passed their completion gates. This authorization does not approve production data/deployment or unresolved contract, payment, government, delivery, return/readiness, privacy or notification workflows. See `IMPLEMENTATION-STATUS.md` for evidence; this addendum supersedes older next-step statements below that said implementation had not been authorized.
 ## 00 — Project Overview | الوثيقة الأساسية للمشروع
 
 | البند | القيمة |
@@ -248,7 +248,7 @@
 ### 10.1 الهوية والمحتوى والخدمات
 
 - تغيير الشعار والاسم الظاهر والألوان ضمن نظام تصميم متناسق، واختيار خيارات التخطيط والعرض المحددة مسبقًا.
-- في الشريحة الحالية، يستطيع المالك وحده تعديل اسم الشركة والعلامة النصية ولوحة ألوان لوحة التحكم. تُطبق القيم المحفوظة على لوحات المالك والموظفين، ويظل تعديل محتوى الموقع والإعلانات وخيارات تخطيط عامة ضمن نطاق CMS الأوسع غير المكتمل.
+- في الشريحة الحالية، يستطيع المالك وحده تعديل اسم الشركة والعلامة النصية وحفظ لوحتين مستقلتين من الألوان المسموح بها: للموقع العام، ولبوابة المالك والموظفين. يستطيع الموظفون قراءة ألوان البوابة ولا يستطيعون تغيير أي من اللوحتين. تتحكم لوحة الموقع بألوانه المشتركة، بما فيها الهيدر والصفحات والبطاقات والأزرار والفوتر. يظل تحرير المحتوى والإعلانات وإدارة ملفات الشعار والوسائط والتخطيط العام ضمن نطاق CMS الأوسع غير المكتمل.
 - تعديل العناوين والنصوص والصور ومحتوى الصفحات والأقسام القابلة للتحرير، والفوتر والروابط ومعلومات التواصل.
 - إضافة الخدمات والتصنيفات وتعديلها وإعادة ترتيبها وتفعيلها وإيقافها ضمن أنواع الخدمات وقواعد التشغيل المدعومة.
 - إدارة ظهور التصنيفات والخدمات في الصفحة الرئيسية وقوائم البحث والتصفية، دون الحاجة إلى نشر كود جديد.
@@ -409,4 +409,4 @@
 
 **معيار نجاح المنتج:** تستطيع شركة الاستقدام تشغيل خدماتها وإدارة موظفيها وعملائها وعاملاتها وعقودها ومدفوعاتها ومحتواها من نظام مستقل؛ وتبقى الحالات والبيانات متسقة حتى عند التأخير والتعارض والأخطاء، ويمكن صيانة المنتج وإعادة نشر نسخة نظيفة منه دون الاعتماد على المطور الأصلي في الإدارة اليومية.
 
-**Next:** continue the owner-authorized Phase 01 backend foundation. The narrow dashboard separation/branding slice in document 06 is implemented and recorded in `IMPLEMENTATION-STATUS.md`; this does not pass Phase 01 or the full Phase 08/09 gates. Do not deploy production or enable unresolved workflows.
+**Next:** continue the owner-authorized backend and web slices against their documented phase gates. The connected public shell/theme and staff-management additions are incremental evidence for Phases 08–09, not completion of those phases or Phase 01. Apply schema changes only to the authorized development database; do not deploy production or enable unresolved workflows.

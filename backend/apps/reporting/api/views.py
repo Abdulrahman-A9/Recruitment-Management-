@@ -6,6 +6,7 @@ from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema
 
 from apps.catalog.models import ServiceOffering
 from apps.customers.models import CustomerProfile
@@ -14,12 +15,15 @@ from apps.recruitment.models import RecruitmentRequest
 from apps.rentals.models import RentalRequest
 from apps.workforce.models import WorkerProfile
 
+from .serializers import OwnerDashboardSummarySerializer
+
 
 class OwnerDashboardView(APIView):
     """Read-only operational projections for the company owner."""
 
     permission_classes = (IsOwner,)
 
+    @extend_schema(responses=OwnerDashboardSummarySerializer, operation_id="reporting_owner_dashboard")
     def get(self, request):
         services = ServiceOffering.objects.aggregate(
             total=Count("id"),

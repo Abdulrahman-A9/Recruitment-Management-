@@ -6,7 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { DashboardShell, DEFAULT_DASHBOARD_BRANDING, useDashboardBranding } from "@/components/DashboardShell";
 import type { DashboardBranding } from "@/components/DashboardShell";
-import { DASHBOARD_COLOR_LABELS } from "@/types/dashboard-branding";
+import { DASHBOARD_COLOR_LABELS, DEFAULT_WEBSITE_COLORS, WEBSITE_COLOR_LABELS } from "@/types/dashboard-branding";
+import type { WebsiteColors } from "@/types/dashboard-branding";
 import { Icon } from "@/components/ui";
 import {
   backendEnabled,
@@ -24,7 +25,10 @@ import type {
   RecruitmentRequest,
   RentalRequest,
   StaffAccount,
+  StaffPermissionAuditEvent,
   StaffCustomer,
+  WebsiteBranding,
+  OwnerBranding,
   WorkerManagementProfile,
 } from "@/lib/platform-api";
 
@@ -91,17 +95,41 @@ function PageHeading({ title, text }: { title: string; text: string }) {
   return <header className="platform-heading"><span>منصة إدارة الاستقدام</span><h1>{title}</h1><p>{text}</p></header>;
 }
 
-function TopBar({ account, onLogout }: { account: Account | null; onLogout?: () => void }) {
-  const [brandName, setBrandName] = useState(DEFAULT_DASHBOARD_BRANDING.company_name);
-  const [brandMark, setBrandMark] = useState(DEFAULT_DASHBOARD_BRANDING.brand_mark);
-  useEffect(() => {
-    let active = true;
-    platformApi.branding().then((value) => { if (active) { setBrandName(value.company_name); setBrandMark(value.brand_mark); } }).catch(() => undefined);
-    return () => { active = false; };
-  }, []);
+function TopBar({ account, onLogout, branding, path }: { account: Account | null; onLogout?: () => void; branding: WebsiteBranding; path: string }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const staffAccount = account && isStaff(account) ? account : null;
   const workspace = staffAccount ? staffAccount.role === "owner" ? "/manager" : "/workspace" : "/account";
-  return <header className="platform-topbar page-container"><Link className="platform-brand" href="/" aria-label="العودة إلى الرئيسية"><span className="platform-brand-mark">{brandMark}</span><span className="platform-brand-copy"><strong>{brandName}</strong><small>خدمات الاستقدام والتأجير</small></span></Link><nav aria-label="روابط الموقع"><Link href="/">الرئيسية</Link><Link href="/services">الخدمات</Link><Link href="/workers">العاملات</Link>{account ? <Link href={workspace}>{staffAccount ? staffAccount.role === "owner" ? "لوحة المدير" : "مساحة الموظفين" : "حسابي"}</Link> : <Link href="/login">تسجيل الدخول</Link>}</nav>{account && onLogout ? <button className="button button-outline button-compact" onClick={onLogout}>تسجيل الخروج</button> : null}</header>;
+  const nav = [{ href: "/", label: "الرئيسية" }, { href: "/services", label: "الخدمات" }, { href: "/workers", label: "العاملات" }];
+  return <header className="public-site-header"><div className="public-site-header-inner page-container">
+    <Link className="public-brand" href="/" aria-label="العودة إلى الرئيسية"><span className="public-brand-mark">{branding.brand_mark}</span><span><strong>{branding.company_name}</strong><small>حلول الاستقدام والتأجير المنزلي</small></span></Link>
+    <button className="public-menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="public-primary-navigation" onClick={() => setMenuOpen((value) => !value)}><Icon name={menuOpen ? "close" : "menu"} size={20}/><span>{menuOpen ? "إغلاق" : "القائمة"}</span></button>
+    <nav id="public-primary-navigation" className={`public-primary-navigation ${menuOpen ? "is-open" : ""}`} aria-label="القائمة الرئيسية">{nav.map((item) => <Link key={item.href} href={item.href} aria-current={path === item.href ? "page" : undefined} onClick={() => setMenuOpen(false)}>{item.label}</Link>)}</nav>
+    <div className="public-header-actions">{account ? <Link className="public-account-link" href={workspace}>{staffAccount ? staffAccount.role === "owner" ? "لوحة المدير" : "بوابة الموظفين" : "حسابي"}<Icon name="arrow" size={15}/></Link> : <Link className="button button-primary public-login-button" href="/login"><Icon name="user" size={17}/>تسجيل الدخول</Link>}{account && onLogout ? <button className="public-logout-button" onClick={onLogout}>خروج</button> : null}</div>
+  </div></header>;
+}
+
+function PublicFooter({ branding }: { branding: WebsiteBranding }) {
+  return <footer className="public-site-footer"><div className="public-site-footer-inner page-container"><section className="public-footer-about"><Link className="public-brand public-footer-brand" href="/"><span className="public-brand-mark">{branding.brand_mark}</span><span><strong>{branding.company_name}</strong><small>حلول الاستقدام والتأجير المنزلي</small></span></Link><p>ابدئي طلبك من اختيار الخدمة المناسبة، وراجعي تفاصيله من حسابك بعد إرساله.</p></section><nav aria-label="روابط الخدمات"><h2>استكشاف</h2><Link href="/services">الخدمات المتاحة</Link><Link href="/workers">ملفات العاملات</Link><Link href="/book">بدء طلب خدمة</Link></nav><nav aria-label="روابط الحساب"><h2>الحساب</h2><Link href="/login">تسجيل الدخول</Link><Link href="/register">إنشاء حساب عميل</Link><Link href="/account">متابعة الطلبات</Link></nav><div className="public-footer-bottom"><span>{branding.company_name}</span><span>منصة لإدارة خدمات الاستقدام والتأجير</span></div></div></footer>;
+}
+
+function websiteThemeStyle(colors: WebsiteColors): React.CSSProperties {
+  return {
+    "--canvas": colors.page_background,
+    "--surface": colors.surface_background,
+    "--brown-900": colors.text,
+    "--brown-800": colors.text,
+    "--brown-700": colors.primary,
+    "--brown-600": colors.accent,
+    "--brown-500": colors.muted,
+    "--line": colors.border,
+    "--muted": colors.muted,
+    "--ink": colors.text,
+    "--sand-100": colors.surface_alt,
+    "--sand-200": colors.surface_alt,
+    "--public-primary-hover": colors.primary_hover,
+    "--public-footer-background": colors.footer_background,
+    "--public-accent": colors.accent,
+  } as React.CSSProperties;
 }
 
 function Login({ onSignedIn }: { onSignedIn: (user: PlatformUser) => void }) {
@@ -160,7 +188,7 @@ function ServiceDetailPage({ slug }: { slug: string }) {
   }, [slug]);
   if (loading) return <main className="page-container page-content live-service-detail-loading" role="status">جارٍ تحميل تفاصيل الخدمة…</main>;
   if (error || !service) return <main className="page-container page-content"><div className="live-empty-state live-empty-error" role="alert"><Icon name="warning"/><div><h1>تعذر عرض الخدمة</h1><p>{error || "قد تكون الخدمة غير منشورة أو لم تعد متاحة."}</p><Link className="button button-outline" href="/services">العودة إلى الخدمات</Link></div></div></main>;
-  return <main className="page-container page-content live-service-detail-page"><nav className="live-service-breadcrumb" aria-label="مسار التنقل"><Link href="/">الرئيسية</Link><Icon name="chevron" size={13}/><Link href="/services">الخدمات</Link><Icon name="chevron" size={13}/><span>{service.name}</span></nav><section className="live-service-detail"><div className="live-service-detail-art">{service.image_url ? <Image src={service.image_url} alt="" fill sizes="(max-width: 760px) 100vw, 58vw" unoptimized/> : <Image src={service.kind === "recruitment" ? "/demo-assets/hero-interior.jpg" : "/demo-assets/service-scenes.jpg"} alt="" fill sizes="(max-width: 760px) 100vw, 58vw"/>}<span>{service.kind === "recruitment" ? "خدمات الاستقدام" : "خدمات التأجير"}</span></div><div className="live-service-detail-content"><span className="eyebrow">خدمة منشورة من الشركة</span><h1>{service.name}</h1>{service.summary ? <p className="live-service-detail-summary">{service.summary}</p> : null}<div className="live-service-detail-description"><h2>تفاصيل الخدمة</h2><p>{service.description || service.summary || "تواصلي مع الشركة لمراجعة تفاصيل الخدمة قبل إرسال الطلب."}</p></div><div className="live-service-detail-boundary"><Icon name="shield" size={18}/><p>إرسال الطلب يرسله للشركة للمراجعة. لا ينشئ وحده عقدًا أو دفعة أو تخصيصًا مؤكدًا.</p></div><Link className="button button-primary" href={`/book?service=${encodeURIComponent(service.id)}`}>بدء طلب هذه الخدمة <Icon name="arrow" size={16}/></Link><Link className="text-link" href="/services">استعراض خدمات أخرى <Icon name="arrow" size={14}/></Link></div></section></main>;
+  return <main className="page-container page-content live-service-detail-page"><nav className="live-service-breadcrumb" aria-label="مسار التنقل"><Link href="/">الرئيسية</Link><Icon name="chevron" size={13}/><Link href="/services">الخدمات</Link><Icon name="chevron" size={13}/><span>{service.name}</span></nav><section className="live-service-detail"><div className="live-service-detail-art">{service.image_url ? <Image src={service.image_url} alt="" fill priority sizes="(max-width: 760px) 100vw, 58vw" unoptimized/> : <Image src={service.kind === "recruitment" ? "/demo-assets/hero-interior.jpg" : "/demo-assets/service-scenes.jpg"} alt="" fill priority sizes="(max-width: 760px) 100vw, 58vw"/>}<span>{service.kind === "recruitment" ? "خدمات الاستقدام" : "خدمات التأجير"}</span></div><div className="live-service-detail-content"><span className="eyebrow">خدمة منشورة من الشركة</span><h1>{service.name}</h1>{service.summary ? <p className="live-service-detail-summary">{service.summary}</p> : null}<div className="live-service-detail-description"><h2>تفاصيل الخدمة</h2><p>{service.description || service.summary || "تواصلي مع الشركة لمراجعة تفاصيل الخدمة قبل إرسال الطلب."}</p></div><div className="live-service-detail-boundary"><Icon name="shield" size={18}/><p>إرسال الطلب يرسله للشركة للمراجعة. لا ينشئ وحده عقدًا أو دفعة أو تخصيصًا مؤكدًا.</p></div><Link className="button button-primary" href={`/book?service=${encodeURIComponent(service.id)}`}>بدء طلب هذه الخدمة <Icon name="arrow" size={16}/></Link><Link className="text-link" href="/services">استعراض خدمات أخرى <Icon name="arrow" size={14}/></Link></div></section></main>;
 }
 
 function PublicHomePage() {
@@ -509,34 +537,88 @@ function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; acc
   </main>;
 }
 
+type StaffPresetKey = "full" | "general" | "customer_service" | "operations" | "finance" | "custom";
+
+const STAFF_PRESETS: Array<{ key: Exclude<StaffPresetKey, "custom">; title: string; description: string }> = [
+  { key: "full", title: "موظف شامل", description: "كل صلاحيات وحدات الموظفين المتاحة، دون أدوات المالك." },
+  { key: "general", title: "موظف عام", description: "عرض وإضافة وتعديل بيانات التشغيل دون حذف." },
+  { key: "customer_service", title: "خدمة العملاء", description: "العمل على بيانات العملاء وطلبات الاستقدام والتأجير." },
+  { key: "operations", title: "التشغيل والملفات", description: "الخدمات والعاملات والطلبات التشغيلية ذات الصلة." },
+  { key: "finance", title: "المحاسبة والمالية", description: "غير متاح: لا توجد صلاحيات مالية قابلة للإسناد حاليًا." },
+];
+
+function presetPermissions(key: Exclude<StaffPresetKey, "custom">, choices: PermissionChoice[]) {
+  if (key === "finance") return [];
+  return choices.filter((item) => {
+    const [app, codename = ""] = item.code.split(".");
+    const action = codename.split("_")[0];
+    if (key === "full") return true;
+    if (key === "general") return action !== "delete";
+    if (action === "delete") return false;
+    if (key === "customer_service") return ["customers", "recruitment", "rentals"].includes(app);
+    return ["catalog", "workforce", "recruitment", "rentals"].includes(app);
+  }).map((item) => item.code);
+}
+
+function inferStaffPreset(permissions: string[], choices: PermissionChoice[]): StaffPresetKey {
+  const normalized = [...new Set(permissions)].sort();
+  const match = STAFF_PRESETS.filter((preset) => preset.key !== "finance").find((preset) => {
+    const expected = [...new Set(presetPermissions(preset.key, choices))].sort();
+    return normalized.length === expected.length && normalized.every((code, index) => code === expected[index]);
+  });
+  return match?.key ?? "custom";
+}
+
+function permissionGroups(choices: PermissionChoice[]) {
+  return choices.reduce<Record<string, PermissionChoice[]>>((groups, choice) => {
+    (groups[choice.group] ??= []).push(choice);
+    return groups;
+  }, {});
+}
+
+function PermissionSelection({ choices, selected, onToggle }: { choices: PermissionChoice[]; selected: string[]; onToggle: (code: string, checked: boolean) => void }) {
+  const groups = permissionGroups(choices);
+  return <div className="team-permission-groups">{Object.entries(groups).map(([group, items]) => <fieldset className="team-permission-group" key={group}><legend>{group}<span>{items.filter((item) => selected.includes(item.code)).length} محددة</span></legend>{items.map((item) => <label className="team-permission-option" key={item.code}><input type="checkbox" checked={selected.includes(item.code)} onChange={(event) => onToggle(item.code, event.target.checked)}/><span><strong>{item.label}</strong></span></label>)}</fieldset>)}</div>;
+}
+
+function PresetPicker({ choices, onChoose, current }: { choices: PermissionChoice[]; onChoose: (key: StaffPresetKey, codes: string[]) => void; current: StaffPresetKey }) {
+  return <section className="staff-role-presets" aria-label="اختيار مجموعة صلاحيات جاهزة"><div className="staff-role-presets-heading"><div><h3>اختيار سريع للدور</h3><p>تُطبق الحزمة على صلاحيات الوحدات الحالية فقط. صلاحيات المالك غير قابلة للإسناد.</p></div><span>{current === "custom" ? "تخصيص يدوي" : STAFF_PRESETS.find((preset) => preset.key === current)?.title}</span></div><div className="staff-role-preset-grid">{STAFF_PRESETS.map((preset) => { const unavailable = preset.key === "finance"; const codes = presetPermissions(preset.key, choices); return <button key={preset.key} className={`staff-role-preset ${current === preset.key ? "is-selected" : ""} ${unavailable ? "is-unavailable" : ""}`} type="button" disabled={unavailable || !choices.length} aria-pressed={current === preset.key} onClick={() => onChoose(preset.key, codes)}><strong>{preset.title}</strong><span>{preset.description}</span>{unavailable ? <small>يتطلب إضافة وحدة وصلاحيات مالية معتمدة</small> : <small>{codes.length} صلاحية من النظام</small>}</button>; })}</div></section>;
+}
+
 function PermissionEditor({ staff, choices, onSave, onStatus }: { staff: StaffAccount; choices: PermissionChoice[]; onSave: (permissions: string[]) => Promise<void>; onStatus: () => Promise<void> }) {
   const [permissions, setPermissions] = useState(staff.permissions);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const inferred = inferStaffPreset(staff.permissions, choices);
   const save = async () => { setBusy(true); setError(""); try { await onSave(permissions); setOpen(false); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } };
   const changeStatus = async () => { setBusy(true); setError(""); try { await onStatus(); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } };
-  return <article className="admin-team-card"><span className={`admin-team-avatar ${staff.is_active ? "" : "is-inactive"}`} aria-hidden="true">{staff.full_name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</span><div className="admin-team-copy"><div><h3>{staff.full_name}</h3><span className={`admin-state-pill ${staff.is_active ? "is-active" : "is-draft"}`}>{staff.is_active ? "نشط" : "موقوف"}</span></div><p>{staff.email}</p><small>{permissions.length} صلاحية ممنوحة</small>{error ? <span className="form-error" role="alert">{error}</span> : null}</div><div className="admin-team-actions"><button className="button button-outline button-compact" type="button" onClick={() => setOpen(true)}>إدارة الصلاحيات</button><button className="button button-outline button-compact" type="button" disabled={busy} onClick={changeStatus}>{staff.is_active ? "إيقاف الحساب" : "إعادة التفعيل"}</button></div><FormModal open={open} title={`صلاحيات ${staff.full_name}`} description="اختاري أقل صلاحيات يحتاجها هذا الحساب لإنجاز مهامه." onClose={() => setOpen(false)}><div className="admin-modal-form"><fieldset className="platform-permission-list"><legend>الصلاحيات الممنوحة</legend>{choices.map((item) => <label key={item.code}><input type="checkbox" checked={permissions.includes(item.code)} onChange={(event) => setPermissions((current) => event.target.checked ? [...current, item.code] : current.filter((value) => value !== item.code))}/>{item.name} <small>{item.code}</small></label>)}</fieldset>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button className="button button-primary" type="button" disabled={busy} onClick={save}>{busy ? "جارٍ الحفظ…" : "حفظ الصلاحيات"}</button><button className="button button-outline" type="button" disabled={busy} onClick={() => setOpen(false)}>إلغاء</button></div></div></FormModal></article>;
+  return <article className="admin-team-card"><span className={`admin-team-avatar ${staff.is_active ? "" : "is-inactive"}`} aria-hidden="true">{staff.full_name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</span><div className="admin-team-copy"><div className="staff-card-title"><h3>{staff.full_name}</h3><span className={`admin-state-pill ${staff.is_active ? "is-active" : "is-draft"}`}>{staff.is_active ? "حساب نشط" : "حساب موقوف"}</span></div><p>{staff.email}</p><div className="staff-card-meta"><span>{staff.permissions.length} صلاحية</span><span>{inferred === "custom" ? "صلاحيات مخصصة" : STAFF_PRESETS.find((preset) => preset.key === inferred)?.title}</span><span>{Object.keys(permissionGroups(choices.filter((item) => staff.permissions.includes(item.code)))).length} أقسام تشغيلية</span></div>{error ? <span className="form-error" role="alert">{error}</span> : null}</div><div className="admin-team-actions"><button className="button button-outline button-compact" type="button" onClick={() => { setPermissions(staff.permissions); setOpen(true); }}>مراجعة الصلاحيات</button><button className={`button button-compact ${staff.is_active ? "button-outline" : "button-primary"}`} type="button" disabled={busy} onClick={changeStatus}>{staff.is_active ? "إيقاف الحساب" : "إعادة التفعيل"}</button></div><FormModal open={open} title={`صلاحيات ${staff.full_name}`} description="اختاري مجموعة جاهزة أو خصصي الصلاحيات قسمًا قسمًا. كل تغيير يسجل باسم المالك وتاريخه." onClose={() => setOpen(false)}><div className="admin-modal-form staff-permission-modal"><PresetPicker choices={choices} current={inferStaffPreset(permissions, choices)} onChoose={(_, codes) => setPermissions(codes)}/><PermissionSelection choices={choices} selected={permissions} onToggle={(code, checked) => setPermissions((current) => checked ? [...new Set([...current, code])] : current.filter((value) => value !== code))}/>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button className="button button-primary" type="button" disabled={busy} onClick={save}>{busy ? "جارٍ حفظ الصلاحيات…" : "حفظ الصلاحيات"}</button><button className="button button-outline" type="button" disabled={busy} onClick={() => setOpen(false)}>إلغاء</button></div></div></FormModal></article>;
 }
 
 function TeamPage() {
   const [staff, setStaff] = useState<StaffAccount[]>([]);
   const [choices, setChoices] = useState<PermissionChoice[]>([]);
+  const [audit, setAudit] = useState<StaffPermissionAuditEvent[]>([]);
   const [form, setForm] = useState({ full_name: "", email: "", password: "" });
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
+  const [selectedPreset, setSelectedPreset] = useState<StaffPresetKey>("general");
   const [formOpen, setFormOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [presetFilter, setPresetFilter] = useState<"all" | StaffPresetKey>("all");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const refresh = async () => { const [accounts, permissionList] = await Promise.all([platformApi.staffAccounts(), platformApi.permissionChoices()]); setStaff(accounts); setChoices(permissionList); };
+  const [showPassword, setShowPassword] = useState(false);
+  const refresh = async () => { const [accounts, permissionList, events] = await Promise.all([platformApi.staffAccounts(), platformApi.permissionChoices(), platformApi.staffAccountAudit()]); setStaff(accounts); setChoices(permissionList); setAudit(events); };
   useEffect(() => {
     let active = true;
     void (async () => {
       try {
-        const [accounts, permissionList] = await Promise.all([platformApi.staffAccounts(), platformApi.permissionChoices()]);
-        if (active) { setStaff(accounts); setChoices(permissionList); }
+        const [accounts, permissionList, events] = await Promise.all([platformApi.staffAccounts(), platformApi.permissionChoices(), platformApi.staffAccountAudit()]);
+        if (active) { setStaff(accounts); setChoices(permissionList); setAudit(events); }
       } catch (reason) {
         if (active) setError(errorMessage(reason));
       } finally {
@@ -546,23 +628,34 @@ function TeamPage() {
     return () => { active = false; };
   }, []);
   const active = staff.filter((item) => item.is_active).length;
-  const filtered = staff.filter((item) => `${item.full_name} ${item.email}`.toLocaleLowerCase("ar").includes(query.trim().toLocaleLowerCase("ar")));
-  const create = async (event: React.FormEvent) => { event.preventDefault(); setBusy(true); setError(""); setMessage(""); try { await platformApi.createStaffAccount({ ...form, permissions: selectedPermissions }); setForm({ full_name: "", email: "", password: "" }); setSelectedPermissions([]); setFormOpen(false); await refresh(); setMessage("تم إنشاء حساب الموظف بالصلاحيات المحددة."); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } };
-  return <main className="page-container page-content admin-resource-page"><header className="admin-resource-heading"><PageHeading title="إدارة الفريق والصلاحيات" text="إنشاء حسابات الموظفين وتحديد الوصول لكل حساب. إعدادات المالك تبقى خارج مساحة الموظفين."/><button className="button button-primary" type="button" onClick={() => { setError(""); setFormOpen(true); }}><Icon name="plus"/>إضافة موظف</button></header>
-    <section className="admin-resource-metrics" aria-label="ملخص الفريق"><article><span>إجمالي الحسابات</span><strong>{staff.length}</strong><small>موظفون مسجلون</small></article><article><span>حسابات نشطة</span><strong>{active}</strong><small>يمكنها تسجيل الدخول</small></article><article><span>حسابات موقوفة</span><strong>{staff.length - active}</strong><small>لا يمكنها الدخول</small></article><article><span>صلاحيات قابلة للتعيين</span><strong>{choices.length}</strong><small>يعرضها الخادم</small></article></section>
-    <section className="admin-resource-surface"><header className="admin-resource-toolbar"><div><h2>حسابات الموظفين</h2><p>إدارة الحالة والصلاحيات من الحساب المالك فقط.</p></div><label className="admin-resource-search"><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحثي بالاسم أو البريد" aria-label="البحث عن موظف"/></label></header>
-      {error ? <p className="form-error" role="alert">{error}</p> : null}{message ? <p className="admin-inline-success" role="status">{message}</p> : null}
-      {loading ? <div className="admin-resource-empty" role="status">جارٍ تحميل حسابات الفريق…</div> : filtered.length ? <div className="admin-team-list">{filtered.map((item) => <PermissionEditor key={item.id} staff={item} choices={choices} onSave={async (permissions) => { await platformApi.updateStaffPermissions(item.id, permissions); await refresh(); }} onStatus={async () => { await platformApi.updateStaffStatus(item.id, !item.is_active); await refresh(); }}/>)}</div> : <div className="admin-resource-empty"><span className="admin-empty-mark"><Icon name="team" size={24}/></span><h3>{staff.length ? "لا توجد نتائج مطابقة" : "لم تتم إضافة موظفين"}</h3><p>{staff.length ? "عدّلي عبارة البحث." : "أنشئي أول حساب موظف وحددي صلاحياته من نافذة الإضافة."}</p></div>}
-    </section><p className="platform-muted">كلمة المرور الأولية تُسلّم للموظف عبر قناة آمنة خارج المنصة. إدارة المصادقة متعددة العوامل واستعادة كلمة المرور غير متصلة في هذا الإصدار.</p>
-    <FormModal open={formOpen} title="إضافة حساب موظف" description="اختاري الصلاحيات اللازمة فقط. الحساب لا يرث أدوات المالك." onClose={() => setFormOpen(false)}><form className="platform-form admin-modal-form" onSubmit={create}><label className="field"><span>اسم الموظف</span><input maxLength={150} value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} required/></label><label className="field"><span>البريد الإلكتروني</span><input type="email" autoComplete="off" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} required/></label><label className="field"><span>كلمة مرور أولية</span><input type="password" autoComplete="new-password" minLength={12} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} required/></label><fieldset className="platform-permission-list"><legend>الصلاحيات</legend>{choices.map((item) => <label key={item.code}><input type="checkbox" checked={selectedPermissions.includes(item.code)} onChange={(event) => setSelectedPermissions((current) => event.target.checked ? [...current, item.code] : current.filter((value) => value !== item.code))}/>{item.name} <small>{item.code}</small></label>)}</fieldset>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button className="button button-primary" disabled={busy}>{busy ? "جارٍ إنشاء الحساب…" : "إنشاء الحساب"}</button><button className="button button-outline" type="button" disabled={busy} onClick={() => setFormOpen(false)}>إلغاء</button></div></form></FormModal>
+  const noAccess = staff.filter((item) => item.permissions.length === 0).length;
+  const filtered = staff.filter((item) => {
+    const matchesQuery = `${item.full_name} ${item.email}`.toLocaleLowerCase("ar").includes(query.trim().toLocaleLowerCase("ar"));
+    const matchesStatus = statusFilter === "all" || (statusFilter === "active" ? item.is_active : !item.is_active);
+    const matchesPreset = presetFilter === "all" || inferStaffPreset(item.permissions, choices) === presetFilter;
+    return matchesQuery && matchesStatus && matchesPreset;
+  });
+  const groupCoverage = Object.entries(permissionGroups(choices)).map(([group, list]) => ({ group, count: staff.filter((item) => item.permissions.some((code) => list.some((choice) => choice.code === code))).length }));
+  const create = async (event: React.FormEvent) => { event.preventDefault(); setBusy(true); setError(""); setMessage(""); try { await platformApi.createStaffAccount({ ...form, permissions: selectedPermissions }); setForm({ full_name: "", email: "", password: "" }); setSelectedPermissions(presetPermissions("general", choices)); setSelectedPreset("general"); setFormOpen(false); await refresh(); setMessage("تم إنشاء حساب الموظف وتسجيل العملية في سجل الوصول."); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } };
+  const openCreate = () => { setError(""); setMessage(""); setForm({ full_name: "", email: "", password: "" }); setSelectedPreset("general"); setSelectedPermissions(presetPermissions("general", choices)); setFormOpen(true); };
+  const choosePreset = (key: StaffPresetKey, codes: string[]) => { setSelectedPreset(key); setSelectedPermissions(codes); };
+  const togglePermission = (code: string, checked: boolean) => { setSelectedPreset("custom"); setSelectedPermissions((current) => checked ? [...new Set([...current, code])] : current.filter((value) => value !== code)); };
+  return <main className="page-container page-content admin-resource-page staff-management-page"><header className="admin-resource-heading"><PageHeading title="الفريق والصلاحيات" text="إدارة حسابات الموظفين وحالة الدخول ونطاق العمل. صلاحيات المالك مستقلة ولا تظهر ضمن أدوار الموظفين."/><button className="button button-primary staff-add-button" type="button" onClick={openCreate}><Icon name="plus"/>إضافة موظف</button></header>
+    {error ? <p className="form-error staff-page-error" role="alert">{error}</p> : null}{message ? <p className="admin-inline-success" role="status">{message}</p> : null}
+    <section className="staff-summary-grid" aria-label="مؤشرات حسابات الموظفين"><article><span className="staff-summary-icon"><Icon name="team"/></span><div><small>حسابات الموظفين</small><strong>{staff.length}</strong><p>إجمالي الحسابات المسجلة</p></div></article><article><span className="staff-summary-icon is-green"><Icon name="check"/></span><div><small>قادرة على تسجيل الدخول</small><strong>{active}</strong><p>حسابات نشطة حاليًا</p></div></article><article><span className="staff-summary-icon is-amber"><Icon name="warning"/></span><div><small>حسابات موقوفة</small><strong>{staff.length - active}</strong><p>لا يمكنها بدء جلسة</p></div></article><article><span className="staff-summary-icon is-muted"><Icon name="shield"/></span><div><small>دون صلاحيات تشغيل</small><strong>{noAccess}</strong><p>تحتاج مراجعة نطاق الوصول</p></div></article></section>
+    <section className="staff-insight-grid"><article className="staff-insight-card"><header><div><span className="eyebrow">توزيع الوصول</span><h2>تغطية الأقسام</h2></div><span>{staff.length} موظف</span></header>{loading ? <p className="platform-muted">جارٍ تحميل البيانات…</p> : groupCoverage.length ? <div className="staff-coverage-list">{groupCoverage.map(({ group, count }) => <div className="staff-coverage-row" key={group}><span>{group}</span><div><i style={{ width: `${staff.length ? Math.max(count ? 6 : 0, count / staff.length * 100) : 0}%` }}/></div><strong>{count}</strong></div>)}</div> : <p className="platform-muted">لا توجد صلاحيات تشغيل قابلة للإسناد في النظام.</p>}<p className="staff-insight-note">يمثل الرقم موظفين لديهم صلاحية واحدة على الأقل في القسم؛ لا يقيس الأداء أو حجم العمل.</p></article><article className="staff-insight-card staff-audit-card"><header><div><span className="eyebrow">سجل موثق</span><h2>آخر تغييرات الحسابات</h2></div><span>{audit.length} عملية</span></header>{loading ? <p className="platform-muted">جارٍ تحميل السجل…</p> : audit.length ? <ol className="staff-audit-list">{audit.slice(0, 7).map((event) => <li key={event.id}><span className="staff-audit-marker"><Icon name={event.action === "created" ? "plus" : event.action === "deactivated" ? "warning" : "shield"} size={15}/></span><div><strong>{event.action_label}{event.permission_label ? ` · ${event.permission_label}` : ""}</strong><p>{event.staff_name} · نفذها {event.actor_name}</p><time>{formatDate(event.created_at)}</time></div></li>)}</ol> : <div className="staff-audit-empty"><Icon name="file" size={18}/><p>لا توجد تغييرات مسجلة بعد.</p></div>}</article></section>
+    <section className="admin-resource-surface staff-roster-surface"><header className="admin-resource-toolbar staff-roster-toolbar"><div><span className="eyebrow">الوصول اليومي</span><h2>قائمة الموظفين</h2><p>تغييرات الصلاحيات والحالة تحفظ في سجل تدقيق الحسابات.</p></div><div className="staff-roster-filters"><label className="admin-resource-search"><Icon name="search"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ابحث بالاسم أو البريد" aria-label="البحث عن موظف"/></label><label><span className="sr-only">تصفية حالة الحساب</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}><option value="all">كل الحالات</option><option value="active">نشط</option><option value="inactive">موقوف</option></select></label><label><span className="sr-only">تصفية مجموعة الصلاحيات</span><select value={presetFilter} onChange={(event) => setPresetFilter(event.target.value as typeof presetFilter)}><option value="all">كل مجموعات الوصول</option><option value="full">موظف شامل</option><option value="general">موظف عام</option><option value="customer_service">خدمة العملاء</option><option value="operations">التشغيل والملفات</option><option value="custom">صلاحيات مخصصة</option></select></label></div></header>
+      {!loading ? <p className="staff-result-count">عرض {filtered.length} من {staff.length} حساب</p> : null}
+      {loading ? <div className="admin-resource-empty" role="status">جارٍ تحميل حسابات الفريق…</div> : filtered.length ? <div className="admin-team-list">{filtered.map((item) => <PermissionEditor key={item.id} staff={item} choices={choices} onSave={async (permissions) => { await platformApi.updateStaffPermissions(item.id, permissions); await refresh(); }} onStatus={async () => { await platformApi.updateStaffStatus(item.id, !item.is_active); await refresh(); }}/>)}</div> : <div className="admin-resource-empty"><span className="admin-empty-mark"><Icon name="team" size={24}/></span><h3>{staff.length ? "لا توجد نتائج مطابقة" : "لم تتم إضافة موظفين"}</h3><p>{staff.length ? "عدّل البحث أو المرشحات." : "أنشئ أول حساب موظف وحدد له مجموعة وصول واضحة."}</p></div>}
+    </section><p className="platform-muted staff-credential-note">كلمة المرور الأولية لا تظهر بعد الإنشاء. سلّمها للموظف عبر قناة آمنة؛ لا ترسلها في سجل التدقيق أو الملاحظات.</p>
+    <FormModal open={formOpen} title="إضافة موظف إلى الشركة" description="بيانات الحساب ونطاق الوصول. لا يكتسب الموظف صلاحيات المالك." onClose={() => setFormOpen(false)}><form className="platform-form admin-modal-form staff-create-form" onSubmit={create}><section className="staff-form-section"><div className="staff-form-section-heading"><span>01</span><div><h3>بيانات الحساب</h3><p>تستخدم لتسجيل الدخول والتعرّف على الموظف.</p></div></div><div className="staff-identity-fields"><label className="field"><span>الاسم الكامل</span><input maxLength={150} autoComplete="name" value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} placeholder="مثال: سارة أحمد" required/></label><label className="field"><span>البريد الإلكتروني</span><input type="email" autoComplete="off" dir="ltr" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="name@company.com" required/></label><label className="field staff-password-field"><span>كلمة المرور الأولية</span><span className="staff-password-control"><input type={showPassword ? "text" : "password"} autoComplete="new-password" minLength={12} maxLength={128} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder="12 حرفًا على الأقل" required/><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>{showPassword ? "إخفاء" : "إظهار"}</button></span><small>كلمة المرور لا تُعرض للمالك مجددًا بعد إنشاء الحساب.</small></label></div></section><section className="staff-form-section"><div className="staff-form-section-heading"><span>02</span><div><h3>مجموعة الوصول</h3><p>اختيار جاهز ثم تعديل التفاصيل عند الحاجة.</p></div></div><PresetPicker choices={choices} current={selectedPreset} onChoose={choosePreset}/></section><section className="staff-form-section"><div className="staff-form-section-heading"><span>03</span><div><h3>مراجعة الصلاحيات</h3><p>المعاني بالعربية ومقسمة حسب جزء العمل. اختيار «حذف» يحتاج عناية خاصة.</p></div></div><PermissionSelection choices={choices} selected={selectedPermissions} onToggle={togglePermission}/></section>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="staff-form-assurance"><Icon name="shield" size={18}/><p>الأدوار الجاهزة اختصارات للاختيار فقط. يظل الخادم صاحب قرار السماح، وإعدادات المالك لا تُعرض للموظفين.</p></div><div className="button-row staff-form-actions"><button className="button button-primary" disabled={busy || !form.full_name.trim() || !form.email.trim() || form.password.length < 12 || !choices.length}>{busy ? "جارٍ إنشاء الحساب…" : "إنشاء حساب الموظف"}</button><button className="button button-outline" type="button" disabled={busy} onClick={() => setFormOpen(false)}>إلغاء</button></div></form></FormModal>
   </main>;
 }
 
-const brandColorLabels = DASHBOARD_COLOR_LABELS;
-
 function BrandingPage() {
   const { branding, setBranding } = useDashboardBranding();
-  const [form, setForm] = useState(branding);
+  const [form, setForm] = useState<OwnerBranding>({ ...branding, website_colors: { ...DEFAULT_WEBSITE_COLORS } });
+  const [activePalette, setActivePalette] = useState<"website" | "dashboard">("website");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -574,10 +667,26 @@ function BrandingPage() {
     return () => { active = false; };
   }, [setBranding]);
   const changeColor = (key: keyof DashboardBranding["colors"], value: string) => setForm((current) => ({ ...current, colors: { ...current.colors, [key]: value.toUpperCase() } }));
-  return <main className="page-container page-content dashboard-branding-page"><PageHeading title="هوية لوحة التحكم" text="تعديل هوية الشركة وألوان لوحة المدير والموظفين. التغييرات تحفظ مركزيًا وتظهر لجميع حسابات الشركة."/><form className="dashboard-branding-layout" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); setMessage(""); try { const updated = await platformApi.updateOwnerBranding(form); setBranding(updated); setForm(updated); setMessage("تم حفظ الهوية وتطبيقها على لوحات التحكم."); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}>
-    <section className="dashboard-branding-editor"><Panel title="اسم الشركة والعلامة"><div className="dashboard-branding-identity"><label className="field"><span>اسم الشركة</span><input maxLength={100} minLength={2} value={form.company_name} onChange={(event) => setForm({ ...form, company_name: event.target.value })} required/></label><label className="field"><span>علامة نصية قصيرة</span><input dir="auto" maxLength={6} minLength={2} value={form.brand_mark} onChange={(event) => setForm({ ...form, brand_mark: event.target.value })} required/><small>حرفان إلى ستة أحرف؛ تظهر في رأس اللوحة.</small></label></div></Panel><Panel title="لوحة الألوان"><p className="platform-muted">اختر لونًا من المنتقي أو أدخل رمز HEX سداسيًا مثل #704A32. القيم الآمنة فقط مقبولة.</p><div className="dashboard-color-grid">{(Object.keys(brandColorLabels) as Array<keyof DashboardBranding["colors"]>).map((key) => <label className="dashboard-color-field" key={key}><span>{brandColorLabels[key]}</span><span className="dashboard-color-control"><input type="color" value={form.colors[key]} onChange={(event) => changeColor(key, event.target.value)} aria-label={brandColorLabels[key]}/><input className="dashboard-color-hex" value={form.colors[key]} maxLength={7} pattern="#[0-9A-Fa-f]{6}" onChange={(event) => changeColor(key, event.target.value)} aria-label={`رمز لون ${brandColorLabels[key]}`}/></span></label>)}</div><div className="dashboard-branding-actions"><button className="button button-primary" disabled={busy}>{busy ? "جارٍ الحفظ…" : "حفظ وتطبيق الهوية"}</button><button className="button button-outline" type="button" disabled={busy} onClick={() => setForm(DEFAULT_DASHBOARD_BRANDING)}>استعادة الألوان الافتراضية</button></div>{error ? <p className="form-error" role="alert">{error}</p> : null}{message ? <p className="dashboard-branding-success" role="status">{message}</p> : null}</Panel></section>
-    <aside className="dashboard-branding-preview"><span className="dashboard-branding-preview-label">معاينة مباشرة</span><div className="dashboard-brand-preview" style={{ "--dash-primary": form.colors.primary, "--dash-primary-hover": form.colors.primary_hover, "--dash-sidebar": form.colors.sidebar_background, "--dash-sidebar-text": form.colors.sidebar_text, "--dash-header": form.colors.header_background, "--dash-page": form.colors.page_background, "--dash-surface": form.colors.surface_background, "--dash-text": form.colors.text, "--dash-muted": form.colors.muted, "--dash-border": form.colors.border } as React.CSSProperties}><header><span>{form.brand_mark}</span><strong>{form.company_name}</strong></header><div className="dashboard-brand-preview-layout"><nav><i/><i/><i/></nav><section><span>مرحبًا بك</span><strong>مساحة إدارة الشركة</strong><p>تظهر الألوان الجديدة في لوحة المالك والموظفين.</p><button type="button">زر رئيسي</button><div><i/><i/><i/></div></section></div></div><p className="platform-muted">التخصيص الحالي يشمل الهيدر والقائمة الجانبية والصفحات والبطاقات والأزرار في لوحات التحكم.</p></aside>
-  </form></main>;
+  const changeWebsiteColor = (key: keyof WebsiteColors, value: string) => setForm((current) => ({ ...current, website_colors: { ...current.website_colors, [key]: value.toUpperCase() } }));
+  const save = async (scope: "identity" | "website" | "dashboard") => {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const input = scope === "identity" ? { company_name: form.company_name, brand_mark: form.brand_mark } : scope === "website" ? { website_colors: form.website_colors } : { colors: form.colors };
+      const updated = await platformApi.updateOwnerBranding(input);
+      setBranding(updated); setForm(updated);
+      window.dispatchEvent(new CustomEvent("platform:branding-updated", { detail: updated }));
+      setMessage(scope === "website" ? "حُفظت ألوان الموقع العام وتُطبق على صفحاته." : scope === "dashboard" ? "حُفظت ألوان لوحة المدير والموظفين فقط." : "حُفظ اسم الشركة وعلامتها في الموقع واللوحات.");
+    } catch (reason) { setError(errorMessage(reason)); }
+    finally { setBusy(false); }
+  };
+  const dashboardPreviewStyle = { "--dash-primary": form.colors.primary, "--dash-primary-hover": form.colors.primary_hover, "--dash-sidebar": form.colors.sidebar_background, "--dash-sidebar-text": form.colors.sidebar_text, "--dash-header": form.colors.header_background, "--dash-page": form.colors.page_background, "--dash-surface": form.colors.surface_background, "--dash-text": form.colors.text, "--dash-muted": form.colors.muted, "--dash-border": form.colors.border } as React.CSSProperties;
+  const websitePreviewStyle = websiteThemeStyle(form.website_colors);
+  return <main className="page-container page-content dashboard-branding-page"><PageHeading title="هوية الشركة" text="تحكم بلون الموقع العام ولوحات الشركة كلٌّ على حدة. التعديلات محفوظة في حساب الشركة وتظهر للمستخدمين بعد التحديث."/>
+    <section className="dashboard-branding-identity-panel"><header><div><span className="eyebrow">هوية مشتركة</span><h2>اسم الشركة وعلامتها</h2><p>تظهر في الهيدر العام وهيدر لوحة الشركة.</p></div><Icon name="sparkle" size={22}/></header><div className="dashboard-branding-identity"><label className="field"><span>اسم الشركة</span><input maxLength={100} minLength={2} value={form.company_name} onChange={(event) => setForm({ ...form, company_name: event.target.value })} required/></label><label className="field"><span>علامة نصية قصيرة</span><input dir="auto" maxLength={6} minLength={2} value={form.brand_mark} onChange={(event) => setForm({ ...form, brand_mark: event.target.value })} required/><small>حرفان إلى ستة أحرف.</small></label><button className="button button-primary" type="button" disabled={busy || form.company_name.trim().length < 2 || form.brand_mark.trim().length < 2} onClick={() => void save("identity")}>{busy ? "جارٍ الحفظ…" : "حفظ الاسم والعلامة"}</button></div></section>
+    <div className="branding-scope-tabs" role="tablist" aria-label="نطاق تخصيص الألوان"><button type="button" role="tab" aria-selected={activePalette === "website"} className={activePalette === "website" ? "is-active" : ""} onClick={() => { setActivePalette("website"); setError(""); setMessage(""); }}><span>01</span><strong>الموقع العام</strong><small>الهيدر، الصفحات، البطاقات والتذييل</small></button><button type="button" role="tab" aria-selected={activePalette === "dashboard"} className={activePalette === "dashboard" ? "is-active" : ""} onClick={() => { setActivePalette("dashboard"); setError(""); setMessage(""); }}><span>02</span><strong>بوابة الشركة</strong><small>لوحة المدير والموظفين فقط</small></button></div>
+    {activePalette === "website" ? <section className="dashboard-branding-layout branding-scope-panel" role="tabpanel"><div className="dashboard-branding-editor"><Panel title="ألوان الموقع العام"><p className="platform-muted">تتحكم هذه المجموعة بمظهر صفحات العميل العامة، بما فيها الأزرار والعناوين والبطاقات وتذييل الموقع. لا تغيّر ألوان لوحة التحكم.</p><div className="dashboard-color-grid">{(Object.keys(WEBSITE_COLOR_LABELS) as Array<keyof WebsiteColors>).map((key) => <label className="dashboard-color-field" key={key}><span>{WEBSITE_COLOR_LABELS[key]}</span><span className="dashboard-color-control"><input type="color" value={form.website_colors[key]} onChange={(event) => changeWebsiteColor(key, event.target.value)} aria-label={WEBSITE_COLOR_LABELS[key]}/><input className="dashboard-color-hex" value={form.website_colors[key]} maxLength={7} pattern="#[0-9A-Fa-f]{6}" onChange={(event) => changeWebsiteColor(key, event.target.value)} aria-label={`رمز لون ${WEBSITE_COLOR_LABELS[key]}`}/></span></label>)}</div><div className="dashboard-branding-actions"><button className="button button-primary" type="button" disabled={busy} onClick={() => void save("website")}>{busy ? "جارٍ الحفظ…" : "حفظ ألوان الموقع"}</button><button className="button button-outline" type="button" disabled={busy} onClick={() => setForm((current) => ({ ...current, website_colors: { ...DEFAULT_WEBSITE_COLORS } }))}>استعادة ألوان الموقع</button></div></Panel></div><aside className="dashboard-branding-preview"><span className="dashboard-branding-preview-label">معاينة الموقع العام</span><div className="public-brand-preview" style={websitePreviewStyle}><header><span>{form.brand_mark}</span><strong>{form.company_name}</strong><nav><i/><i/><i/></nav></header><section><small>واجهة العميل</small><h3>الخدمات والعاملات</h3><p>معاينة للخلفية والبطاقات والأزرار في الموقع.</p><button type="button">ابدأ طلبك</button></section><footer>تذييل الموقع العام</footer></div><p className="platform-muted">تُطبق الألوان على نطاق الموقع العام فقط.</p></aside></section> : <section className="dashboard-branding-layout branding-scope-panel" role="tabpanel"><div className="dashboard-branding-editor"><Panel title="ألوان لوحة الشركة"><p className="platform-muted">تتحكم هذه المجموعة بهيدر لوحة التحكم وقائمتها الجانبية ومساحاتها وأزرارها. لا تغيّر ألوان الموقع العام.</p><div className="dashboard-color-grid">{(Object.keys(DASHBOARD_COLOR_LABELS) as Array<keyof DashboardBranding["colors"]>).map((key) => <label className="dashboard-color-field" key={key}><span>{DASHBOARD_COLOR_LABELS[key]}</span><span className="dashboard-color-control"><input type="color" value={form.colors[key]} onChange={(event) => changeColor(key, event.target.value)} aria-label={DASHBOARD_COLOR_LABELS[key]}/><input className="dashboard-color-hex" value={form.colors[key]} maxLength={7} pattern="#[0-9A-Fa-f]{6}" onChange={(event) => changeColor(key, event.target.value)} aria-label={`رمز لون ${DASHBOARD_COLOR_LABELS[key]}`}/></span></label>)}</div><div className="dashboard-branding-actions"><button className="button button-primary" type="button" disabled={busy} onClick={() => void save("dashboard")}>{busy ? "جارٍ الحفظ…" : "حفظ ألوان اللوحة"}</button><button className="button button-outline" type="button" disabled={busy} onClick={() => setForm((current) => ({ ...current, colors: { ...DEFAULT_DASHBOARD_BRANDING.colors } }))}>استعادة ألوان اللوحة</button></div></Panel></div><aside className="dashboard-branding-preview"><span className="dashboard-branding-preview-label">معاينة لوحة الشركة</span><div className="dashboard-brand-preview" style={dashboardPreviewStyle}><header><span>{form.brand_mark}</span><strong>{form.company_name}</strong></header><div className="dashboard-brand-preview-layout"><nav><i/><i/><i/></nav><section><span>مرحبًا بك</span><strong>مساحة إدارة الشركة</strong><p>ألوان لوحة المالك والموظفين.</p><button type="button">زر رئيسي</button><div><i/><i/><i/></div></section></div></div><p className="platform-muted">تُطبق الألوان على لوحات الشركة فقط.</p></aside></section>}
+    {error ? <p className="form-error" role="alert">{error}</p> : null}{message ? <p className="dashboard-branding-success" role="status">{message}</p> : null}
+  </main>;
 }
 
 function Workspace({ path, onLogout, account, accountLoaded }: { path: string; onLogout: () => void; account: Account | null; accountLoaded: boolean }) {
@@ -611,11 +720,22 @@ export function PlatformApp() {
   const router = useRouter();
   const [account, setAccount] = useState<Account | null>(null);
   const [accountLoaded, setAccountLoaded] = useState(false);
+  const [websiteBranding, setWebsiteBranding] = useState<WebsiteBranding>({ company_name: DEFAULT_DASHBOARD_BRANDING.company_name, brand_mark: DEFAULT_DASHBOARD_BRANDING.brand_mark, website_colors: { ...DEFAULT_WEBSITE_COLORS } });
   const path = pathname || "/";
   useEffect(() => {
     let active = true;
     platformApi.currentAccount().then((value) => { if (active) setAccount(value); }).catch(() => { if (active) setAccount(null); }).finally(() => { if (active) setAccountLoaded(true); });
     return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    platformApi.branding().then((value) => { if (active) setWebsiteBranding(value); }).catch(() => undefined);
+    const onBrandingUpdate = (event: Event) => {
+      const value = (event as CustomEvent<OwnerBranding>).detail;
+      if (value?.company_name && value.brand_mark && value.website_colors) setWebsiteBranding({ company_name: value.company_name, brand_mark: value.brand_mark, website_colors: value.website_colors });
+    };
+    window.addEventListener("platform:branding-updated", onBrandingUpdate);
+    return () => { active = false; window.removeEventListener("platform:branding-updated", onBrandingUpdate); };
   }, []);
   const logout = async () => { try { await platformApi.logout(); } finally { setAccount(null); router.push("/"); } };
   if (!backendEnabled) return <main className="page-container page-content"><p>وضع API معطل لهذه البيئة.</p></main>;
@@ -632,5 +752,5 @@ export function PlatformApp() {
   else if (path.startsWith("/workspace") || path.startsWith("/manager")) content = <Workspace path={path} onLogout={logout} account={account} accountLoaded={accountLoaded}/>;
   else content = <main className="page-container page-content"><PageHeading title="الصفحة غير متاحة" text="لم يتم توصيل هذه الوحدة بالخادم بعد."/><Link className="button button-primary" href="/">الرئيسية</Link></main>;
   const isDashboard = path.startsWith("/workspace") || path.startsWith("/manager");
-  return <div className={`app-root ${isDashboard ? "app-root-dashboard" : "app-root-public"}`}>{!isDashboard ? <TopBar account={account} onLogout={account ? logout : undefined}/> : null}{content}</div>;
+  return <div className={`app-root ${isDashboard ? "app-root-dashboard" : "app-root-public"}`} style={!isDashboard ? websiteThemeStyle(websiteBranding.website_colors) : undefined}>{!isDashboard ? <><TopBar account={account} onLogout={account ? logout : undefined} branding={websiteBranding} path={path}/>{content}<PublicFooter branding={websiteBranding}/></> : content}</div>;
 }
