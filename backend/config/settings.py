@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.workforce.apps.WorkforceConfig",
     "apps.recruitment.apps.RecruitmentConfig",
     "apps.rentals.apps.RentalsConfig",
+    "apps.reporting.apps.ReportingConfig",
 ]
 
 MIDDLEWARE = [

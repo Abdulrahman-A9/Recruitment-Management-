@@ -136,6 +136,37 @@ export interface StaffCustomer {
   phone: string;
 }
 
+export interface DashboardRequestCounts {
+  total: number;
+  submitted: number;
+  under_review: number;
+  closed: number;
+  open: number;
+}
+
+export interface OwnerDashboardSummary {
+  as_of: string;
+  timezone: string;
+  catalog: { total: number; published: number; draft: number; recruitment: number; rental: number };
+  workforce: { total: number; published: number; draft: number };
+  customers: { total: number };
+  staff: { total: number; active: number; inactive: number };
+  requests: {
+    recruitment: DashboardRequestCounts;
+    rental: DashboardRequestCounts;
+    total: number;
+    open: number;
+  };
+  daily_requests: Array<{ date: string; recruitment: number; rental: number; total: number }>;
+  recent_activity: Array<{
+    id: string;
+    kind: "recruitment" | "rental";
+    service_name: string;
+    status: "submitted" | "under_review" | "closed";
+    created_at: string;
+  }>;
+}
+
 export class PlatformApiError extends Error {
   readonly status: number;
   readonly body: unknown;
@@ -168,30 +199,74 @@ async function csrfToken(): Promise<string> {
   return body.csrfToken;
 }
 
+const readCache = new Map<string, { expiresAt: number; value: unknown }>();
+const readCacheLifetimeMs = 4_000;
+type CurrentAccount = PlatformUser | CustomerProfile;
+let currentAccountPromise: Promise<CurrentAccount | null> | null = null;
+
+function rememberCurrentAccount(account: CurrentAccount | null) {
+  currentAccountPromise = Promise.resolve(account);
+}
+
+function readCurrentAccount(): Promise<CurrentAccount | null> {
+  if (!currentAccountPromise) {
+    currentAccountPromise = request<CurrentAccount>("/identity/me").catch((reason) => {
+      if (reason instanceof PlatformApiError && (reason.status === 401 || reason.status === 403)) return null;
+      currentAccountPromise = null;
+      throw reason;
+    });
+  }
+  return currentAccountPromise;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
+  const cacheable = method === "GET" && (
+    path === "/catalog/services" ||
+    path.startsWith("/catalog/services/") ||
+    path.startsWith("/workforce/workers?") ||
+    path === "/cms/branding"
+  );
+  const cached = cacheable ? readCache.get(path) : undefined;
+  if (cached && cached.expiresAt > Date.now()) return cached.value as T;
+  if (!cacheable) readCache.clear();
   const headers = new Headers(init.headers);
   if (init.body) headers.set("Content-Type", "application/json");
   if (!(["GET", "HEAD", "OPTIONS"].includes(method))) headers.set("X-CSRFToken", await csrfToken());
-  return parseResponse<T>(await fetch(`/backend-api${path}`, {
+  const value = await parseResponse<T>(await fetch(`/backend-api${path}`, {
     ...init,
     method,
     headers,
     credentials: "same-origin",
     cache: "no-store",
   }));
+  if (cacheable) readCache.set(path, { expiresAt: Date.now() + readCacheLifetimeMs, value });
+  return value;
 }
 
 export const platformApi = {
-  currentAccount: () => request<PlatformUser | CustomerProfile>("/identity/me"),
-  registerCustomer: (input: { email: string; password: string; full_name: string; phone: string }) =>
-    request<CustomerProfile>("/identity/register", { method: "POST", body: JSON.stringify(input) }),
-  login: (input: { email: string; password: string }) =>
-    request<{ user: PlatformUser }>("/identity/login", { method: "POST", body: JSON.stringify(input) }),
-  logout: () => request<void>("/identity/logout", { method: "POST" }),
-  updateCustomerProfile: (input: { full_name: string; phone: string }) =>
-    request<CustomerProfile>("/identity/me", { method: "PATCH", body: JSON.stringify(input) }),
+  currentAccount: () => readCurrentAccount(),
+  registerCustomer: async (input: { email: string; password: string; full_name: string; phone: string }) => {
+    const profile = await request<CustomerProfile>("/identity/register", { method: "POST", body: JSON.stringify(input) });
+    rememberCurrentAccount(profile);
+    return profile;
+  },
+  login: async (input: { email: string; password: string }) => {
+    const result = await request<{ user: PlatformUser }>("/identity/login", { method: "POST", body: JSON.stringify(input) });
+    rememberCurrentAccount(result.user);
+    return result;
+  },
+  logout: async () => {
+    try { await request<void>("/identity/logout", { method: "POST" }); }
+    finally { rememberCurrentAccount(null); }
+  },
+  updateCustomerProfile: async (input: { full_name: string; phone: string }) => {
+    const profile = await request<CustomerProfile>("/identity/me", { method: "PATCH", body: JSON.stringify(input) });
+    rememberCurrentAccount(profile);
+    return profile;
+  },
   services: () => request<ApiPage<PublicService>>("/catalog/services"),
+  service: (slug: string) => request<PublicService>(`/catalog/services/${encodeURIComponent(slug)}`),
   staffServices: () => request<ManagedService[]>("/catalog/staff/services"),
   createStaffService: (input: { slug: string; name: string; summary: string; description: string; kind: PublicService["kind"]; image_url: string; is_published: boolean; display_order: number }) =>
     request<ManagedService>("/catalog/staff/services", { method: "POST", body: JSON.stringify(input) }),
@@ -225,6 +300,7 @@ export const platformApi = {
   staffCustomers: (search = "") => request<ApiPage<StaffCustomer>>(`/staff/customers?q=${encodeURIComponent(search)}`),
   staffAccounts: () => request<StaffAccount[]>("/staff/accounts"),
   permissionChoices: () => request<PermissionChoice[]>("/staff/accounts/permissions"),
+  ownerDashboard: () => request<OwnerDashboardSummary>("/reporting/owner-dashboard"),
   branding: () => request<DashboardBranding>("/cms/branding"),
   ownerBranding: () => request<DashboardBranding>("/cms/owner/branding"),
   updateOwnerBranding: (input: Pick<DashboardBranding, "company_name" | "brand_mark" | "colors">) =>

@@ -25,6 +25,7 @@ python manage.py runserver
 - `GET /api/v1/catalog/services` — published service descriptions.
 - `/api/v1/identity/*` — CSRF token, customer register/login/logout, current customer profile.
 - `/api/v1/staff/accounts*` — owner-managed staff accounts and Django permissions.
+- `GET /api/v1/reporting/owner-dashboard` — owner-only read model for database-derived service, worker-profile, customer, employee and request counts, seven-day request activity and PII-minimized recent requests. It contains no financial or unimplemented operational lifecycle metrics.
 - `GET /api/v1/workforce/workers?service_id=…&starts_at=…&ends_at=…` — service/period-scoped advisory profile results, never unconditional availability.
 - `/api/v1/catalog/staff/services*` and `/api/v1/workforce/staff/workers*` — permission-gated public content/profile maintenance.
 - `/api/v1/recruitment/*` and `/api/v1/rentals/*` — customer and staff request creation, listing, and customer-visible/internal progress updates.
@@ -35,7 +36,7 @@ Request endpoints store **requests for review**, not confirmed bookings, contrac
 
 ## First owner account
 
-After migrations are applied to the intended development database, create the initial owner with `python manage.py createsuperuser` using the runtime role. Do not use a default or committed password. The owner can create staff accounts from the web workspace after the web app is configured.
+The current development branch has a synthetic owner account. For a fresh company database, after migrations are applied create its initial owner with `python manage.py createsuperuser` using the runtime role. Do not use a default or committed password. The owner can create staff accounts from the web workspace after the web app is configured.
 
 ## Render and Vercel handoff
 
@@ -53,4 +54,4 @@ For the Vercel `prototype/` project, set `NEXT_PUBLIC_BACKEND_ENABLED=true` and 
 
 As of 2026-12-28, the API is deployed as a Render Free web service at `https://recruitment-management-y8d7.onrender.com`. It uses the existing Neon Free project `recruitment-management-dev`, branch `backend-development`, database `neondb`, and the restricted `recruitment_app` runtime role. The API live/readiness checks and service catalog endpoint returned HTTP 200. The branch is development-only and contains synthetic data; it is not approved for customer or worker personal data.
 
-The Render service is in Oregon while Neon is in Frankfurt. This cross-region setup works, but adds latency and uses the Neon project's included network-transfer quota. Render and Neon are currently on Free plans; quotas apply and free services may suspend or become unavailable when limits are reached. No additional paid Render or Neon resources were created. Vercel is now connected through its same-origin `/backend-api/` rewrite; live health, readiness, and catalog requests through that rewrite returned HTTP 200. Customer registration/login and owner/staff workflows still need end-to-end verification, and the development database has no published services or initial owner account.
+The Render service is in Oregon while Neon is in Frankfurt. This cross-region setup works, but adds latency and uses the Neon project's included network-transfer quota. Render and Neon are currently on Free plans; quotas apply and free services may suspend or become unavailable when limits are reached. No additional paid Render or Neon resources were created. Vercel is connected through its same-origin `/backend-api/` rewrite; health, readiness, catalog and a synthetic owner login smoke test have previously passed. The newly committed manager workspace and reporting endpoint still need a post-deploy smoke test. The development database currently has no published services or worker profiles.
