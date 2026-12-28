@@ -1,5 +1,6 @@
 from django.contrib.auth import authenticate, get_user_model, login as auth_login, logout as auth_logout
 from django.contrib.auth.models import Permission
+from django.db.models import Q
 from django.db import IntegrityError, transaction
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
@@ -176,7 +177,11 @@ class StaffAccountListCreateView(APIView):
 
 def _assignable_permissions():
     return Permission.objects.select_related("content_type").filter(
-        content_type__app_label__in=("catalog", "customers", "recruitment", "rentals", "workforce")
+        Q(content_type__app_label__in=("catalog", "customers", "recruitment", "rentals", "workforce"))
+        | Q(
+            content_type__app_label="cms",
+            codename__in=("view_websiteadvertisement", "add_websiteadvertisement", "change_websiteadvertisement"),
+        )
     )
 
 

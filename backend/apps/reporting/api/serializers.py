@@ -33,6 +33,12 @@ class StaffMetricsSerializer(serializers.Serializer):
     inactive = serializers.IntegerField()
 
 
+class AdvertisementMetricsSerializer(serializers.Serializer):
+    total = serializers.IntegerField()
+    published = serializers.IntegerField()
+    visible_now = serializers.IntegerField()
+
+
 class RequestTotalsSerializer(serializers.Serializer):
     recruitment = RequestCountSerializer()
     rental = RequestCountSerializer()
@@ -62,6 +68,31 @@ class OwnerDashboardSummarySerializer(serializers.Serializer):
     workforce = WorkforceMetricsSerializer()
     customers = TotalCountSerializer()
     staff = StaffMetricsSerializer()
+    advertisements = AdvertisementMetricsSerializer()
     requests = RequestTotalsSerializer()
     daily_requests = DailyRequestMetricsSerializer(many=True)
+    recent_activity = RecentActivitySerializer(many=True)
+
+
+class StaffModuleMetricsSerializer(serializers.Serializer):
+    catalog = CatalogMetricsSerializer(allow_null=True)
+    workforce = WorkforceMetricsSerializer(allow_null=True)
+    customers = TotalCountSerializer(allow_null=True)
+    recruitment = RequestCountSerializer(allow_null=True)
+    rental = RequestCountSerializer(allow_null=True)
+    advertisements = AdvertisementMetricsSerializer(allow_null=True)
+
+
+class StaffDailyRequestMetricsSerializer(serializers.Serializer):
+    date = serializers.DateField()
+    recruitment = serializers.IntegerField(allow_null=True)
+    rental = serializers.IntegerField(allow_null=True)
+    total = serializers.IntegerField()
+
+
+class StaffDashboardSummarySerializer(serializers.Serializer):
+    as_of = serializers.DateTimeField()
+    timezone = serializers.CharField()
+    metrics = StaffModuleMetricsSerializer()
+    daily_requests = StaffDailyRequestMetricsSerializer(many=True)
     recent_activity = RecentActivitySerializer(many=True)

@@ -125,8 +125,18 @@ class IdentityApiTests(TestCase):
         choices = response.json()
         self.assertTrue(choices)
         self.assertTrue(all(item["label"] and item["group"] for item in choices))
-        self.assertTrue(all(not item["code"].startswith(("cms.", "identity.", "auth.")) for item in choices))
+        cms_codes = {item["code"] for item in choices if item["code"].startswith("cms.")}
+        self.assertEqual(
+            cms_codes,
+            {
+                "cms.view_websiteadvertisement",
+                "cms.add_websiteadvertisement",
+                "cms.change_websiteadvertisement",
+            },
+        )
+        self.assertTrue(all(not item["code"].startswith(("identity.", "auth.")) for item in choices))
         self.assertTrue(any(item["group"] == "طلبات الاستقدام" for item in choices))
+        self.assertTrue(any(item["label"] == "عرض إعلانات الموقع" for item in choices))
         self.assertFalse(any(item["code"].startswith("finance.") for item in choices))
 
     def test_owner_audit_lists_account_changes_but_staff_cannot_read_it(self):

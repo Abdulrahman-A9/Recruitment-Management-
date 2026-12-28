@@ -18,7 +18,11 @@ import type {
   CustomerProfile,
   ManagedService,
   OwnerDashboardSummary,
+  AdvertisementInput,
+  ManagedAdvertisement,
+  PublicAdvertisement,
   PermissionChoice,
+  StaffDashboardSummary,
   PlatformUser,
   PublicService,
   PublicWorker,
@@ -191,18 +195,56 @@ function ServiceDetailPage({ slug }: { slug: string }) {
   return <main className="page-container page-content live-service-detail-page"><nav className="live-service-breadcrumb" aria-label="مسار التنقل"><Link href="/">الرئيسية</Link><Icon name="chevron" size={13}/><Link href="/services">الخدمات</Link><Icon name="chevron" size={13}/><span>{service.name}</span></nav><section className="live-service-detail"><div className="live-service-detail-art">{service.image_url ? <Image src={service.image_url} alt="" fill priority sizes="(max-width: 760px) 100vw, 58vw" unoptimized/> : <Image src={service.kind === "recruitment" ? "/demo-assets/hero-interior.jpg" : "/demo-assets/service-scenes.jpg"} alt="" fill priority sizes="(max-width: 760px) 100vw, 58vw"/>}<span>{service.kind === "recruitment" ? "خدمات الاستقدام" : "خدمات التأجير"}</span></div><div className="live-service-detail-content"><span className="eyebrow">خدمة منشورة من الشركة</span><h1>{service.name}</h1>{service.summary ? <p className="live-service-detail-summary">{service.summary}</p> : null}<div className="live-service-detail-description"><h2>تفاصيل الخدمة</h2><p>{service.description || service.summary || "تواصلي مع الشركة لمراجعة تفاصيل الخدمة قبل إرسال الطلب."}</p></div><div className="live-service-detail-boundary"><Icon name="shield" size={18}/><p>إرسال الطلب يرسله للشركة للمراجعة. لا ينشئ وحده عقدًا أو دفعة أو تخصيصًا مؤكدًا.</p></div><Link className="button button-primary" href={`/book?service=${encodeURIComponent(service.id)}`}>بدء طلب هذه الخدمة <Icon name="arrow" size={16}/></Link><Link className="text-link" href="/services">استعراض خدمات أخرى <Icon name="arrow" size={14}/></Link></div></section></main>;
 }
 
+function WebsitePromotionCarousel({ advertisements }: { advertisements: PublicAdvertisement[] }) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    if (advertisements.length < 2 || paused || reducedMotion) return;
+    const timer = window.setInterval(() => setActiveIndex((index) => index >= advertisements.length - 1 ? 0 : index + 1), 7200);
+    return () => window.clearInterval(timer);
+  }, [advertisements.length, paused, reducedMotion]);
+
+  if (!advertisements.length) return null;
+  const currentIndex = Math.min(activeIndex, advertisements.length - 1);
+  const advertisement = advertisements[currentIndex];
+  const isInternal = advertisement.target_url.startsWith("/");
+  return <section className="website-promotions page-container" aria-label="إعلانات الشركة">
+    <div className={`website-promotion-card ${advertisement.image_url ? "has-image" : "is-text-only"}`}>
+      {advertisement.image_url ? <Image className="website-promotion-image" src={advertisement.image_url} alt="" fill sizes="(max-width: 760px) 100vw, 1280px" unoptimized/> : <div className="website-promotion-text-art" aria-hidden="true"/>}
+      {advertisement.content_type !== "image" ? <div className="website-promotion-copy"><span>من خدمات الشركة</span><h2>{advertisement.title}</h2>{advertisement.body ? <p>{advertisement.body}</p> : null}{advertisement.call_to_action_label && advertisement.target_url ? isInternal ? <Link href={advertisement.target_url} className="website-promotion-cta">{advertisement.call_to_action_label}<Icon name="arrow" size={15}/></Link> : <a href={advertisement.target_url} className="website-promotion-cta" target="_blank" rel="noreferrer">{advertisement.call_to_action_label}<Icon name="arrow" size={15}/></a> : null}</div> : null}
+    </div>
+    {advertisements.length > 1 ? <div className="website-promotion-controls"><div className="website-promotion-arrows"><button type="button" aria-label="الإعلان السابق" onClick={() => setActiveIndex((currentIndex - 1 + advertisements.length) % advertisements.length)}>‹</button><button type="button" aria-label="الإعلان التالي" onClick={() => setActiveIndex((currentIndex + 1) % advertisements.length)}>›</button><button type="button" className="website-promotion-pause" onClick={() => setPaused((value) => !value)}>{paused ? "استئناف التبديل" : "إيقاف التبديل"}</button></div><div className="website-promotion-dots" aria-label="اختيار الإعلان">{advertisements.map((item, index) => <button key={item.id} type="button" aria-label={`الإعلان ${index + 1}`} aria-current={index === currentIndex ? "true" : undefined} onClick={() => setActiveIndex(index)}/>)}</div><span className="website-promotion-count" aria-live="polite">{String(currentIndex + 1).padStart(2, "0")} / {String(advertisements.length).padStart(2, "0")}</span></div> : null}
+  </section>;
+}
+
 function PublicHomePage() {
   const [services, setServices] = useState<PublicService[]>([]);
+  const [advertisements, setAdvertisements] = useState<PublicAdvertisement[]>([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let active = true;
     platformApi.services().then((page) => { if (active) setServices(page.results); }).catch(() => undefined).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    let active = true;
+    platformApi.advertisements().then((items) => { if (active) setAdvertisements(items); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   const recruitment = services.filter((item) => item.kind === "recruitment").slice(0, 2);
   const rental = services.filter((item) => item.kind === "rental").slice(0, 2);
   return <main className="live-home-page">
     <section className="live-home-hero page-container"><div className="live-home-copy"><span className="eyebrow">خدمات منزلية واضحة ومتابعة من مكان واحد</span><h1>خدمة تناسب احتياجك،<br/>وخطوات تعرفينها.</h1><p>استعرضي خدمات الشركة، أرسلي طلبك، وتابعي تحديثاته من حسابك.</p><div className="live-home-actions"><Link href="/services" className="button button-primary">اكتشفي الخدمات <Icon name="arrow" size={16}/></Link><Link href="/workers" className="button button-outline">استعرضي ملفات العاملات</Link></div><div className="live-home-trust"><span><Icon name="check" size={15}/> الطلب يصل للشركة للمراجعة</span><span><Icon name="shield" size={15}/> لا يعد الطلب عقدًا أو دفعًا</span></div></div><div className="live-home-image"><Image src="/demo-assets/hero-interior.jpg" alt="منزل بإضاءة طبيعية وألوان هادئة" fill priority sizes="(max-width: 780px) 100vw, 52vw"/><span className="live-home-image-label">خدمات منزلية بخيارات واضحة</span></div></section>
+    <WebsitePromotionCarousel advertisements={advertisements}/>
     <section className="live-home-paths page-container"><header className="live-section-heading"><div><span className="eyebrow">مسارات الخدمة</span><h2>ابدئي من احتياجك</h2><p>لكل خدمة خطواتها ومراجعتها الخاصة.</p></div><Link className="text-link" href="/services">عرض كل الخدمات <Icon name="arrow" size={15}/></Link></header><div className="live-path-grid"><Link className="live-path-card live-path-recruitment" href="/services?kind=recruitment"><span className="live-path-number">01</span><span className="live-path-icon"><Icon name="file" size={21}/></span><h3>الاستقدام</h3><p>أرسلي طلبك وحددي احتياجك، ثم تابعي تحديثات الشركة في حسابك.</p><span className="live-path-link">استعراض خدمات الاستقدام <Icon name="arrow" size={15}/></span></Link><Link className="live-path-card live-path-rental" href="/services?kind=rental"><span className="live-path-number">02</span><span className="live-path-icon"><Icon name="calendar" size={21}/></span><h3>التأجير</h3><p>اختاري خدمة التأجير والفترة المطلوبة لإرسال طلب للمراجعة.</p><span className="live-path-link">استعراض خدمات التأجير <Icon name="arrow" size={15}/></span></Link></div></section>
     <section className="live-home-services page-container"><header className="live-section-heading"><div><span className="eyebrow">كتالوج الشركة</span><h2>خدمات منشورة</h2><p>العناصر المعروضة تُقرأ من كتالوج الشركة.</p></div><Link className="button button-outline" href="/services">جميع الخدمات <Icon name="arrow" size={15}/></Link></header>{loading ? <div className="live-home-loading" role="status">جار تحميل الخدمات…</div> : services.length ? <div className="live-home-service-grid">{[...recruitment, ...rental].slice(0, 3).map((service) => <Link href={`/book?service=${encodeURIComponent(service.id)}`} className="live-home-service" key={service.id}><span className="live-home-service-type">{service.kind === "recruitment" ? "استقدام" : "تأجير"}</span><strong>{service.name}</strong><p>{service.summary || service.description || "تواصلي مع الشركة لمراجعة تفاصيل الخدمة."}</p><span>بدء الطلب <Icon name="arrow" size={14}/></span></Link>)}</div> : <div className="live-home-empty"><span><Icon name="services" size={21}/></span><div><strong>كتالوج الخدمات بانتظار إعداد الشركة</strong><p>تظهر الخدمات هنا بعد إضافتها واعتماد نشرها.</p></div><Link href="/services" className="text-link">الانتقال إلى الخدمات <Icon name="arrow" size={14}/></Link></div>}</section>
     <section className="live-home-steps"><div className="page-container"><header className="live-section-heading"><div><span className="eyebrow">طريقة الطلب</span><h2>ثلاث خطوات واضحة</h2></div></header><div className="live-step-grid"><article><span>01</span><h3>اختاري الخدمة</h3><p>راجعي الخدمات المنشورة وتفاصيل كل مسار.</p></article><article><span>02</span><h3>أرسلي طلبك</h3><p>أكملي المعلومات المطلوبة وأرسليها للشركة.</p></article><article><span>03</span><h3>تابعي التحديثات</h3><p>سجلي الدخول لمراجعة ما تضيفه الشركة إلى طلبك.</p></article></div></div></section>
@@ -354,6 +396,7 @@ function OwnerDashboard({ account, summary, loading, error, onRetry }: {
         <MetricCard icon="users" label="ملفات عاملة منشورة" value={summary.workforce.published} detail={`${summary.workforce.total} ملف محفوظ`} href="/manager/workforce"/>
         <MetricCard icon="users" label="العملاء المسجلون" value={summary.customers.total} detail="حسابات محفوظة لدى الشركة" href="/manager/recruitment"/>
         <MetricCard icon="team" label="حسابات الموظفين النشطة" value={summary.staff.active} detail={`${summary.staff.inactive} حساب غير نشط`} href="/manager/team"/>
+        <MetricCard icon="ads" label="إعلانات ظاهرة الآن" value={summary.advertisements.visible_now} detail={`${summary.advertisements.published} إعلان منشور من ${summary.advertisements.total}`} href="/manager/advertisements"/>
       </section>
       <section className="owner-dashboard-grid">
         <article className="owner-analytics-card owner-volume-card"><header className="owner-section-heading"><div><span className="eyebrow">آخر سبعة أيام</span><h2>حركة الطلبات</h2></div><span className="owner-data-source"><i/> من السجلات المحفوظة</span></header><div className="owner-chart-legend"><span><i className="is-recruitment"/>استقدام</span><span><i className="is-rental"/>تأجير</span></div><div className="owner-volume-chart" role="img" aria-label="عدد الطلبات اليومية في آخر سبعة أيام">{summary.daily_requests.map((day) => {
@@ -366,39 +409,64 @@ function OwnerDashboard({ account, summary, loading, error, onRetry }: {
         })}</div><p className="owner-chart-caption">الإجمالي اليوم: {summary.daily_requests.at(-1)?.total ?? 0} طلب · لا تُعرض إيرادات أو مؤشرات مالية لعدم وجود بيانات مالية معتمدة.</p></article>
         <div className="owner-request-breakdowns"><RequestStatusBreakdown label="طلبات الاستقدام" counts={summary.requests.recruitment} href="/manager/recruitment"/><RequestStatusBreakdown label="طلبات التأجير" counts={summary.requests.rental} href="/manager/rentals"/></div>
       </section>
-      <section className="owner-lower-grid"><article className="owner-analytics-card owner-activity-card"><header className="owner-section-heading"><div><span className="eyebrow">المتابعة اليومية</span><h2>آخر الطلبات</h2></div><Link href="/manager/recruitment" className="text-link">عرض الطلبات <Icon name="arrow" size={14}/></Link></header>{summary.recent_activity.length ? <div className="owner-activity-list">{summary.recent_activity.map((item) => <Link href={item.kind === "recruitment" ? "/manager/recruitment" : "/manager/rentals"} className="owner-activity-item" key={`${item.kind}-${item.id}`}><span className={`owner-activity-type is-${item.kind}`}>{item.kind === "recruitment" ? "استقدام" : "تأجير"}</span><span className="owner-activity-copy"><strong>{item.service_name}</strong><small>رقم الطلب {item.id.slice(0, 8).toUpperCase()} · {formatDate(item.created_at)}</small></span><span className={`owner-activity-status is-${item.status}`}>{statusLabel(item.status)}</span><Icon name="chevron" size={15}/></Link>)}</div> : <div className="owner-empty-activity"><span className="owner-empty-icon"><Icon name="file" size={21}/></span><strong>لا توجد طلبات مسجلة بعد</strong><p>ستظهر هنا أحدث الطلبات مع نوع الخدمة وحالتها ووقت استلامها.</p><Link className="button button-outline button-compact" href="/manager/recruitment">فتح سجل الاستقدام</Link></div>}</article>
+        <section className="owner-lower-grid"><article className="owner-analytics-card owner-activity-card"><header className="owner-section-heading"><div><span className="eyebrow">المتابعة اليومية</span><h2>آخر الطلبات</h2></div><Link href="/manager/recruitment" className="text-link">عرض الطلبات <Icon name="arrow" size={14}/></Link></header>{summary.recent_activity.length ? <div className="owner-activity-list">{summary.recent_activity.map((item) => <Link href={item.kind === "recruitment" ? "/manager/recruitment" : "/manager/rentals"} className="owner-activity-item" key={`${item.kind}-${item.id}`}><span className={`owner-activity-type is-${item.kind}`}>{item.kind === "recruitment" ? "استقدام" : "تأجير"}</span><span className="owner-activity-copy"><strong>{item.service_name}</strong><small>رقم الطلب {item.id.slice(0, 8).toUpperCase()} · {formatDate(item.created_at)}</small></span><span className={`owner-activity-status is-${item.status}`}>{statusLabel(item.status)}</span><Icon name="chevron" size={15}/></Link>)}</div> : <div className="owner-empty-activity"><span className="owner-empty-icon"><Icon name="file" size={21}/></span><strong>لا توجد طلبات مسجلة بعد</strong><p>ستظهر هنا أحدث الطلبات مع نوع الخدمة وحالتها ووقت استلامها.</p><Link className="button button-outline button-compact" href="/manager/recruitment">فتح سجل الاستقدام</Link></div>}</article>
         <article className="owner-analytics-card owner-shortcuts-card"><header className="owner-section-heading"><div><span className="eyebrow">مساحات الإدارة</span><h2>إدارة المنصة</h2></div></header><div className="owner-shortcut-list"><Link href="/manager/services"><span><Icon name="services"/></span><div><strong>كتالوج الخدمات</strong><small>{summary.catalog.total} خدمات محفوظة · {summary.catalog.published} منشورة</small></div><Icon name="chevron" size={15}/></Link><Link href="/manager/workforce"><span><Icon name="users"/></span><div><strong>ملفات العاملات</strong><small>{summary.workforce.total} ملف · {summary.workforce.published} منشور</small></div><Icon name="chevron" size={15}/></Link><Link href="/manager/team"><span><Icon name="team"/></span><div><strong>الفريق والصلاحيات</strong><small>{summary.staff.active} حساب موظف نشط</small></div><Icon name="chevron" size={15}/></Link><Link href="/manager/branding"><span><Icon name="sparkle"/></span><div><strong>هوية لوحة التحكم</strong><small>الاسم والألوان المشتركة</small></div><Icon name="chevron" size={15}/></Link></div><p className="owner-dashboard-footnote">تعكس هذه اللوحة الوحدات المتصلة حاليًا بقاعدة البيانات. لا تتضمن بيانات مالية أو عقودًا أو تسليمًا وإعادة فعلية.</p></article></section>
       <div className="owner-dashboard-refresh">آخر تحديث {formatDate(summary.as_of)} · توقيت {summary.timezone}</div>
     </> : null}
   </main>;
 }
 
+function StaffDashboard({ account, base, summary, loading, error, onRetry }: { account: PlatformUser; base: string; summary: StaffDashboardSummary | null; loading: boolean; error: string; onRetry: () => void }) {
+  const metrics = summary?.metrics;
+  const maxDaily = Math.max(1, ...(summary?.daily_requests.map((day) => day.total) ?? [0]));
+  const cards: Array<{ key: string; label: string; value: number; detail: string; href?: string; icon: "file" | "services" | "users" | "calendar" | "ads" }> = [];
+  if (metrics?.recruitment) cards.push({ key: "recruitment", label: "طلبات استقدام مفتوحة", value: metrics.recruitment.open, detail: `${metrics.recruitment.submitted} جديدة · ${metrics.recruitment.under_review} قيد المراجعة`, href: `${base}/recruitment`, icon: "file" });
+  if (metrics?.rental) cards.push({ key: "rental", label: "طلبات تأجير مفتوحة", value: metrics.rental.open, detail: `${metrics.rental.submitted} جديدة · ${metrics.rental.under_review} قيد المراجعة`, href: `${base}/rentals`, icon: "calendar" });
+  if (metrics?.catalog) cards.push({ key: "catalog", label: "الخدمات المنشورة", value: metrics.catalog.published, detail: `${metrics.catalog.draft} مسودة · ${metrics.catalog.total} إجمالًا`, href: `${base}/services`, icon: "services" });
+  if (metrics?.workforce) cards.push({ key: "workforce", label: "ملفات العاملات المنشورة", value: metrics.workforce.published, detail: `${metrics.workforce.draft} مسودة · ${metrics.workforce.total} إجمالًا`, href: `${base}/workforce`, icon: "users" });
+  if (metrics?.customers) cards.push({ key: "customers", label: "عملاء مسجلون", value: metrics.customers.total, detail: "حسابات عملاء محفوظة", icon: "users" });
+  if (metrics?.advertisements) cards.push({ key: "advertisements", label: "إعلانات ظاهرة الآن", value: metrics.advertisements.visible_now, detail: `${metrics.advertisements.published} منشور · ${metrics.advertisements.total} محفوظ`, href: `${base}/advertisements`, icon: "ads" });
+  const quickLinks = [
+    account.permissions.includes("recruitment.view_recruitmentrequest") ? { href: `${base}/recruitment`, title: "مراجعة طلبات الاستقدام", note: "عرض الطلبات وتسجيل تحديث للعميل", icon: "file" as const } : null,
+    account.permissions.includes("rentals.view_rentalrequest") ? { href: `${base}/rentals`, title: "مراجعة طلبات التأجير", note: "متابعة نوع الخدمة والفترة المطلوبة", icon: "calendar" as const } : null,
+    account.permissions.includes("catalog.view_serviceoffering") ? { href: `${base}/services`, title: "إدارة الخدمات", note: "مراجعة المنشور والمسودات", icon: "services" as const } : null,
+    account.permissions.includes("workforce.view_workerprofile") ? { href: `${base}/workforce`, title: "إدارة ملفات العاملات", note: "تحديث الملف التعريفي والنشر", icon: "users" as const } : null,
+    account.permissions.includes("cms.view_websiteadvertisement") ? { href: `${base}/advertisements`, title: "إعلانات الموقع", note: "إدارة المحتوى بحسب صلاحيتك", icon: "ads" as const } : null,
+  ].filter((item): item is { href: string; title: string; note: string; icon: "file" | "calendar" | "services" | "users" | "ads" } => Boolean(item));
+  return <main className="page-container page-content owner-dashboard-page staff-dashboard-page">
+    <header className="owner-dashboard-heading"><div><span className="eyebrow">مساحة الموظف · الوصول الممنوح</span><h1>مرحبًا، {account.fullName}</h1><p>مؤشرات حية من الأقسام المسموح لك بها، وإجراءات مباشرة لمتابعة العمل اليومي.</p></div><div className="staff-dashboard-access"><span>{quickLinks.length} مساحات متاحة</span><small>لا تشمل صلاحيات المالك</small></div></header>
+    {error ? <div className="owner-dashboard-error" role="alert"><Icon name="warning"/><div><strong>تعذر تحميل مؤشرات العمل</strong><p>{error}</p></div><button className="button button-outline button-compact" type="button" onClick={onRetry}>إعادة المحاولة</button></div> : null}
+    {loading && !summary ? <div className="owner-dashboard-loading" role="status"><span className="loading-indicator"/>جار تحميل مؤشرات الأقسام المخولة…</div> : null}
+    {summary ? <>
+      {cards.length ? <section className="owner-metric-grid staff-metric-grid" aria-label="مؤشرات العمل">{cards.map((card) => { const content = <><span className="owner-metric-icon"><Icon name={card.icon}/></span><span className="owner-metric-label">{card.label}</span><strong>{card.value.toLocaleString("ar-SA-u-nu-latn")}</strong><small>{card.detail}</small>{card.href ? <span className="owner-metric-link">فتح القسم <Icon name="arrow" size={13}/></span> : null}</>; return card.href ? <Link className="owner-metric-card" href={card.href} key={card.key}>{content}</Link> : <article className="owner-metric-card" key={card.key}>{content}</article>; })}</section> : <section className="owner-analytics-card staff-no-permissions"><span className="owner-empty-icon"><Icon name="users" size={21}/></span><strong>لا توجد صلاحيات تشغيلية ممنوحة</strong><p>تواصل مع مدير الشركة لتحديد الأقسام التي تحتاج إليها.</p></section>}
+      {summary.daily_requests.some((day) => day.total > 0) || metrics?.recruitment || metrics?.rental ? <section className="owner-dashboard-grid staff-dashboard-grid"><article className="owner-analytics-card owner-volume-card"><header className="owner-section-heading"><div><span className="eyebrow">آخر سبعة أيام</span><h2>حركة الطلبات المسموح بها</h2></div><span className="owner-data-source"><i/> من سجلات الطلبات</span></header><div className="owner-chart-legend">{metrics?.recruitment ? <span><i className="is-recruitment"/>استقدام</span> : null}{metrics?.rental ? <span><i className="is-rental"/>تأجير</span> : null}</div><div className="owner-volume-chart" role="img" aria-label="عدد الطلبات اليومية في آخر سبعة أيام">{summary.daily_requests.map((day) => { const totalHeight = day.total ? Math.max(8, (day.total / maxDaily) * 100) : 3; const recruitmentHeight = day.recruitment === null ? 0 : day.total ? (day.recruitment / day.total) * totalHeight : 0; const rentalHeight = day.rental === null ? 0 : Math.max(0, totalHeight - recruitmentHeight); const date = new Date(`${day.date}T12:00:00+03:00`); const dayLabel = new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh", weekday: "short" }).format(date); return <div className="owner-volume-day" key={day.date} title={`${day.date}: ${day.total} طلب`}><div className="owner-volume-bar"><i className="is-recruitment" style={{ height: `${recruitmentHeight}%` }}/><i className="is-rental" style={{ height: `${rentalHeight}%` }}/></div><strong>{day.total}</strong><span>{dayLabel}</span></div>; })}</div><p className="owner-chart-caption">تُعرض فقط طلبات الأقسام التي تملك صلاحية الاطلاع عليها.</p></article><article className="owner-analytics-card owner-shortcuts-card"><header className="owner-section-heading"><div><span className="eyebrow">إجراءات سريعة</span><h2>مساحات العمل</h2></div></header>{quickLinks.length ? <div className="owner-shortcut-list">{quickLinks.map((item) => <Link href={item.href} key={item.href}><span><Icon name={item.icon}/></span><div><strong>{item.title}</strong><small>{item.note}</small></div><Icon name="chevron" size={15}/></Link>)}</div> : <p className="platform-muted">لا توجد إجراءات متاحة لهذا الحساب.</p>}<p className="owner-dashboard-footnote">إرسال الطلب لا يعني موافقة أو عقدًا أو دفعًا أو تخصيصًا. تقارير المال والتسليم والعودة الفعلية غير مفعّلة.</p></article></section> : null}
+      <section className="owner-analytics-card owner-activity-card staff-activity-card"><header className="owner-section-heading"><div><span className="eyebrow">المتابعة اليومية</span><h2>أحدث الطلبات</h2></div></header>{summary.recent_activity.length ? <div className="owner-activity-list">{summary.recent_activity.map((item) => <Link href={item.kind === "recruitment" ? `${base}/recruitment` : `${base}/rentals`} className="owner-activity-item" key={`${item.kind}-${item.id}`}><span className={`owner-activity-type is-${item.kind}`}>{item.kind === "recruitment" ? "استقدام" : "تأجير"}</span><span className="owner-activity-copy"><strong>{item.service_name}</strong><small>رقم الطلب {item.id.slice(0, 8).toUpperCase()} · {formatDate(item.created_at)}</small></span><span className={`owner-activity-status is-${item.status}`}>{statusLabel(item.status)}</span><Icon name="chevron" size={15}/></Link>)}</div> : <div className="owner-empty-activity"><span className="owner-empty-icon"><Icon name="file" size={21}/></span><strong>لا توجد طلبات حديثة</strong><p>ستظهر طلبات الأقسام المسموح بها هنا بعد تسجيلها.</p></div>}</section>
+      <div className="owner-dashboard-refresh">آخر تحديث {formatDate(summary.as_of)} · توقيت {summary.timezone}</div>
+    </> : null}
+  </main>;
+}
+
 function WorkspaceHome({ account, base }: { account: PlatformUser; base: string }) {
-  const has = (permission: string) => account.role === "owner" || account.permissions.includes(permission);
-  const [summary, setSummary] = useState<OwnerDashboardSummary | null>(null);
-  const [loading, setLoading] = useState(account.role === "owner");
+  const [ownerSummary, setOwnerSummary] = useState<OwnerDashboardSummary | null>(null);
+  const [staffSummary, setStaffSummary] = useState<StaffDashboardSummary | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const loadSummary = async () => {
-    setLoading(true);
-    setError("");
-    try { setSummary(await platformApi.ownerDashboard()); }
-    catch (reason) { setError(errorMessage(reason)); }
+    setLoading(true); setError("");
+    try {
+      if (account.role === "owner") setOwnerSummary(await platformApi.ownerDashboard());
+      else setStaffSummary(await platformApi.staffDashboard());
+    } catch (reason) { setError(errorMessage(reason)); }
     finally { setLoading(false); }
   };
   useEffect(() => {
-    if (account.role !== "owner") return;
     let active = true;
-    platformApi.ownerDashboard().then((value) => { if (active) setSummary(value); }).catch((reason) => { if (active) setError(errorMessage(reason)); }).finally(() => { if (active) setLoading(false); });
+    const load = account.role === "owner" ? platformApi.ownerDashboard() : platformApi.staffDashboard();
+    load.then((value) => { if (!active) return; if (account.role === "owner") setOwnerSummary(value as OwnerDashboardSummary); else setStaffSummary(value as StaffDashboardSummary); }).catch((reason) => { if (active) setError(errorMessage(reason)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [account.id, account.role]);
-  if (account.role === "owner") return <OwnerDashboard account={account} summary={summary} loading={loading} error={error} onRetry={loadSummary}/>;
-  const links = [
-    has("recruitment.view_recruitmentrequest") ? [`${base}/recruitment`, "طلبات الاستقدام"] : null,
-    has("rentals.view_rentalrequest") ? [`${base}/rentals`, "طلبات التأجير"] : null,
-    has("catalog.view_serviceoffering") ? [`${base}/services`, "الخدمات"] : null,
-    has("workforce.view_workerprofile") ? [`${base}/workforce`, "ملفات العاملات"] : null,
-  ].filter((item): item is [string, string] => Boolean(item));
-  return <main className="page-container page-content dashboard-home"><PageHeading title={`مساحة العمل · ${account.fullName}`} text="الوحدات أدناه متاحة وفق الصلاحيات التي منحها مدير الشركة."/><div className="dashboard-home-summary"><strong>{links.length}</strong><span>أقسام متاحة لحسابك</span><span className="dashboard-home-role">حساب موظف</span></div><div className="platform-card-grid">{links.map(([href, title]) => <Link className="platform-workspace-card" href={href} key={href}><h2>{title}</h2><span>فتح مساحة العمل ←</span></Link>)}</div>{!links.length ? <p className="platform-muted">لا توجد صلاحيات تشغيلية ممنوحة لهذا الحساب. تواصل مع مدير الشركة.</p> : null}<p className="platform-muted">العقود والدفع والتسليم والعودة الفعلية لم تُفعّل بعد في الـAPI الحالي.</p></main>;
+  if (account.role === "owner") return <OwnerDashboard account={account} summary={ownerSummary} loading={loading} error={error} onRetry={() => void loadSummary()}/>;
+  return <StaffDashboard account={account} base={base} summary={staffSummary} loading={loading} error={error} onRetry={() => void loadSummary()}/>;
 }
 
 function ServiceManagementPage({ account }: { account: PlatformUser }) {
@@ -537,13 +605,88 @@ function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; acc
   </main>;
 }
 
-type StaffPresetKey = "full" | "general" | "customer_service" | "operations" | "finance" | "custom";
+function dateTimeInputValue(value: string | null) {
+  if (!value) return "";
+  const date = new Date(value);
+  const part = (number: number) => String(number).padStart(2, "0");
+  return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}T${part(date.getHours())}:${part(date.getMinutes())}`;
+}
+
+function dateTimeInputIso(value: string) {
+  return value ? new Date(value).toISOString() : null;
+}
+
+type AdvertisementFormState = Omit<AdvertisementInput, "starts_at" | "ends_at"> & { starts_at: string; ends_at: string };
+
+function AdvertisementManagementPage({ account }: { account: PlatformUser }) {
+  const canAdd = account.role === "owner" || account.permissions.includes("cms.add_websiteadvertisement");
+  const canChange = account.role === "owner" || account.permissions.includes("cms.change_websiteadvertisement");
+  const [advertisements, setAdvertisements] = useState<ManagedAdvertisement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [currentTime, setCurrentTime] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const emptyForm = (): AdvertisementFormState => ({ title: "", body: "", content_type: "mixed", image_url: "", channel: "web", call_to_action_label: "", target_url: "", is_published: false, is_enabled: true, display_order: 0, starts_at: "", ends_at: "" });
+  const [form, setForm] = useState<AdvertisementFormState>(emptyForm);
+  const refresh = async () => setAdvertisements(await platformApi.managedAdvertisements());
+
+  useEffect(() => {
+    let active = true;
+    platformApi.managedAdvertisements().then((items) => { if (active) setAdvertisements(items); }).catch((reason) => { if (active) setError(errorMessage(reason)); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    const initial = window.setTimeout(() => setCurrentTime(Date.now()), 0);
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 30_000);
+    return () => { window.clearTimeout(initial); window.clearInterval(timer); };
+  }, []);
+  const openCreate = () => { setEditing(""); setForm(emptyForm()); setError(""); setFormOpen(true); };
+  const edit = (item: ManagedAdvertisement) => {
+    setEditing(item.id);
+    setForm({ title: item.title, body: item.body, content_type: item.content_type, image_url: item.image_url, channel: item.channel, call_to_action_label: item.call_to_action_label, target_url: item.target_url, is_published: item.is_published, is_enabled: item.is_enabled, display_order: item.display_order, starts_at: dateTimeInputValue(item.starts_at), ends_at: dateTimeInputValue(item.ends_at) });
+    setError("");
+    setFormOpen(true);
+  };
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (editing ? !canChange : !canAdd) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const payload: AdvertisementInput = { ...form, starts_at: dateTimeInputIso(form.starts_at), ends_at: dateTimeInputIso(form.ends_at) };
+      if (editing) await platformApi.updateAdvertisement(editing, payload); else await platformApi.createAdvertisement(payload);
+      setFormOpen(false); setEditing(""); await refresh(); setMessage(editing ? "تم حفظ تعديل الإعلان." : "تمت إضافة الإعلان إلى محتوى الشركة.");
+    } catch (reason) { setError(errorMessage(reason)); }
+    finally { setBusy(false); }
+  };
+  const toggleEnabled = async (item: ManagedAdvertisement) => {
+    if (!canChange) return;
+    setError(""); setMessage("");
+    try { await platformApi.updateAdvertisement(item.id, { is_enabled: !item.is_enabled }); await refresh(); setMessage(item.is_enabled ? "تم إيقاف الإعلان." : "تم تفعيل الإعلان."); }
+    catch (reason) { setError(errorMessage(reason)); }
+  };
+  const published = advertisements.filter((item) => item.is_published).length;
+  const visibleNow = currentTime === null ? 0 : advertisements.filter((item) => item.is_published && item.is_enabled && item.channel === "web" && (!item.starts_at || new Date(item.starts_at).getTime() <= currentTime) && (!item.ends_at || new Date(item.ends_at).getTime() > currentTime)).length;
+
+  return <main className="page-container page-content admin-resource-page advertisement-management-page">
+    <header className="admin-resource-heading"><PageHeading title="إعلانات الموقع" text="إعلانات الموقع العام تُدار هنا وتظهر في مساحة منفصلة عن الواجهة الرئيسية. النشر حسب القناة والجدول الزمني."/>{canAdd ? <button className="button button-primary" type="button" onClick={openCreate}><Icon name="plus"/>إضافة إعلان</button> : null}</header>
+    <section className="admin-resource-metrics" aria-label="ملخص الإعلانات"><article><span>إجمالي الإعلانات</span><strong>{advertisements.length}</strong><small>محتوى محفوظ</small></article><article><span>منشور</span><strong>{published}</strong><small>بحالة نشر</small></article><article><span>ظاهر الآن</span><strong>{visibleNow}</strong><small>موقع ومجدول حاليًا</small></article><article><span>مسودة</span><strong>{advertisements.length - published}</strong><small>غير منشور</small></article></section>
+    {error ? <p className="form-error" role="alert">{error}</p> : null}{message ? <p className="admin-inline-success" role="status">{message}</p> : null}
+    {loading ? <div className="admin-resource-empty" role="status">جارٍ تحميل الإعلانات…</div> : advertisements.length ? <section className="advertisement-management-grid" aria-label="قائمة الإعلانات">{advertisements.map((item) => <article className="advertisement-management-card" key={item.id}><div className="advertisement-management-art">{item.image_url ? <Image src={item.image_url} alt="" fill sizes="(max-width: 760px) 100vw, 420px" unoptimized/> : <span>إعلان نصي</span>}</div><div className="advertisement-management-body"><div className="advertisement-management-badges"><span className={item.is_published ? "is-published" : ""}>{item.is_published ? "منشور" : "مسودة"}</span><span>{item.is_enabled ? "مفعّل" : "متوقف"}</span><span>{item.channel === "mobile" ? "تطبيق مستقبلًا" : item.channel === "both" ? "الموقع والتطبيق مستقبلًا" : "الموقع"}</span></div><h2>{item.title || "إعلان بصورة"}</h2>{item.body ? <p>{item.body}</p> : null}<dl><div><dt>ترتيب العرض</dt><dd>{item.display_order}</dd></div><div><dt>يبدأ</dt><dd>{item.starts_at ? formatDate(item.starts_at) : "دائمًا"}</dd></div><div><dt>ينتهي</dt><dd>{item.ends_at ? formatDate(item.ends_at) : "من دون موعد محدد"}</dd></div></dl><div className="advertisement-management-actions">{canChange ? <><button className="button button-outline" type="button" onClick={() => edit(item)}>تعديل</button><button className="button button-outline" type="button" onClick={() => void toggleEnabled(item)}>{item.is_enabled ? "إيقاف العرض" : "تفعيل العرض"}</button></> : <span className="platform-muted">صلاحية عرض فقط</span>}</div></div></article>)}</section> : <section className="admin-resource-empty"><span className="admin-empty-mark"><Icon name="ads" size={24}/></span><h3>لم تضف الشركة إعلانات بعد</h3><p>أضيفي إعلانًا بصورة أو نص، ثم اختاري موعد عرضه ونشره.</p>{canAdd ? <button className="button button-primary" type="button" onClick={openCreate}>إنشاء أول إعلان</button> : null}</section>}
+    <FormModal open={formOpen} title={editing ? "تعديل إعلان" : "إضافة إعلان"} description="المحتوى نص عادي. لا يضيف الإعلان حجزًا أو التزامًا تجاريًا، ولا يغير الخدمات أو الأسعار." onClose={() => setFormOpen(false)}><form className="platform-form admin-modal-form advertisement-form" onSubmit={save}><div className="platform-form-grid"><label className="field"><span>نوع الإعلان</span><select value={form.content_type} onChange={(event) => setForm({ ...form, content_type: event.target.value as AdvertisementInput["content_type"], title: event.target.value === "image" ? "" : form.title, body: event.target.value === "image" ? "" : form.body })}><option value="mixed">صورة ونص</option><option value="image">صورة فقط</option><option value="text">نص فقط</option></select></label><label className="field"><span>مكان الظهور</span><input value="الموقع الإلكتروني" readOnly/><small>القنوات الأخرى مؤجلة إلى اعتماد تطبيق مستقل.</small></label></div>{form.content_type !== "image" ? <><label className="field"><span>عنوان الإعلان</span><input maxLength={100} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required/></label><label className="field"><span>النص الظاهر</span><textarea maxLength={260} value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })}/></label></> : null}{form.content_type !== "text" ? <label className="field"><span>مسار الصورة أو رابط HTTPS</span><input type="text" maxLength={600} dir="ltr" value={form.image_url} onChange={(event) => setForm({ ...form, image_url: event.target.value })} placeholder="/demo-assets/services-hero.jpg" required/></label> : null}<div className="platform-form-grid"><label className="field"><span>نص الزر، اختياري</span><input maxLength={48} value={form.call_to_action_label} onChange={(event) => setForm({ ...form, call_to_action_label: event.target.value })}/></label><label className="field"><span>وجهة الزر</span><input type="text" maxLength={500} dir="ltr" value={form.target_url} onChange={(event) => setForm({ ...form, target_url: event.target.value })} placeholder="/services"/></label></div><div className="platform-form-grid"><label className="field"><span>ترتيب الإعلان</span><input type="number" min="0" max="32767" value={form.display_order} onChange={(event) => setForm({ ...form, display_order: Number(event.target.value) })}/></label><label className="field"><span>بداية العرض</span><input type="datetime-local" value={form.starts_at} onChange={(event) => setForm({ ...form, starts_at: event.target.value })}/></label><label className="field"><span>نهاية العرض</span><input type="datetime-local" value={form.ends_at} onChange={(event) => setForm({ ...form, ends_at: event.target.value })}/></label></div><div className="advertisement-form-switches"><label className="platform-check"><input type="checkbox" checked={form.is_published} onChange={(event) => setForm({ ...form, is_published: event.target.checked })}/> منشور للعرض</label><label className="platform-check"><input type="checkbox" checked={form.is_enabled} onChange={(event) => setForm({ ...form, is_enabled: event.target.checked })}/> مفعّل</label></div><p className="platform-muted">الإعلانات المخصصة للتطبيق لا تظهر على الموقع في الإصدار الحالي. تستخدم روابط HTTPS أو مسارات داخل الموقع فقط.</p>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button className="button button-primary" disabled={busy || (editing ? !canChange : !canAdd)}>{busy ? "جارٍ الحفظ…" : editing ? "حفظ التعديل" : "إضافة الإعلان"}</button><button type="button" className="button button-outline" disabled={busy} onClick={() => setFormOpen(false)}>إلغاء</button></div></form></FormModal>
+  </main>;
+}
+
+type StaffPresetKey = "full" | "general" | "customer_service" | "operations" | "content" | "finance" | "custom";
 
 const STAFF_PRESETS: Array<{ key: Exclude<StaffPresetKey, "custom">; title: string; description: string }> = [
   { key: "full", title: "موظف شامل", description: "كل صلاحيات وحدات الموظفين المتاحة، دون أدوات المالك." },
   { key: "general", title: "موظف عام", description: "عرض وإضافة وتعديل بيانات التشغيل دون حذف." },
   { key: "customer_service", title: "خدمة العملاء", description: "العمل على بيانات العملاء وطلبات الاستقدام والتأجير." },
   { key: "operations", title: "التشغيل والملفات", description: "الخدمات والعاملات والطلبات التشغيلية ذات الصلة." },
+  { key: "content", title: "محرر المحتوى", description: "إدارة إعلانات الموقع من دون التحكم بحسابات الموظفين أو هوية الشركة." },
   { key: "finance", title: "المحاسبة والمالية", description: "غير متاح: لا توجد صلاحيات مالية قابلة للإسناد حاليًا." },
 ];
 
@@ -553,8 +696,9 @@ function presetPermissions(key: Exclude<StaffPresetKey, "custom">, choices: Perm
     const [app, codename = ""] = item.code.split(".");
     const action = codename.split("_")[0];
     if (key === "full") return true;
-    if (key === "general") return action !== "delete";
+    if (key === "general") return app !== "cms" && action !== "delete";
     if (action === "delete") return false;
+    if (key === "content") return app === "cms";
     if (key === "customer_service") return ["customers", "recruitment", "rentals"].includes(app);
     return ["catalog", "workforce", "recruitment", "rentals"].includes(app);
   }).map((item) => item.code);
@@ -697,17 +841,29 @@ function Workspace({ path, onLogout, account, accountLoaded }: { path: string; o
   const correctBase = Boolean(staffAccount && (owner ? path.startsWith("/manager") : path.startsWith("/workspace")));
   const section = staffAccount ? path.slice(base.length) || "/" : "/";
   const ownerOnlySection = Boolean(staffAccount && !owner && (section === "/team" || section === "/branding"));
+  const sectionPermissions: Record<string, string> = {
+    "/recruitment": "recruitment.view_recruitmentrequest",
+    "/rentals": "rentals.view_rentalrequest",
+    "/services": "catalog.view_serviceoffering",
+    "/workforce": "workforce.view_workerprofile",
+    "/advertisements": "cms.view_websiteadvertisement",
+  };
+  const requiredPermission = sectionPermissions[section];
+  const forbiddenSection = Boolean(staffAccount && !owner && requiredPermission && !staffAccount.permissions.includes(requiredPermission));
   useEffect(() => { if (accountLoaded && !staffAccount) router.replace("/login"); }, [accountLoaded, router, staffAccount]);
   useEffect(() => { if (staffAccount && !correctBase) router.replace(owner ? "/manager" : "/workspace"); }, [staffAccount, correctBase, owner, router]);
   useEffect(() => { if (ownerOnlySection) router.replace("/workspace"); }, [ownerOnlySection, router]);
+  useEffect(() => { if (forbiddenSection) router.replace("/workspace"); }, [forbiddenSection, router]);
   if (!accountLoaded || !staffAccount) return <main className="dashboard-route-loading" role="status"><span className="loading-indicator"/>جار التحقق من صلاحية الدخول…</main>;
   if (!correctBase) return <main className="dashboard-route-loading" role="status"><span className="loading-indicator"/>جار فتح مساحة حسابك…</main>;
   if (ownerOnlySection) return <main className="page-container page-content"><PageHeading title="مساحة المدير فقط" text="هذه الإعدادات لا تظهر لحسابات الموظفين."/><Link className="button button-primary" href="/workspace">العودة إلى مساحة العمل</Link></main>;
+  if (forbiddenSection) return <main className="page-container page-content"><PageHeading title="لا تملك صلاحية هذا القسم" text="تمت إعادة توجيهك إلى الصفحة الرئيسية لمساحة العمل."/><Link className="button button-primary" href="/workspace">العودة إلى مساحة العمل</Link></main>;
   let content: React.ReactNode;
   if (section === "/team" && owner) content = <TeamPage/>;
   else if (section === "/branding" && owner) content = <BrandingPage/>;
   else if (section === "/services") content = <ServiceManagementPage account={staffAccount}/>;
   else if (section === "/workforce") content = <WorkforceManagementPage account={staffAccount}/>;
+  else if (section === "/advertisements") content = <AdvertisementManagementPage account={staffAccount}/>;
   else if (section === "/recruitment") content = <StaffRequests kind="recruitment" account={staffAccount}/>;
   else if (section === "/rentals") content = <StaffRequests kind="rentals" account={staffAccount}/>;
   else if (section === "/") content = <WorkspaceHome account={staffAccount} base={base}/>;

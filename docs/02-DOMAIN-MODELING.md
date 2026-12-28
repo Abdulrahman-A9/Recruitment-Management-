@@ -66,7 +66,7 @@ The core business domain is safe delivery of recruitment and workforce services.
 | Customer Support | Conversations, complaints, dispute case tracking and authorized escalation | Overriding operational facts or financial truth | FR-28–29, 56–57 |
 | Notifications | Delivery of authorized in-system updates and configured external notifications | Business transition decisions | FR-58 |
 | CMS & Site Management | Branding, published content, service offering/category configuration, presentation/filter visibility, hero and promotional carousel | Operational service logic, allocation eligibility, approved contractual terms | FR-01–03, 61–70 |
-| Reporting & Operations Views | Read-oriented executive metrics and operational worklists derived from authoritative records | Independent transactional truth or permission overrides | FR-18, 43, 47, 59–60 |
+| Reporting & Operations Views | Read-oriented executive metrics and permission-scoped staff worklists derived from authoritative records | Independent transactional truth, owner authority or permission overrides | FR-18, 43, 47, 59–60, 71 |
 
 Shared infrastructure (storage, external integration adapters, audit persistence) supports these contexts. It does not become a separate owner of their business decisions. Audit history records actions; each originating context remains responsible for valid transitions. Documents are logically owned by their relevant domain even if protected storage is shared.
 

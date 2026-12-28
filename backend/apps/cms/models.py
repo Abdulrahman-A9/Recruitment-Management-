@@ -1,6 +1,8 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 
 
 class CompanyBranding(models.Model):
@@ -48,3 +50,65 @@ class CompanyBranding(models.Model):
 
     def __str__(self) -> str:
         return self.company_name
+
+
+class WebsiteAdvertisement(models.Model):
+    """Owner-managed promotional content for the public website carousel."""
+
+    class ContentType(models.TextChoices):
+        IMAGE = "image", "Image"
+        TEXT = "text", "Text"
+        MIXED = "mixed", "Image and text"
+
+    class Channel(models.TextChoices):
+        WEB = "web", "Website"
+        BOTH = "both", "Website and future mobile"
+        MOBILE = "mobile", "Future mobile only"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=100, blank=True)
+    body = models.CharField(max_length=260, blank=True)
+    content_type = models.CharField(max_length=12, choices=ContentType.choices, default=ContentType.MIXED)
+    image_url = models.CharField(max_length=600, blank=True)
+    channel = models.CharField(max_length=12, choices=Channel.choices, default=Channel.WEB, db_index=True)
+    call_to_action_label = models.CharField(max_length=48, blank=True)
+    target_url = models.CharField(max_length=500, blank=True)
+    is_published = models.BooleanField(default=False, db_index=True)
+    is_enabled = models.BooleanField(default=True, db_index=True)
+    display_order = models.PositiveSmallIntegerField(default=0)
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="website_advertisement_changes",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("display_order", "created_at", "id")
+        indexes = [models.Index(fields=("is_published", "is_enabled", "channel", "display_order"), name="cms_ad_public_order")]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(starts_at__isnull=True) | Q(ends_at__isnull=True) | Q(ends_at__gt=F("starts_at")),
+                name="cms_ad_valid_schedule",
+            ),
+            models.CheckConstraint(
+                condition=(Q(call_to_action_label="", target_url="") | Q(call_to_action_label__gt="", target_url__gt="")),
+                name="cms_ad_cta_pair",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(content_type="image", image_url__gt="", title="", body="")
+                    | Q(content_type="text", title__gt="", image_url="")
+                    | Q(content_type="mixed", title__gt="", image_url__gt="")
+                ),
+                name="cms_ad_content_matches_type",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.title or f"Website advertisement {self.pk}"

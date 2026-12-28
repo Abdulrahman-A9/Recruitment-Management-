@@ -1,8 +1,9 @@
 import re
+from urllib.parse import urlsplit
 
 from rest_framework import serializers
 
-from apps.cms.models import CompanyBranding
+from apps.cms.models import CompanyBranding, WebsiteAdvertisement
 
 
 COLOR_FIELDS = {
@@ -90,3 +91,67 @@ class DashboardBrandingResponseSerializer(serializers.Serializer):
     company_name = serializers.CharField()
     brand_mark = serializers.CharField()
     colors = serializers.DictField(child=serializers.CharField())
+
+
+def _safe_content_url(value):
+    value = value.strip()
+    if not value:
+        return value
+    if value.startswith("//") or "\\" in value or any(ord(char) < 32 for char in value):
+        raise serializers.ValidationError("Use a same-site path or an HTTPS URL.")
+    parsed = urlsplit(value)
+    if parsed.scheme or parsed.netloc:
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise serializers.ValidationError("Only secure HTTPS content URLs are allowed.")
+        return value
+    if not value.startswith("/"):
+        raise serializers.ValidationError("Internal content URLs must start with one slash.")
+    return value
+
+
+class WebsiteAdvertisementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WebsiteAdvertisement
+        fields = (
+            "id", "title", "body", "content_type", "image_url", "channel", "call_to_action_label", "target_url",
+            "is_published", "is_enabled", "display_order", "starts_at", "ends_at", "created_at", "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate_image_url(self, value):
+        return _safe_content_url(value)
+
+    def validate_target_url(self, value):
+        return _safe_content_url(value)
+
+    def validate(self, attrs):
+        current = self.instance
+        channel = attrs.get("channel", getattr(current, "channel", WebsiteAdvertisement.Channel.WEB))
+        content_type = attrs.get("content_type", getattr(current, "content_type", WebsiteAdvertisement.ContentType.MIXED))
+        title = attrs.get("title", getattr(current, "title", ""))
+        body = attrs.get("body", getattr(current, "body", ""))
+        image_url = attrs.get("image_url", getattr(current, "image_url", ""))
+        cta_label = attrs.get("call_to_action_label", getattr(current, "call_to_action_label", ""))
+        target_url = attrs.get("target_url", getattr(current, "target_url", ""))
+        starts_at = attrs.get("starts_at", getattr(current, "starts_at", None))
+        ends_at = attrs.get("ends_at", getattr(current, "ends_at", None))
+
+        if channel != WebsiteAdvertisement.Channel.WEB:
+            raise serializers.ValidationError({"channel": "Only website publication is in the current release scope."})
+        if content_type == WebsiteAdvertisement.ContentType.IMAGE and (not image_url or title or body):
+            raise serializers.ValidationError("Image-only advertisements require an image and no text.")
+        if content_type == WebsiteAdvertisement.ContentType.TEXT and (not title or image_url):
+            raise serializers.ValidationError("Text advertisements require a title and no image.")
+        if content_type == WebsiteAdvertisement.ContentType.MIXED and (not title or not image_url):
+            raise serializers.ValidationError("Combined advertisements require a title and an image.")
+        if bool(cta_label) != bool(target_url):
+            raise serializers.ValidationError("A call-to-action label and its destination must be provided together.")
+        if starts_at and ends_at and ends_at <= starts_at:
+            raise serializers.ValidationError({"ends_at": "The end time must be later than the start time."})
+        return attrs
+
+
+class PublicWebsiteAdvertisementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WebsiteAdvertisement
+        fields = ("id", "title", "body", "content_type", "image_url", "call_to_action_label", "target_url", "display_order")

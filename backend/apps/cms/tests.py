@@ -1,7 +1,10 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.test import TestCase
+from django.utils import timezone
+from datetime import timedelta
 
-from apps.cms.models import CompanyBranding
+from apps.cms.models import CompanyBranding, WebsiteAdvertisement
 
 
 class CompanyBrandingApiTests(TestCase):
@@ -112,3 +115,125 @@ class CompanyBrandingApiTests(TestCase):
         self.assertEqual(unknown.status_code, 400)
         self.assertEqual(unknown_website.status_code, 400)
         self.assertEqual(CompanyBranding.objects.get(pk="company").primary_color, "#704A32")
+
+
+class WebsiteAdvertisementApiTests(TestCase):
+    public_url = "/api/v1/cms/advertisements"
+    staff_url = "/api/v1/cms/staff/advertisements"
+
+    def setUp(self):
+        User = get_user_model()
+        self.owner = User.objects.create_superuser(
+            username="advertisement-owner@example.invalid",
+            email="advertisement-owner@example.invalid",
+            password="A9-Private-Owner-Test-Password-753!",
+        )
+        self.staff = User.objects.create_user(
+            username="advertisement-staff@example.invalid",
+            email="advertisement-staff@example.invalid",
+            password="A9-Private-Staff-Test-Password-753!",
+            is_staff=True,
+        )
+        self.writer = User.objects.create_user(
+            username="advertisement-writer@example.invalid",
+            email="advertisement-writer@example.invalid",
+            password="A9-Private-Writer-Test-Password-753!",
+            is_staff=True,
+        )
+        self.writer.user_permissions.set(
+            Permission.objects.filter(
+                content_type__app_label="cms",
+                codename__in=("view_websiteadvertisement", "add_websiteadvertisement", "change_websiteadvertisement"),
+            )
+        )
+
+    @staticmethod
+    def payload(**overrides):
+        value = {
+            "title": "خدمة منزلية",
+            "body": "راجعي الخدمات المنشورة وقدمي طلبًا للمراجعة.",
+            "content_type": "mixed",
+            "image_url": "/demo-assets/services-hero.jpg",
+            "channel": "web",
+            "call_to_action_label": "استعراض الخدمات",
+            "target_url": "/services",
+            "is_published": True,
+            "is_enabled": True,
+            "display_order": 1,
+            "starts_at": None,
+            "ends_at": None,
+        }
+        return {**value, **overrides}
+
+    def create_advertisement(self, **overrides):
+        values = {
+            "title": "خدمة منزلية",
+            "body": "راجعي الخدمات المنشورة.",
+            "content_type": WebsiteAdvertisement.ContentType.MIXED,
+            "image_url": "/demo-assets/services-hero.jpg",
+            "channel": WebsiteAdvertisement.Channel.WEB,
+            "is_published": True,
+            "is_enabled": True,
+        }
+        values.update(overrides)
+        return WebsiteAdvertisement.objects.create(**values)
+
+    def test_public_projection_filters_channel_publication_enablement_and_schedule(self):
+        now = timezone.now()
+        visible = self.create_advertisement(display_order=2)
+        both_channel = self.create_advertisement(
+            title="قناة الويب والتوسع",
+            display_order=1,
+            channel=WebsiteAdvertisement.Channel.BOTH,
+        )
+        self.create_advertisement(title="مسودة", is_published=False)
+        self.create_advertisement(title="متوقف", is_enabled=False)
+        self.create_advertisement(title="مستقبلي", starts_at=now + timedelta(days=1))
+        self.create_advertisement(title="منتهي", ends_at=now - timedelta(seconds=1))
+        self.create_advertisement(title="قناة مستقبلية", channel=WebsiteAdvertisement.Channel.MOBILE)
+
+        response = self.client.get(self.public_url, HTTP_HOST="localhost")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.json()], [str(visible.pk)])
+        self.assertNotIn("is_published", response.json()[0])
+        self.assertNotIn("channel", response.json()[0])
+
+    def test_staff_permissions_and_owner_access_are_enforced_at_api(self):
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(self.staff_url, HTTP_HOST="localhost").status_code, 403)
+        self.assertEqual(
+            self.client.post(self.staff_url, data=self.payload(), content_type="application/json", HTTP_HOST="localhost").status_code,
+            403,
+        )
+
+        self.client.force_login(self.writer)
+        created = self.client.post(self.staff_url, data=self.payload(), content_type="application/json", HTTP_HOST="localhost")
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(self.client.get(self.staff_url, HTTP_HOST="localhost").status_code, 200)
+        updated = self.client.patch(
+            f"{self.staff_url}/{created.json()['id']}",
+            data={"body": "نص محدث"},
+            content_type="application/json",
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(updated.status_code, 200)
+
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(self.staff_url, HTTP_HOST="localhost").status_code, 200)
+
+    def test_unsafe_links_invalid_content_and_bad_schedule_are_rejected(self):
+        self.client.force_login(self.owner)
+        bad_payloads = (
+            self.payload(image_url="javascript:alert(1)"),
+            self.payload(target_url="//external.example"),
+            self.payload(target_url="http://external.example"),
+            self.payload(starts_at="2027-03-02T10:00:00Z", ends_at="2027-03-01T10:00:00Z"),
+            self.payload(content_type="image", title="عنوان", body="نص"),
+            self.payload(channel="both"),
+            self.payload(channel="mobile"),
+        )
+        for payload in bad_payloads:
+            response = self.client.post(self.staff_url, data=payload, content_type="application/json", HTTP_HOST="localhost")
+            self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(WebsiteAdvertisement.objects.count(), 0)

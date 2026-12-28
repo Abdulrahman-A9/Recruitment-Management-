@@ -171,6 +171,7 @@ export interface OwnerDashboardSummary {
   workforce: { total: number; published: number; draft: number };
   customers: { total: number };
   staff: { total: number; active: number; inactive: number };
+  advertisements: { total: number; published: number; visible_now: number };
   requests: {
     recruitment: DashboardRequestCounts;
     rental: DashboardRequestCounts;
@@ -186,6 +187,43 @@ export interface OwnerDashboardSummary {
     created_at: string;
   }>;
 }
+
+export interface StaffDashboardSummary {
+  as_of: string;
+  timezone: string;
+  metrics: {
+    catalog: OwnerDashboardSummary["catalog"] | null;
+    workforce: OwnerDashboardSummary["workforce"] | null;
+    customers: OwnerDashboardSummary["customers"] | null;
+    recruitment: DashboardRequestCounts | null;
+    rental: DashboardRequestCounts | null;
+      advertisements: OwnerDashboardSummary["advertisements"] | null;
+  };
+  daily_requests: Array<{ date: string; recruitment: number | null; rental: number | null; total: number }>;
+  recent_activity: OwnerDashboardSummary["recent_activity"];
+}
+
+export type PublicAdvertisement = Pick<ManagedAdvertisement, "id" | "title" | "body" | "content_type" | "image_url" | "call_to_action_label" | "target_url" | "display_order">;
+
+export interface ManagedAdvertisement {
+  id: string;
+  title: string;
+  body: string;
+  content_type: "image" | "text" | "mixed";
+  image_url: string;
+  channel: "web" | "both" | "mobile";
+  call_to_action_label: string;
+  target_url: string;
+  is_published: boolean;
+  is_enabled: boolean;
+  display_order: number;
+  starts_at: string | null;
+  ends_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AdvertisementInput = Omit<ManagedAdvertisement, "id" | "created_at" | "updated_at">;
 
 export class PlatformApiError extends Error {
   readonly status: number;
@@ -322,6 +360,13 @@ export const platformApi = {
   permissionChoices: () => request<PermissionChoice[]>("/staff/accounts/permissions"),
   staffAccountAudit: () => request<StaffPermissionAuditEvent[]>("/staff/accounts/audit"),
   ownerDashboard: () => request<OwnerDashboardSummary>("/reporting/owner-dashboard"),
+  staffDashboard: () => request<StaffDashboardSummary>("/reporting/staff-dashboard"),
+  advertisements: () => request<PublicAdvertisement[]>("/cms/advertisements"),
+  managedAdvertisements: () => request<ManagedAdvertisement[]>("/cms/staff/advertisements"),
+  createAdvertisement: (input: AdvertisementInput) =>
+    request<ManagedAdvertisement>("/cms/staff/advertisements", { method: "POST", body: JSON.stringify(input) }),
+  updateAdvertisement: (id: string, input: Partial<AdvertisementInput>) =>
+    request<ManagedAdvertisement>(`/cms/staff/advertisements/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   branding: () => request<WebsiteBranding>("/cms/branding"),
   dashboardBranding: () => request<DashboardBranding>("/cms/dashboard-branding"),
   ownerBranding: () => request<OwnerBranding>("/cms/owner/branding"),

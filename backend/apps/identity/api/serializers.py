@@ -94,6 +94,7 @@ class PermissionChoiceSerializer(serializers.ModelSerializer):
             "recruitment": "طلبات الاستقدام",
             "rentals": "طلبات التأجير",
             "workforce": "ملفات العاملات",
+            "cms": "المحتوى والإعلانات",
         }.get(obj.content_type.app_label, "عمليات الشركة")
 
     @extend_schema_field(serializers.CharField())
@@ -106,6 +107,7 @@ class PermissionChoiceSerializer(serializers.ModelSerializer):
             "rentalrequest": "طلبات التأجير",
             "rentalupdate": "تحديثات طلبات التأجير",
             "workerprofile": "ملفات العاملات",
+            "websiteadvertisement": "إعلانات الموقع",
         }
         actions = {"view": "عرض", "add": "إضافة", "change": "تعديل", "delete": "حذف"}
         action, _, target = obj.codename.partition("_")

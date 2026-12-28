@@ -226,8 +226,8 @@ Use one lightweight implementation progress record (`docs/IMPLEMENTATION-STATUS.
 | 05 Contracts & Operations | Not started |
 | 06 Finance & Payments | Not started |
 | 07 Customer Website | In progress (connected customer catalog/request/account subset; full web scope not passed) |
-| 08 Management Portal | In progress (owner/staff dashboard slice only; full phase gate not passed) |
-| 09 CMS & Branding | In progress (dashboard identity/palette subset only; full CMS phase gate not passed) |
+| 08 Management Portal | In progress (owner overview, permission-scoped staff dashboard and record management slices; full phase gate not passed) |
+| 09 CMS & Branding | In progress (separate palettes, service records and website-advertisement management subset; full CMS phase gate not passed) |
 | 10 Quality Assurance | In progress (partial automated and browser checks; full acceptance/security/accessibility gates not passed) |
 | 11 Production & Delivery | Not started |
 
@@ -305,8 +305,8 @@ Do not weaken a release gate to meet an informal deadline. Fix the issue or obta
 All seven planning documents have defined roles, and root `AGENTS.md` governs coding-agent work. The owner has authorized a Python backend, a Neon development database, connecting the web prototype to APIs, and incremental work on the staff/owner portal and public-site branding. Phase 01 remains in progress and has not passed its completion gate. The slices below add evidence to Phases 08–09 but do not complete them.
 
 1. Continue the existing foundation work and keep the Phase 01 gate open until its criteria and evidence pass.
-2. Owner/staff route and API separation, responsive dashboard shell, owner identity/dashboard palette, owner reporting and record-first management screens remain implemented narrow slices.
-3. The latest owner-authorized increment separates the public website palette from the portal palette, adds a public header/footer using the shared site palette, localizes assignable staff permissions, adds UI-only role bundles based on current server permissions, keeps finance unavailable without actual finance permissions, and adds owner-only staff-account audit reads. The existing owner reporting response now has an explicit OpenAPI contract. See `IMPLEMENTATION-STATUS.md` for exact migrations and checks.
+2. Owner/staff route and API separation, responsive dashboard shell, independent palettes, owner reporting, permission-scoped staff reporting and record-first management screens are implemented as narrow slices.
+3. The latest owner-authorized increment adds current website-channel advertisements with bounded content, publication/scheduling filters, Arabic ad permissions, an owner/content-staff management page, a public homepage carousel and synthetic development showcase records. It retains web-only publication, no media upload or mobile publication, and no contracts, payment or allocation facts. See `IMPLEMENTATION-STATUS.md` for exact migrations and checks.
 4. These slices do not add full content management, private worker identity/document workflows, company finance, real payment, contracts, handover, physical return, readiness or resolved legal/government processes. Production release and real customer data remain gated.
 
 This document records the approved current web-only scope and release sequence plus a proposed implementation plan. It is not completed implementation, tests, repository setup, production deployment, regulatory approval or client acceptance. No calendar timetable, fixed duration, or mobile development phase is included.

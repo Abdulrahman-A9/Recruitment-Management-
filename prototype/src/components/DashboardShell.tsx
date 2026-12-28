@@ -25,7 +25,7 @@ export function useDashboardBranding() {
   return useContext(BrandingContext);
 }
 
-type NavItem = { href: string; title: string; icon: "home" | "recruitment" | "rentals" | "services" | "workers" | "team" | "branding"; permission?: string };
+type NavItem = { href: string; title: string; icon: "home" | "recruitment" | "rentals" | "services" | "workers" | "team" | "branding" | "ads"; permission?: string };
 
 function Icon({ name }: { name: NavItem["icon"] | "menu" | "search" | "user" | "close" }) {
   const paths: Record<typeof name, ReactNode> = {
@@ -36,6 +36,7 @@ function Icon({ name }: { name: NavItem["icon"] | "menu" | "search" | "user" | "
     workers: <><path d="M16 20v-1.5a4.5 4.5 0 0 0-4.5-4.5h-3A4.5 4.5 0 0 0 4 18.5V20"/><circle cx="10" cy="7" r="4"/><path d="M20 20v-1.5a4 4 0 0 0-3-3.87M16 3.3a4 4 0 0 1 0 7.4"/></>,
     team: <><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.7"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0m.5-5a5 5 0 0 1 6 5"/></>,
     branding: <><path d="M12 3a9 9 0 1 0 0 18h1.2a2.2 2.2 0 0 0 1.6-3.7 1.1 1.1 0 0 1 .8-1.9H17a4 4 0 0 0 4-4C21 6.8 17 3 12 3Z"/><circle cx="7.5" cy="10" r=".9"/><circle cx="11" cy="7.5" r=".9"/><circle cx="15.5" cy="8.5" r=".9"/></>,
+    ads: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h5m-5-4h10m-10-3h7"/><path d="m17 14 2 2"/></>,
     menu: <><path d="M4 6h16M4 12h16M4 18h16"/></>,
     close: <><path d="m6 6 12 12M18 6 6 18"/></>,
     search: <><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></>,
@@ -51,6 +52,7 @@ function navigationFor(account: PlatformUser, base: string): NavItem[] {
     { href: `${base}/rentals`, title: "طلبات التأجير", icon: "rentals", permission: "rentals.view_rentalrequest" },
     { href: `${base}/services`, title: "الخدمات", icon: "services", permission: "catalog.view_serviceoffering" },
     { href: `${base}/workforce`, title: "ملفات العاملات", icon: "workers", permission: "workforce.view_workerprofile" },
+    { href: `${base}/advertisements`, title: "إعلانات الموقع", icon: "ads", permission: "cms.view_websiteadvertisement" },
   ];
   if (account.role === "owner") {
     all.push({ href: `${base}/team`, title: "حسابات الموظفين", icon: "team" });

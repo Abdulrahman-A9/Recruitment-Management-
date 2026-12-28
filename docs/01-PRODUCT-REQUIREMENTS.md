@@ -185,6 +185,7 @@ The actual spreadsheet format, column mapping, unique identifiers and duplicate/
 | FR-68 | Show only published, enabled advertisements inside their scheduled display period on the current website. Expired or future advertisements must not appear, including when cached content is involved. Any future mobile display requires separate scope approval. |
 | FR-69 | Support automatic carousel rotation and manual navigation, with appropriate motion controls. Validate publication dates, uploaded media and destination links; prevent arbitrary script injection and unsafe content. |
 | FR-70 | Apply appropriate published changes to the current website without modifying core business code. Keep content/API contracts reusable for a future approved mobile client. Record authorized content changes and preserve a consistent design; arbitrary page-building and executable customization are out of scope. |
+| FR-71 | Give each employee a data-derived home dashboard with counts, recent request activity and direct work links only for modules whose view permission is granted. Do not expose owner account, branding, audit or financial controls through staff metrics; recent activity must omit customer contact details and notes. |
 
 The reference visual identity is off-white, beige and brown with Arabic RTL layouts. It is a configurable starting theme, not a fixed identity for every company.
 
@@ -290,6 +291,7 @@ These are testable product-level scenarios, not claims that tests have been exec
 | AC-27 | A manager or employee uses the dashboard shell on desktop and mobile. | The persistent header shows the Riyadh-local day/date/time and authenticated account; search reveals only pages available to that role; the sidebar remains usable at supported viewport widths. | FR-50, NFR-07 |
 | AC-28 | The owner creates or edits an employee using a preset and then reviews the team page. | Presets are built only from server-returned assignable permissions; employee-facing descriptions are Arabic and omit technical permission codes; manual edits are identified as custom; the finance preset is disabled unless real finance permissions exist; account, permission and status changes appear in an owner-only audit feed. | FR-49–50, NFR-01, NFR-07 |
 | AC-29 | A customer opens any connected public page on desktop or mobile. | The shared public header and footer render with working in-scope navigation; the selected website palette controls the public shell and shared page colors without changing the staff portal palette. | FR-50, FR-61–62, NFR-07 |
+| AC-30 | Employees open the staff home and directly request sections and dashboard data. | Counts and recent activity match only modules with granted view permissions; restricted modules return null/are omitted; customer PII and notes are absent; owner, customer and anonymous accounts are denied the staff dashboard; direct navigation to an unpermitted staff section returns to the staff home. | FR-49, FR-60, FR-71, NFR-01, NFR-07 |
 
 ## 8. Scope exclusions and unresolved decisions
 
@@ -329,6 +331,6 @@ Before marking this document approved:
 
 `design-references/` contains visual references only. It does not define required screens, fields, prices, policies, metrics or operational workflows; this PRD and other approved project decisions remain the functional source of truth.
 
-**Approved dashboard slice (2026-12-27):** FR-49, FR-50 and FR-61 are clarified in this document and AC-25–27 are added. The authorized slice covers owner/staff portal separation and dashboard identity/palette. It does not complete the full employee operations portal or the full website CMS. See document 06 for its four sequential gates and `IMPLEMENTATION-STATUS.md` for evidence.
+**Approved dashboard and website content slice (2026-12-29):** FR-49, FR-50, FR-61 and FR-71 are clarified, and AC-25–30 cover portal separation, branding, public shell and permission-scoped staff metrics. The authorized content subset adds website advertisements and a read-only promotional carousel under FR-66–70. This does not complete the full employee operations portal or CMS; upload, preview/review workflow and mobile publishing remain outside the current slice. See document 06 and `IMPLEMENTATION-STATUS.md` for evidence and phase gates.
 
 **Next:** continue the owner-authorized backend foundation in `backend/`, recording evidence in `IMPLEMENTATION-STATUS.md`. The approved dashboard slice is implemented; Phase 01 and full Phase 08/09 gates remain unpassed. This PRD remains the functional source of truth; only explicitly approved decisions are binding, and unresolved business/regulatory requirements remain gated.
