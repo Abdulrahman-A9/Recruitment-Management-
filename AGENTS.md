@@ -18,6 +18,8 @@ Preserve `INV-01`–`INV-09`. Keep booking, contract, payment, delivery, actual 
 
 Enforce backend authentication, least privilege and object authorization. Minimize sensitive data; keep secrets, private records and raw codes out of logs, prompts, fixtures and public responses. Use synthetic data. No production systems, real personal data or live services without explicit authorization. Fail closed on unknown facts or permissions.
 
+Internal employee tickets are a separate Support workflow. They do not transfer access to customer, worker, contract, payment or other module records. Only the requester, current assignee and owner may read a ticket; owner-only reassignment and demo attachment removal remain server-enforced. Demo attachments are limited to synthetic PDF/PNG/JPEG files, 5 MiB each, stored privately in the development database, and downloaded through participant authorization. Do not enable them for real records or production without an approved storage, scanning, retention and deletion policy.
+
 Keep changes small and within scope. Inspect actual scripts. Cover positive, negative, permission, retry, failure and concurrency cases. Use real PostgreSQL for lock, constraint and race acceptance; SQLite is insufficient. Report only checks run. Synchronize approved changes across requirements, invariants, decisions, APIs and document 06.
 
 Treat `design-references/` images as visual inspiration only. Do not infer requirements, fields, prices, policies, workflows, data or screen complexity; do not reproduce them exactly. Approved documentation is the functional source of truth.

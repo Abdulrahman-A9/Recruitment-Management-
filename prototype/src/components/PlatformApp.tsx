@@ -9,6 +9,7 @@ import type { DashboardBranding } from "@/components/DashboardShell";
 import { DASHBOARD_COLOR_LABELS, DEFAULT_WEBSITE_COLORS, WEBSITE_COLOR_LABELS } from "@/types/dashboard-branding";
 import type { WebsiteColors } from "@/types/dashboard-branding";
 import { Icon } from "@/components/ui";
+import { StaffSupportPage } from "@/components/StaffSupportPage";
 import {
   backendEnabled,
   PlatformApiError,
@@ -864,6 +865,7 @@ function Workspace({ path, onLogout, account, accountLoaded }: { path: string; o
   else if (section === "/services") content = <ServiceManagementPage account={staffAccount}/>;
   else if (section === "/workforce") content = <WorkforceManagementPage account={staffAccount}/>;
   else if (section === "/advertisements") content = <AdvertisementManagementPage account={staffAccount}/>;
+  else if (section === "/support") content = <StaffSupportPage account={staffAccount}/>;
   else if (section === "/recruitment") content = <StaffRequests kind="recruitment" account={staffAccount}/>;
   else if (section === "/rentals") content = <StaffRequests kind="rentals" account={staffAccount}/>;
   else if (section === "/") content = <WorkspaceHome account={staffAccount} base={base}/>;

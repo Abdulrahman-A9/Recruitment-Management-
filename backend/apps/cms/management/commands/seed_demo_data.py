@@ -16,6 +16,7 @@ from apps.cms.models import WebsiteAdvertisement
 from apps.customers.models import CustomerProfile
 from apps.recruitment.models import RecruitmentRequest, RecruitmentUpdate
 from apps.rentals.models import RentalRequest, RentalRequestUpdate
+from apps.support.models import StaffTicket, StaffTicketEvent, StaffTicketMessage
 from apps.workforce.models import WorkerProfile, WorkerSkill
 
 
@@ -67,12 +68,13 @@ class Command(BaseCommand):
             rental_service,
             workers,
         )
+        ticket_count = self._ensure_staff_tickets(staff_users)
 
         self.stdout.write(self.style.SUCCESS("Synthetic development showcase data is ready."))
         self.stdout.write(
             f"Customers: {len(customer_users)} · staff accounts: {len(staff_users)} · workers: {len(workers)} · "
             f"services: 2 · advertisements: {len(advertisements)} · recruitment requests: {recruitment_count} · "
-            f"rental requests: {rental_count}"
+            f"rental requests: {rental_count} · internal tickets: {ticket_count}"
         )
         if credentials:
             self.stdout.write(self.style.WARNING("New development-only login credentials (shown once):"))
@@ -201,6 +203,46 @@ class Command(BaseCommand):
             },
         )
         return recruitment, rental
+
+    def _ensure_staff_tickets(self, staff_users):
+        requester, assignee = staff_users
+        ticket_key = deterministic_id("staff-ticket-idempotency", "demo-advertisement-review")
+        ticket, created = StaffTicket.objects.get_or_create(
+            requester=requester,
+            idempotency_key=ticket_key,
+            defaults={
+                "id": deterministic_id("staff-ticket", "demo-advertisement-review"),
+                "assignee": assignee,
+                "category": StaffTicket.Category.INFORMATION,
+                "subject": "مراجعة محتوى إعلان تجريبي",
+                "status": StaffTicket.Status.OPEN,
+                "request_fingerprint": fingerprint({
+                    "scenario": "synthetic-ad-review",
+                    "assignee": assignee.pk,
+                    "subject": "مراجعة محتوى إعلان تجريبي",
+                }),
+            },
+        )
+        if created:
+            StaffTicketEvent.objects.create(ticket=ticket, actor=requester, kind=StaffTicketEvent.Kind.CREATED)
+        messages = (
+            (requester, deterministic_id("staff-ticket-message-key", "demo-ad-review-question"),
+             "هل يمكنك مراجعة نص الإعلان التجريبي قبل عرضه في الموقع المحلي؟ لا يتضمن هذا الطلب بيانات حقيقية."),
+            (assignee, deterministic_id("staff-ticket-message-key", "demo-ad-review-answer"),
+             "راجعت النص التجريبي، ويمكن عرضه في بيئة الاختبار بعد اعتماد المالك."),
+        )
+        for author, key, body in messages:
+            StaffTicketMessage.objects.get_or_create(
+                ticket=ticket,
+                author=author,
+                idempotency_key=key,
+                defaults={
+                    "id": deterministic_id("staff-ticket-message", str(key)),
+                    "body": body,
+                    "request_fingerprint": fingerprint({"body": body}),
+                },
+            )
+        return StaffTicket.objects.filter(requester=requester, idempotency_key=ticket_key).count()
 
     def _ensure_skills(self):
         names = ("تنظيف المنزل", "غسيل وكي الملابس", "إعداد وجبات بسيطة", "رعاية الأطفال", "تنظيم المنزل", "رعاية كبار السن")

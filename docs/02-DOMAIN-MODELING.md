@@ -63,7 +63,7 @@ The core business domain is safe delivery of recruitment and workforce services.
 | Handover & Return | Actual handover/return evidence, claims, challenges, staff verification, movement history | Pricing, contract changes, arbitrary release of readiness restrictions | FR-22–29 |
 | Contracts | Contract terms, approved snapshots, amendments, official contractual references and protected agreement records | Actual custody, financial settlement, availability | FR-30–35 |
 | Payments & Finance | Amounts due, verified payment outcomes, refunds, expenses, settlement and financial reporting inputs | Physical transfer, allocation, contract approval | FR-36–43 |
-| Customer Support | Conversations, complaints, dispute case tracking and authorized escalation | Overriding operational facts or financial truth | FR-28–29, 56–57 |
+| Customer Support | Customer cases, complaints, disputes and authorized escalation; a separate internal staff-ticket workflow | Overriding operational facts or financial truth; granting access to an underlying record by ticket participation | FR-28–29, 56–57 |
 | Notifications | Delivery of authorized in-system updates and configured external notifications | Business transition decisions | FR-58 |
 | CMS & Site Management | Branding, published content, service offering/category configuration, presentation/filter visibility, hero and promotional carousel | Operational service logic, allocation eligibility, approved contractual terms | FR-01–03, 61–70 |
 | Reporting & Operations Views | Read-oriented executive metrics and permission-scoped staff worklists derived from authoritative records | Independent transactional truth, owner authority or permission overrides | FR-18, 43, 47, 59–60, 71 |
@@ -92,7 +92,7 @@ These are logical business objects, not mandatory tables or separate aggregates 
 | Handover & Return | Handover receipt, return claim, verification attempt, return receipt | Observed/recorded timestamps, challenge reference, verification result |
 | Contracts | Contract, approved version/snapshot, amendment | Approved terms, parties, commercial values, approval evidence |
 | Payments & Finance | Financial obligation, payment attempt/transaction, refund, operational expense | Money with currency, provider reference, verified outcome |
-| Customer Support | Support case, message, dispute record | Related business reference, visibility, escalation status |
+| Customer Support | Customer support case/message/dispute; internal staff ticket/message/attachment metadata | Customer-case linkage and visibility; staff-ticket requester, current assignee, category, status and conversation; no copied customer/worker/contract/finance authority |
 | Notifications | Notification record / delivery outcome | Recipient, authorized payload, delivery state |
 | CMS | Company settings, service offering, category, page section, hero configuration, advertisement | Branding, publication schedule, channel, ordering, display rules |
 | Reporting | Operational and financial read models | Date range, metric definitions and filters |
@@ -386,6 +386,14 @@ Account identity, staff permission and ownership of the requested record are ind
 
 Revenue, outstanding obligations, expenses, refunds and estimated profit have separate definitions; reporting must state the calculation and limitations, not imply audited accounting. Official references belong to the relevant business record; external adapters convey verified facts but do not decide rental readiness. Direct collection or internal contract issuance must not bypass mandatory official processes. Unsupported government integrations remain deferred; approved manual references may be used only where lawful. The underlying rules for penalties, refunds, invoicing, taxes, contracting and identity remain open pending verification.
 
+### 10.5 Internal staff tickets (approved web-demo slice)
+
+An internal ticket is a private conversation between an active employee requester and its current employee assignee. It is distinct from a customer support case and is not a record-access grant: participation does not reveal the related customer's, worker's, contract's, or finance record. The requester and current assignee may read and reply; the owner may review all tickets and alone may reassign or remove stored attachment contents. Staff status changes require an expected current status; only a current assignee or owner may set staff workflow states. A requester reply reopens a resolved ticket. External notification delivery is not included while OPEN-10 remains unresolved.
+
+The approved demo attachment slice permits signature-checked PDF, PNG and JPEG files up to 5 MiB. Bytes are private, excluded from message JSON and downloaded only through participant authorization. The owner can clear stored bytes while retaining a deletion audit event. Use synthetic data only. Malware scanning, production sensitive files, retention, legal holds, access-log retention and broader deletion rules remain gated by OPEN-07; this demo behavior is not a production file policy.
+
+**Acceptance/concurrency scenarios:** AC-31–32 in document 01 are authoritative. Verify participant and owner scope through direct API calls; same-key retry versus changed-payload conflict; owner-only reassignment/removal; signature/size rejection; a removed file returning gone without bytes; and two concurrent PostgreSQL status updates from the same expected state yielding exactly one successful transition. SQLite does not establish the locking guarantee.
+
 ## 11. Open decisions and implementation gates
 
 The PRD remains the authoritative list. No policy value, legal permission, integration access or vendor-specific behavior is assumed here.
@@ -398,7 +406,7 @@ The PRD remains the authoritative list. No policy value, legal permission, integ
 | OPEN-04 | Official contracts, temporary work notifications, identity/approval mechanisms, payment routes and access | Activation of affected services |
 | OPEN-05 | Approved: no new firm commitment relying on unverified physical return; preserve and risk-flag existing future reservation, block conflicting handover. Still open: temporary holds, capacity scope, code expiry/attempt/reissue and authorized exception resolution. | Finalize only the unresolved scheduling/return details before activating them |
 | OPEN-06 | Actual Excel sample, matching keys, updates/partial imports, initial live assignments | Production data import |
-| OPEN-07 | Authentication, roles, sensitive data collection and retention | Real data and access controls |
+| OPEN-07 | Customer email/password and owner-managed staff permissions are approved for the web foundation; a bounded synthetic-only staff-ticket file mode is also approved for the demo. MFA, real sensitive fields/files, production storage/scanning, retention, access-log policy, legal holds and deletion remain unresolved. | Real data and access controls |
 | OPEN-08 | Pricing adjustments, taxes, invoices, refund/settlement and reporting definitions | Finance workflows |
 | OPEN-09 | Workload, performance, reliability, recovery and hosting requirements | Production design/acceptance |
 | OPEN-10 | Resolved: web-only base contract; mobile is future scope by separate approval. Open: notification channels/providers and push decisions. | Notification integrations or any future mobile scope change |

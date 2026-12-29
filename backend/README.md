@@ -29,10 +29,13 @@ python manage.py runserver
 - `GET /api/v1/workforce/workers?service_id=…&starts_at=…&ends_at=…` — service/period-scoped advisory profile results, never unconditional availability.
 - `/api/v1/catalog/staff/services*` and `/api/v1/workforce/staff/workers*` — permission-gated public content/profile maintenance.
 - `/api/v1/recruitment/*` and `/api/v1/rentals/*` — customer and staff request creation, listing, and customer-visible/internal progress updates.
+- `/api/v1/support/staff/*` — active-employee ticket list/create/detail/reply/status actions and colleague names. Ticket detail is limited to the requester, current assignee and owner; only the owner can reassign. Private attachment downloads re-check participant scope; removal clears stored contents and records an event.
 - `/api/v1/docs` — generated OpenAPI documentation for implemented routes.
 - `/admin/` — Django administration for explicitly created superusers.
 
 Request endpoints store **requests for review**, not confirmed bookings, contracts, payments, worker assignments, handovers or returns. The public worker response is advisory because authoritative assignment/readiness records are not implemented.
+
+Internal employee tickets are not customer support cases and do not grant access to the customer, worker, contract or finance record mentioned in a ticket. `STAFF_TICKET_ATTACHMENTS_ENABLED` defaults to `false`; the approved development/demo mode permits only signature-checked PDF/PNG/JPEG uploads up to 5 MiB, stores bytes in PostgreSQL, excludes bytes from JSON, and serves them through private authenticated downloads. Use synthetic content only. There is no malware scanning, retention schedule or production-file policy; do not enable these uploads for real sensitive data until OPEN-07 is resolved.
 
 ## First owner account
 
@@ -54,4 +57,4 @@ For the Vercel `prototype/` project, set `NEXT_PUBLIC_BACKEND_ENABLED=true` and 
 
 As of 2026-12-28, the API is deployed as a Render Free web service at `https://recruitment-management-y8d7.onrender.com`. It uses the existing Neon Free project `recruitment-management-dev`, branch `backend-development`, database `neondb`, and the restricted `recruitment_app` runtime role. The API live/readiness checks and service catalog endpoint returned HTTP 200. The branch is development-only and contains synthetic data; it is not approved for customer or worker personal data.
 
-The Render service is in Oregon while Neon is in Frankfurt. This cross-region setup works, but adds latency and uses the Neon project's included network-transfer quota. Render and Neon are currently on Free plans; quotas apply and free services may suspend or become unavailable when limits are reached. No additional paid Render or Neon resources were created. Vercel is connected through its same-origin `/backend-api/` rewrite; health, readiness, catalog and a synthetic owner login smoke test have previously passed. The newly committed manager workspace and reporting endpoint still need a post-deploy smoke test. The development database currently has no published services or worker profiles.
+The Render service is in Oregon while Neon is in Frankfurt. This cross-region setup works, but adds latency and uses the Neon project's included network-transfer quota. Render and Neon are currently on Free plans; quotas apply and free services may suspend or become unavailable when limits are reached. No additional paid Render or Neon resources were created for the staff-ticket slice. Vercel is connected through its same-origin `/backend-api/` rewrite; health, readiness, catalog and a synthetic owner login smoke test have previously passed. Verify staff-ticket routes and the portal after their migration and deployment before claiming this slice is live.

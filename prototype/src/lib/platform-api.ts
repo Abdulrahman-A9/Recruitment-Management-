@@ -156,6 +156,58 @@ export interface StaffCustomer {
   phone: string;
 }
 
+export type StaffTicketStatus = "open" | "in_progress" | "waiting_requester" | "resolved";
+export type StaffTicketCategory = "information" | "document" | "operations" | "other";
+
+export interface StaffTicketAttachment {
+  id: string;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+  created_at: string;
+  is_deleted: boolean;
+}
+
+export interface StaffTicketMessage {
+  id: string;
+  author_id: number;
+  author_name: string;
+  body: string;
+  created_at: string;
+  attachments: StaffTicketAttachment[];
+}
+
+export interface StaffTicket {
+  id: string;
+  requester_id: number;
+  requester_name: string;
+  assignee_id: number;
+  assignee_name: string;
+  category: StaffTicketCategory;
+  category_label: string;
+  subject: string;
+  status: StaffTicketStatus;
+  status_label: string;
+  created_at: string;
+  updated_at: string;
+  messages?: StaffTicketMessage[];
+}
+
+export interface StaffTicketConfig {
+  attachments_enabled: boolean;
+  attachment_max_bytes: number;
+  attachment_allowed_types: string[];
+}
+
+export interface StaffTicketPage extends ApiPage<StaffTicket> {
+  status_counts: Record<StaffTicketStatus, number>;
+}
+
+export interface StaffColleague {
+  id: number;
+  full_name: string;
+}
+
 export interface DashboardRequestCounts {
   total: number;
   submitted: number;
@@ -289,7 +341,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (cached && cached.expiresAt > Date.now()) return cached.value as T;
   if (!cacheable) readCache.clear();
   const headers = new Headers(init.headers);
-  if (init.body) headers.set("Content-Type", "application/json");
+  if (typeof init.body === "string") headers.set("Content-Type", "application/json");
   if (!(["GET", "HEAD", "OPTIONS"].includes(method))) headers.set("X-CSRFToken", await csrfToken());
   const value = await parseResponse<T>(await fetch(`/backend-api${path}`, {
     ...init,
@@ -402,4 +454,49 @@ export const platformApi = {
       headers: { "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify(input),
     }),
+  staffTicketConfig: () => request<StaffTicketConfig>("/support/staff/config"),
+  staffTicketColleagues: () => request<StaffColleague[]>("/support/staff/colleagues"),
+  staffTickets: (scope: "all" | "assigned" | "created", input: { status?: StaffTicketStatus; q?: string; page?: number } = {}) => {
+    const params = new URLSearchParams({ scope, page_size: "50" });
+    if (input.status) params.set("status", input.status);
+    if (input.q?.trim()) params.set("q", input.q.trim());
+    if (input.page && input.page > 1) params.set("page", String(input.page));
+    return request<StaffTicketPage>(`/support/staff/tickets?${params.toString()}`);
+  },
+  staffTicket: (id: string) => request<StaffTicket>(`/support/staff/tickets/${encodeURIComponent(id)}`),
+  createStaffTicket: (input: { assignee_id: number; category: StaffTicketCategory; subject: string; body: string }, attachment?: File | null, idempotencyKey = crypto.randomUUID()) => {
+    const form = new FormData();
+    form.set("assignee_id", String(input.assignee_id));
+    form.set("category", input.category);
+    form.set("subject", input.subject);
+    form.set("body", input.body);
+    if (attachment) form.set("attachment", attachment);
+    return request<StaffTicket>("/support/staff/tickets", {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: form,
+    });
+  },
+  replyToStaffTicket: (id: string, body: string, attachment?: File | null, idempotencyKey = crypto.randomUUID()) => {
+    const form = new FormData();
+    form.set("body", body);
+    if (attachment) form.set("attachment", attachment);
+    return request<StaffTicket>(`/support/staff/tickets/${encodeURIComponent(id)}/messages`, {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: form,
+    });
+  },
+  updateStaffTicket: (id: string, input: { expected_status: StaffTicketStatus; status?: StaffTicketStatus; assignee_id?: number }) =>
+    request<StaffTicket>(`/support/staff/tickets/${encodeURIComponent(id)}/manage`, { method: "PATCH", body: JSON.stringify(input) }),
+  downloadStaffTicketAttachment: async (id: string) => {
+    const response = await fetch(`/backend-api/support/staff/attachments/${encodeURIComponent(id)}`, { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new PlatformApiError(response.status, body, "تعذر تنزيل المرفق. تحقق من صلاحية الوصول.");
+    }
+    return response.blob();
+  },
+  removeStaffTicketAttachment: (id: string) =>
+    request<void>(`/support/staff/attachments/${encodeURIComponent(id)}/remove`, { method: "DELETE" }),
 };

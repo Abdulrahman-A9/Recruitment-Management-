@@ -1,8 +1,10 @@
 # AN Web Prototype and Backend Mode
 
-This Next.js web application has two modes. With `NEXT_PUBLIC_BACKEND_ENABLED=false` (the default), it runs the existing local demonstration using fictional browser data. With backend mode enabled, it uses the Python API for customer accounts, public service/profile reads, customer request submission/tracking, and the implemented staff workspace. See `../docs/IMPLEMENTATION-STATUS.md` for implemented and missing modules.
+This Next.js web application has two modes. With `NEXT_PUBLIC_BACKEND_ENABLED=false` (the default), it runs the existing local demonstration using fictional browser data. With backend mode enabled, it uses the Python API for customer accounts, public service/profile reads, customer request submission/tracking, and the implemented staff workspace, including internal staff tickets. See `../docs/IMPLEMENTATION-STATUS.md` for implemented and missing modules.
 
 The backend mode does not implement a real payment, contract, confirmed booking, worker assignment, delivery, physical return, readiness decision or unconditional availability. It must not be presented as production-ready for those workflows.
+
+Staff tickets are private employee-to-employee conversations. The UI does not reveal customer, worker, contract or finance records through participation. Attachment controls appear only when the authenticated API feature flag is enabled; the limited demo mode accepts PDF/PNG/JPEG up to 5 MiB and requires synthetic files only. No external notifications are sent.
 
 ## Local setup
 

@@ -13,6 +13,7 @@ env = environ.Env(
     DJANGO_ALLOWED_HOSTS=(list, []),
     CORS_ALLOWED_ORIGINS=(list, []),
     CSRF_TRUSTED_ORIGINS=(list, []),
+    STAFF_TICKET_ATTACHMENTS_ENABLED=(bool, False),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -45,6 +46,7 @@ INSTALLED_APPS = [
     "apps.workforce.apps.WorkforceConfig",
     "apps.recruitment.apps.RecruitmentConfig",
     "apps.rentals.apps.RentalsConfig",
+    "apps.support.apps.SupportConfig",
     "apps.reporting.apps.ReportingConfig",
 ]
 
@@ -136,8 +138,15 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "ServiceKindEnum": "apps.catalog.models.ServiceOffering.Kind",
         "RequestStatusEnum": "apps.recruitment.models.RecruitmentRequest.Status",
+        "StaffTicketStatusEnum": "apps.support.models.StaffTicket.Status",
     },
 }
+
+# Ticket attachments are off by default. The demo deployment enables them only
+# after the owner-approved, participant-only development policy is configured.
+STAFF_TICKET_ATTACHMENTS_ENABLED = env("STAFF_TICKET_ATTACHMENTS_ENABLED")
+STAFF_TICKET_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024
+STAFF_TICKET_ATTACHMENT_ALLOWED_TYPES = ("application/pdf", "image/png", "image/jpeg")
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"

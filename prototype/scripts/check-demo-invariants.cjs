@@ -440,6 +440,8 @@ else global.window = previousWindow;
 const stylesheet = fs.readFileSync(path.resolve(__dirname, "../src/app/globals.css"), "utf8");
 const platformAppSource = fs.readFileSync(path.resolve(__dirname, "../src/components/PlatformApp.tsx"), "utf8");
 const dashboardShellSource = fs.readFileSync(path.resolve(__dirname, "../src/components/DashboardShell.tsx"), "utf8");
+const staffSupportSource = fs.readFileSync(path.resolve(__dirname, "../src/components/StaffSupportPage.tsx"), "utf8");
+const platformApiSource = fs.readFileSync(path.resolve(__dirname, "../src/lib/platform-api.ts"), "utf8");
 const cssRule = (selector) => {
   const start = stylesheet.indexOf(selector);
   assert.notEqual(start, -1, `visual regression guard: CSS must include ${selector}`);
@@ -456,6 +458,15 @@ assert.match(platformAppSource, /website_colors: \{ \.\.\.DEFAULT_WEBSITE_COLORS
 assert.match(platformAppSource, /function PermissionSelection\(/, "staff permission choices must be grouped for the owner");
 assert.match(platformAppSource, /يتطلب إضافة وحدة وصلاحيات مالية معتمدة/, "the finance preset must stay unavailable without real finance permissions");
 assert.match(platformAppSource, /platformApi\.staffAccountAudit\(\)/, "the employee page must read actual access audit events");
+assert.match(platformAppSource, /StaffSupportPage/, "staff ticket inbox is connected to the authenticated dashboard route");
+assert.match(staffSupportSource, /statusCounts\.open/, "ticket KPIs use server counts rather than only the visible page");
+assert.match(staffSupportSource, /staff-ticket-pagination/, "ticket inbox provides server-backed pagination");
+assert.match(staffSupportSource, /keyForSubmission\(createRequestKey/, "ticket create retries retain their idempotency key while the payload is unchanged");
+assert.match(staffSupportSource, /keyForSubmission\(replyRequestKey/, "ticket reply retries retain their idempotency key while the payload is unchanged");
+assert.match(staffSupportSource, /crypto\.subtle\.digest\("SHA-256"/, "attachment payload changes are reflected in stable retry identity");
+assert.match(platformApiSource, /support\/staff\/tickets\?/ , "ticket APIs are namespaced as employee-only support operations");
+assert.match(platformApiSource, /Idempotency-Key\": idempotencyKey/, "support writes send caller-stable idempotency keys");
+assert.match(staffSupportSource, /لا ترفق بيانات أو عقود حقيقية/, "demo ticket UI warns against uploading real sensitive records");
 
 for (const selector of [
   ".live-home-page",
@@ -474,6 +485,8 @@ for (const selector of [
   ".staff-insight-grid",
   ".staff-role-preset-grid",
   ".team-permission-groups",
+  ".staff-support-workspace",
+  ".staff-ticket-pagination",
 ]) {
   assert.match(cssRule(selector), /display\s*:\s*(?:grid|flex)/, `visual regression guard: ${selector} keeps a page layout`);
 }
@@ -494,4 +507,4 @@ for (const selector of [
   assert.match(cssRule(selector), /position\s*:\s*(?:relative|absolute|fixed|sticky)/, `visual regression guard: filled image wrapper ${selector} anchors its image`);
 }
 
-console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; separated site and dashboard palettes; public header/footer and staff role/audit UI guards; 120 worker profiles; duration/date validation; recruitment preference, staff/customer progress updates and fact separation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; legacy-state recovery; and page/image layout guards.");
+console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; separated site and dashboard palettes; public header/footer and staff role/audit UI guards; staff ticket routing, server-backed counts, pagination and stable idempotency keys; 120 worker profiles; duration/date validation; recruitment preference, staff/customer progress updates and fact separation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; legacy-state recovery; and page/image layout guards.");

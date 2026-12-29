@@ -68,7 +68,7 @@ The following twelve logical contexts preserve document 02. One Django app per c
 | Handover & Return / `handover` | Physical transfer evidence, claims, verification attempts, receipts, movement history | Record verified handover; request/reject/verify return; read evidence |
 | Contracts / `contracts` | Terms, approved snapshots, amendments, official contract references | Draft/approve under authorized workflow; read approved prerequisites |
 | Payments & Finance / `finance` | Obligations, verified payments/refunds, expenses, settlement inputs | Read financial prerequisites; apply verified results; record authorized financial changes |
-| Customer Support / `support` | Conversations, complaints, dispute tracking | Open/review case; request authorized resolution by owning context |
+| Customer Support / `support` | Customer cases/complaints/disputes and a separate internal employee-ticket workflow | Enforce case/ticket object scope and staff-ticket state; request authorized resolution by another owning context without writing its protected records |
 | Notifications / `notifications` | Notification and delivery records | Enqueue permitted notification; deliver/retry independently |
 | CMS & Site Management / `cms` | Branding, categories, offering configuration, content, hero and promotional carousel | Read effective published configuration; validate/publish/retire content |
 | Reporting & Operations Views / `reporting` | Read-oriented worklists and metrics; no transactional truth | Read scoped projections and reports |
@@ -304,9 +304,15 @@ These records capture the baseline for review, not proof that alternatives have 
 
 Testing strategy, automation tooling and release criteria belong in 05–06. These are required verifications; no implementation, tests, benchmarks or deployments have been performed by writing this document.
 
+### Approved internal staff-ticket slice (2026-12-29)
+
+The `support` module owns internal staff tickets, messages, attachment metadata and ticket status/reassignment operations. It is a bounded addition to the existing Modular Monolith, not a separate service or a customer-support implementation. The module reads active staff identities through the shared identity model, returns only names needed by the colleague selector, and never mutates customer, workforce, contract or finance records. API object authorization is requester/current-assignee/owner scoped; only the owner may reassign and remove attachment contents. UI navigation does not grant access.
+
+For the synthetic web demo, the approved file subset uses the existing PostgreSQL database for private bounded attachment bytes; no object-storage service, external notification provider, malware-scanning service or new paid infrastructure is introduced. This is a demo choice only. Production storage classification, scanning, retention, legal holds and operational response remain unresolved under OPEN-07/09. The feature flag defaults to disabled and must be enabled only in the approved development/demo environment.
+
 ## 15. Outstanding decisions and next handoff
 
-OPEN-01–09 remain unresolved as described in the PRD. OPEN-05 is partially resolved: the initial release blocks new firm commitments relying on unverified physical return and preserves/risk-flags existing confirmed future reservations while blocking conflicting handover; hold, capacity and verification-code details remain open. OPEN-10 is resolved for release sequence: web-only base contract; mobile is a future extension requiring separate approval. Notification channels/providers remain open. Other regulatory and operational decisions must be resolved before affected activation. Exact lock ordering, constraint semantics, interval boundaries, API authorization contracts, idempotency storage and migration approach remain proposed design deliverables in document 04, not claims of implementation or testing.
+OPEN-01–09 remain unresolved as described in the PRD. OPEN-05 is partially resolved: the initial release blocks new firm commitments relying on unverified physical return and preserves/risk-flags existing confirmed future reservations while blocking conflicting handover; hold, capacity and verification-code details remain open. OPEN-10 is resolved for release sequence: web-only base contract; mobile is a future extension requiring separate approval. Notification channels/providers remain open. Other regulatory and operational decisions must be resolved before affected activation. Exact lock ordering, interval boundaries and the broader API designs in document 04 remain proposed; the explicitly implemented ticket API and its PostgreSQL row-lock behavior are recorded in the implementation-status log and must not be generalized to unimplemented allocation workflows.
 
 Review before proceeding:
 
