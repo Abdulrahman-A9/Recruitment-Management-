@@ -150,3 +150,38 @@ class RentalRequestApiTests(TestCase):
         response = self.client.get(f"/api/v1/rentals/requests/{item.id}")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["updates"], [])
+
+    def test_staff_request_queue_searches_and_pages_across_all_records(self):
+        staff = get_user_model().objects.create_user(
+            username="queue-staff@example.invalid",
+            email="queue-staff@example.invalid",
+            password="A9-Private-Queue-Test-Password-489!",
+            is_staff=True,
+        )
+        view_permission = Permission.objects.get(codename="view_rentalrequest", content_type__app_label="rentals")
+        staff.user_permissions.add(view_permission)
+        records = [
+            RentalRequest.objects.create(
+                customer=self.customer,
+                service=self.service,
+                starts_at=self.payload["starts_at"],
+                ends_at=self.payload["ends_at"],
+                created_by=self.customer_user,
+                idempotency_key=uuid.uuid4(),
+                request_fingerprint=f"{index:064x}",
+            )
+            for index in range(25)
+        ]
+        self.client.force_login(staff)
+
+        first_page = self.client.get("/api/v1/rentals/staff/requests?page=1")
+        second_page = self.client.get("/api/v1/rentals/staff/requests?page=2")
+        searched = self.client.get(f"/api/v1/rentals/staff/requests?q={records[7].id}")
+
+        self.assertEqual(first_page.status_code, 200)
+        self.assertEqual(first_page.json()["count"], 25)
+        self.assertEqual(len(first_page.json()["results"]), 24)
+        self.assertIsNotNone(first_page.json()["next"])
+        self.assertEqual(len(second_page.json()["results"]), 1)
+        self.assertEqual(searched.json()["count"], 1)
+        self.assertEqual(searched.json()["results"][0]["id"], str(records[7].id))

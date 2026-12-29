@@ -29,6 +29,7 @@ python manage.py runserver
 - `GET /api/v1/workforce/workers?service_id=…&starts_at=…&ends_at=…` — service/period-scoped advisory profile results, never unconditional availability.
 - `/api/v1/catalog/staff/services*` and `/api/v1/workforce/staff/workers*` — permission-gated public content/profile maintenance.
 - `/api/v1/recruitment/*` and `/api/v1/rentals/*` — customer and staff request creation, listing, and customer-visible/internal progress updates.
+- Staff request lists accept server-side `status`, `page`, and `q` filters (`q`: service name, exact request UUID, or numeric customer ID); customer detail reads remain scoped to the authenticated customer's own request.
 - `/api/v1/support/staff/*` — active-employee ticket list/create/detail/reply/status actions and colleague names. Ticket detail is limited to the requester, current assignee and owner; only the owner can reassign. Private attachment downloads re-check participant scope; removal clears stored contents and records an event.
 - `/api/v1/docs` — generated OpenAPI documentation for implemented routes.
 - `/admin/` — Django administration for explicitly created superusers.

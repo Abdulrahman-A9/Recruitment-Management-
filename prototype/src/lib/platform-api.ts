@@ -392,6 +392,7 @@ export const platformApi = {
     return request<ApiPage<PublicWorker>>(`/workforce/workers?${params.toString()}`);
   },
   recruitmentRequests: () => request<RecruitmentRequest[]>("/recruitment/requests"),
+  recruitmentRequest: (id: string) => request<RecruitmentRequest>(`/recruitment/requests/${encodeURIComponent(id)}`),
   createRecruitmentRequest: (input: { service_id: string; nationality_preference: string; customer_note: string }) =>
     request<RecruitmentRequest>("/recruitment/requests", {
       method: "POST",
@@ -399,14 +400,29 @@ export const platformApi = {
       body: JSON.stringify(input),
     }),
   rentalRequests: () => request<RentalRequest[]>("/rentals/requests"),
+  rentalRequest: (id: string) => request<RentalRequest>(`/rentals/requests/${encodeURIComponent(id)}`),
   createRentalRequest: (input: { service_id: string; requested_worker_id?: string; starts_at: string; ends_at: string; customer_note: string }) =>
     request<RentalRequest>("/rentals/requests", {
       method: "POST",
       headers: { "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify(input),
     }),
-  staffRecruitmentRequests: () => request<ApiPage<RecruitmentRequest>>("/recruitment/staff/requests"),
-  staffRentalRequests: () => request<ApiPage<RentalRequest>>("/rentals/staff/requests"),
+  staffRecruitmentRequests: (input: { page?: number; status?: RecruitmentRequest["status"]; q?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (input.page && input.page > 1) params.set("page", String(input.page));
+    if (input.status) params.set("status", input.status);
+    if (input.q?.trim()) params.set("q", input.q.trim());
+    const suffix = params.size ? `?${params.toString()}` : "";
+    return request<ApiPage<RecruitmentRequest>>(`/recruitment/staff/requests${suffix}`);
+  },
+  staffRentalRequests: (input: { page?: number; status?: RentalRequest["status"]; q?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (input.page && input.page > 1) params.set("page", String(input.page));
+    if (input.status) params.set("status", input.status);
+    if (input.q?.trim()) params.set("q", input.q.trim());
+    const suffix = params.size ? `?${params.toString()}` : "";
+    return request<ApiPage<RentalRequest>>(`/rentals/staff/requests${suffix}`);
+  },
   staffCustomers: (search = "") => request<ApiPage<StaffCustomer>>(`/staff/customers?q=${encodeURIComponent(search)}`),
   staffAccounts: () => request<StaffAccount[]>("/staff/accounts"),
   permissionChoices: () => request<PermissionChoice[]>("/staff/accounts/permissions"),

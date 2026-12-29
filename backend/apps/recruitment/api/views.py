@@ -1,11 +1,14 @@
+import uuid
+
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 
 from apps.catalog.models import ServiceOffering
 from apps.common.idempotency import IdempotencyConflict, parse_idempotency_key
@@ -85,7 +88,14 @@ class StaffRecruitmentRequestsView(APIView):
     permission_classes = (HasDjangoPermission,)
     required_permission = "recruitment.view_recruitmentrequest"
 
-    @extend_schema(responses=StaffRecruitmentRequestSerializer(many=True), operation_id="recruitment_staff_list")
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("status", str, enum=RecruitmentRequest.Status.values, required=False),
+            OpenApiParameter("q", str, description="Search service name, exact request UUID, or exact numeric customer ID.", required=False),
+        ],
+        responses=StaffRecruitmentRequestSerializer(many=True),
+        operation_id="recruitment_staff_list",
+    )
     def get(self, request):
         records = RecruitmentRequest.objects.select_related("service", "customer").prefetch_related("updates")
         requested_status = request.query_params.get("status")
@@ -93,6 +103,16 @@ class StaffRecruitmentRequestsView(APIView):
             if requested_status not in RecruitmentRequest.Status.values:
                 return Response({"code": "invalid_status"}, status=400)
             records = records.filter(status=requested_status)
+        query = request.query_params.get("q", "").strip()[:150]
+        if query:
+            search = Q(service__name__icontains=query)
+            if query.isdecimal():
+                search |= Q(customer_id=int(query))
+            try:
+                search |= Q(pk=uuid.UUID(query))
+            except (ValueError, AttributeError):
+                pass
+            records = records.filter(search)
         paginator = PageNumberPagination()
         paginator.page_size = 24
         page = paginator.paginate_queryset(records, request, view=self)
