@@ -124,3 +124,8 @@ The main technical risk is implementing a design that is still proposed: host co
 The clarified return rule is synchronized in `AGENTS.md` and PRD FR-21: the verified-return prerequisite applies to previously assigned workers, while all workers must pass ordinary service, readiness, period-availability and conflict checks. Never-assigned workers do not need a nonexistent return record.
 
 Phase 01 implementation is explicitly authorized and in progress, but its completion gate has not passed. This roadmap does not authorize production deployment, real customer data, live payment or later phases.
+
+
+## Roadmap update: Systems page and customer account entry (2026-12-30)
+
+Within the management-portal phase, implement the Systems page after owner/staff authentication and permission administration are available. Keep maintenance state in the backend `systems` context, enforce modes at the API boundary, and give active staff delegated view/change permissions while reserving full-mode recovery for the owner. Treat the expected return time as an estimate only. In the customer-web phase, deliver the polished email/password account entry with safe return paths and role routing. Before phase completion, test all roles and direct API paths, invalid/unavailable-state fail-closed behavior, owner recovery, responsive screens, and PostgreSQL revision races. Measure comparable synthetic navigation and bundle evidence; retain OPEN-09 until the owner approves measurable operating targets. This update does not authorize a new production workflow or mark a phase complete.

@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "apps.support.apps.SupportConfig",
     "apps.integrations.apps.IntegrationsConfig",
     "apps.reporting.apps.ReportingConfig",
+    "apps.systems.apps.SystemsConfig",
 ]
 
 MIDDLEWARE = [
@@ -58,6 +59,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "config.middleware.PlatformMaintenanceMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -146,6 +148,7 @@ SPECTACULAR_SETTINGS = {
         "StaffTicketStatusEnum": "apps.support.models.StaffTicket.Status",
         "IntegrationActivityActionEnum": "apps.integrations.models.IntegrationActivity.Action",
         "IntegrationProviderEnum": "apps.integrations.models.IntegrationActivity.Provider",
+        "MaintenanceModeEnum": "apps.systems.models.MaintenanceControl.Mode",
     },
 }
 

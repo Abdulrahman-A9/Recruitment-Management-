@@ -1,7 +1,5 @@
-"use client";
-
-import { DemoApp } from "@/components/DemoApp";
+import { ApplicationModeRouter } from "@/components/ApplicationModeRouter";
 
 export default function Page() {
-  return <DemoApp />;
+  return <ApplicationModeRouter />;
 }

@@ -419,3 +419,8 @@
 **معيار نجاح المنتج:** تستطيع شركة الاستقدام تشغيل خدماتها وإدارة موظفيها وعملائها وعاملاتها وعقودها ومدفوعاتها ومحتواها من نظام مستقل؛ وتبقى الحالات والبيانات متسقة حتى عند التأخير والتعارض والأخطاء، ويمكن صيانة المنتج وإعادة نشر نسخة نظيفة منه دون الاعتماد على المطور الأصلي في الإدارة اليومية.
 
 **Next:** continue the owner-authorized backend and web slices against their documented phase gates. The connected public shell/theme and staff-management additions are incremental evidence for Phases 08–09, not completion of those phases or Phase 01. Apply schema changes only to the authorized development database; do not deploy production or enable unresolved workflows.
+
+
+## Approved system controls and customer access addition (2026-12-30)
+
+The owner portal now includes a Systems page for the limited health signals the backend can establish and for platform maintenance controls. Maintenance has three explicit states: off, customer services paused while staff work remains available, and full maintenance. Full maintenance leaves only an owner recovery surface and its exact backend recovery routes available. A displayed return time is advisory; maintenance ends only after an authorized state change. A delegated active staff account may receive separate system-view and maintenance-change permissions; non-staff accounts remain denied even if a permission is assigned. Owner recovery from full maintenance remains owner-only. Customer registration and sign-in remain email/password flows with server-authoritative roles. MFA, verification email and account recovery remain open under OPEN-07. Performance improvements must be evidenced under agreed OPEN-09 targets; no numerical speedup is a product commitment.

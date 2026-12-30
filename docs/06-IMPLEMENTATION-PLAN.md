@@ -312,3 +312,10 @@ All seven planning documents have defined roles, and root `AGENTS.md` governs co
 4. The current staff-ticket increment adds only a staff-to-staff conversation and synthetic-only demo attachments. It does not implement customer support, private worker identity/document workflows, company finance, real payment, contracts, handover, physical return, readiness, external notifications or resolved legal/government processes. Production file handling, release and real customer/worker data remain gated.
 
 This document records the approved current web-only scope and release sequence plus a proposed implementation plan. It is not completed implementation, tests, repository setup, production deployment, regulatory approval or client acceptance. No calendar timetable, fixed duration, or mobile development phase is included.
+
+
+## Approved Phase 08 / Phase 10 amendment: system operations (2026-12-30)
+
+Phase 08 includes the owner/delegated active-staff Systems page, direct backend maintenance enforcement, system view/change permissions, audit history, customer registration/sign-in presentation and the customer-only/full maintenance surfaces. Non-staff accounts cannot use delegated systems permissions. Full-mode recovery remains owner-only. The Systems page reports only API/database readiness observations and must not fabricate uptime, provider health or deployment telemetry. It adds no business facts or CRUD path.
+
+Phase 08 acceptance includes AC-35 and AC-36. Phase 10 must additionally verify direct API mode enforcement, delegated permission separation, full-mode owner recovery, expired ETA behavior, fail-closed unavailable or invalid authoritative state, CSRF, stale revisions and responsive login/registration/maintenance UI. PostgreSQL-specific locking remains required evidence; a SQLite pass is insufficient. Run repeatable, synthetic performance comparisons in both build modes under OPEN-09-approved targets; no numerical speedup promise or production load test is authorized by this amendment. Do not mark either phase complete until every gate, architecture/security review, documentation sync and evidence requirement passes.

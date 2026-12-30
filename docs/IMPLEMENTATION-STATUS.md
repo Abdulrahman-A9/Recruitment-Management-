@@ -147,3 +147,22 @@ The backend tests cover account access, owner permission boundaries, customer re
 ## Next authorized work
 
 Continue only with an explicitly owner-authorized slice. The integration migration and matching web/backend commit are deployed to the development environment. Run an authenticated smoke check with synthetic owner and delegated-employee accounts, then continue the remaining approved phases. Do not claim a live government integration. Before calling Phase 01 complete, record the required architecture/security review and production/deployment boundary evidence. Do not mark full Phases 08–09 complete until all their own scope, acceptance criteria and unresolved decisions are resolved and verified. Do not deploy this development database as production.
+
+## Systems, customer entry and performance review (2026-12-30)
+
+This latest status supersedes the preceding “Next authorized work” note for this slice. The local working tree now contains the owner/staff Systems page, backend-enforced customer-only and full maintenance modes, owner-only full-mode recovery, a minimal customer registration/sign-in surface, and route-level client splitting for customer journey, employee support and integrations. Only active staff can use owner-delegated system permissions. Unavailable or invalid maintenance state fails closed for managed APIs. The return estimate never ends maintenance. No implementation phase is marked complete by this slice.
+
+| Check | Result |
+|---|---|
+| Frontend `npm.cmd run typecheck`, `npm.cmd run lint`, and `npm.cmd run test:invariants` | PASS on the final source tree. |
+| Next.js production build with backend mode enabled and user-provided API origin | PASS. |
+| Next.js production build with backend mode disabled | PASS. |
+| Backend `apps.systems.tests apps.identity.tests` on isolated in-memory SQLite | PASS — 22 tests; one PostgreSQL-only maintenance-revision race test skipped. This does not establish lock or concurrency safety. |
+| Django `check`, `makemigrations --check --dry-run`, and OpenAPI validation | PASS — no system findings, model drift or schema warnings. |
+| Playwright local production build with intercepted synthetic API responses | PASS — registration form and safe return fallback; owner login while full maintenance is active and owner recovery page; maintenance-only screen without public header at 1920×1080, 390×844, 320×568 and 568×320; no horizontal overflow or page exceptions. This is browser/UI evidence, not a live API or account test. |
+| Local cold-load JavaScript transfer at 1440×900, Microsoft Edge headless, synthetic intercepted APIs | `/register`: 136,356 bytes transferred (134,256 encoded body bytes); `/manager/systems`: 137,608 transferred (135,508 encoded). One cold observation per route; these are local artifact measurements, not deployment latency or a verified speedup. |
+| Full `manage.py test apps` on in-memory SQLite | NOT PASS — 65 tests ran; the pre-existing recruitment duplicate-request concurrency test failed with SQLite `database table is locked` and four PostgreSQL-only tests were skipped. SQLite cannot validate PostgreSQL races. The focused systems/identity suite passed separately. |
+
+Independent security review reproduced and then verified fixes for two issues: customer accounts with accidentally assigned system permissions are denied, and unknown maintenance modes return a no-store 503. Independent frontend review found no remaining source-level blocker after the responsive short-height, non-modal confirmation and single-flight polling fixes. The full-mode PostgreSQL lock race remains unverified because this run used SQLite. Do not infer PostgreSQL concurrency acceptance from the passing focused suite.
+
+The reviewed additive migrations `systems.0001_initial` and `systems.0002_alter_maintenancecontrol_options` were applied through Django's migration role to Neon project `recruitment-management-dev`, branch `backend-development`, before any application deploy. `showmigrations` showed only these two migrations pending; afterwards both were recorded and the two systems tables were visible on that named development branch. No production database, Render settings or Vercel configuration were changed. Before release, run the maintenance revision race against real PostgreSQL and confirm the frontend/backend deployment ordering. Keep OPEN-09 performance targets unresolved; current measurements do not support a 5–10× improvement claim. Phase completion and production readiness remain unclaimed.

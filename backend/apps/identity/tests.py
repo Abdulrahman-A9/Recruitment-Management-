@@ -138,12 +138,65 @@ class IdentityApiTests(TestCase):
         self.assertTrue(any(item["group"] == "طلبات الاستقدام" for item in choices))
         self.assertTrue(any(item["label"] == "عرض إعلانات الموقع" for item in choices))
         self.assertFalse(any(item["code"].startswith("finance.") for item in choices))
+        system_codes = {item["code"] for item in choices if item["code"].startswith("systems.")}
+        self.assertEqual(system_codes, {"systems.view_maintenancecontrol", "systems.change_maintenancecontrol"})
         integration_codes = {item["code"] for item in choices if item["code"].startswith("integrations.")}
         self.assertEqual(
             integration_codes,
             {"integrations.view_integrationactivity", "integrations.add_integrationactivity"},
         )
         self.assertTrue(any(item["group"] == "متابعة التكاملات الرسمية" for item in choices))
+
+    def test_system_maintenance_permission_requires_view_and_can_be_delegated(self):
+        owner = get_user_model().objects.create_superuser(
+            username="owner@example.invalid",
+            email="owner@example.invalid",
+            password="A9-Private-Owner-Test-Password-489!",
+        )
+        self.client.force_login(owner)
+        invalid = self.post_json(
+            "/api/v1/staff/accounts",
+            {
+                "email": "systems-staff@example.invalid",
+                "full_name": "Synthetic Systems Staff",
+                "password": "A9-Private-Staff-Test-Password-489!",
+                "permissions": ["systems.change_maintenancecontrol"],
+            },
+            self.csrf_headers(),
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(invalid.json()["code"], "systems_change_requires_view")
+
+        created = self.post_json(
+            "/api/v1/staff/accounts",
+            {
+                "email": "systems-staff@example.invalid",
+                "full_name": "Synthetic Systems Staff",
+                "password": "A9-Private-Staff-Test-Password-489!",
+                "permissions": [
+                    "systems.view_maintenancecontrol",
+                    "systems.change_maintenancecontrol",
+                ],
+            },
+            self.csrf_headers(),
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        self.assertEqual(
+            set(created.json()["permissions"]),
+            {"systems.view_maintenancecontrol", "systems.change_maintenancecontrol"},
+        )
+
+        employee = get_user_model().objects.get(username="systems-staff@example.invalid")
+        self.client.force_login(employee)
+        overview = self.client.get("/api/v1/systems/owner/overview", **self.host)
+        self.assertEqual(overview.status_code, 200)
+        updated = self.client.put(
+            "/api/v1/systems/owner/maintenance",
+            data=json.dumps({"mode": "customers_only", "revision": 1}),
+            content_type="application/json",
+            **self.csrf_headers(),
+        )
+        self.assertEqual(updated.status_code, 200, updated.content)
 
     def test_integration_activity_permission_requires_view_and_is_owner_delegated(self):
         owner = get_user_model().objects.create_superuser(

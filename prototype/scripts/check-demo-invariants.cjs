@@ -439,6 +439,7 @@ else global.window = previousWindow;
 
 const stylesheet = fs.readFileSync(path.resolve(__dirname, "../src/app/globals.css"), "utf8");
 const platformAppSource = fs.readFileSync(path.resolve(__dirname, "../src/components/PlatformApp.tsx"), "utf8");
+const customerAuthenticationSource = fs.readFileSync(path.resolve(__dirname, "../src/components/CustomerAuthentication.tsx"), "utf8");
 const customerJourneySource = fs.readFileSync(path.resolve(__dirname, "../src/components/CustomerJourney.tsx"), "utf8");
 const dashboardShellSource = fs.readFileSync(path.resolve(__dirname, "../src/components/DashboardShell.tsx"), "utf8");
 const staffSupportSource = fs.readFileSync(path.resolve(__dirname, "../src/components/StaffSupportPage.tsx"), "utf8");
@@ -460,7 +461,12 @@ assert.match(platformAppSource, /function PermissionSelection\(/, "staff permiss
 assert.match(platformAppSource, /يتطلب إضافة وحدة وصلاحيات مالية معتمدة/, "the finance preset must stay unavailable without real finance permissions");
 assert.match(platformAppSource, /platformApi\.staffAccountAudit\(\)/, "the employee page must read actual access audit events");
 assert.match(platformAppSource, /StaffSupportPage/, "staff ticket inbox is connected to the authenticated dashboard route");
-assert.match(platformAppSource, /safeReturnTarget\("\/account"\)/, "sign-in and registration can return the customer to a safe local request flow");
+assert.match(customerAuthenticationSource, /safeReturnTarget\("\/account"\)/, "sign-in and registration can return the customer to a safe local request flow");
+assert.match(platformAppSource, /platformApi\.maintenanceStatus\(\)/, "the product checks maintenance before showing application pages");
+assert.match(platformAppSource, /mode="customers_only"/, "customer-only maintenance renders a dedicated screen");
+assert.match(platformAppSource, /mode="full"/, "full maintenance renders a dedicated screen");
+assert.match(platformAppSource, /<SystemManagementPage canManage=\{owner \|\| staffAccount\.permissions\.includes\("systems\.change_maintenancecontrol"\)\} onMaintenanceChanged=/, "owner or explicitly authorized staff can manage platform maintenance");
+assert.match(platformAppSource, /if \(key === "full"\) return app !== "systems"/, "staff presets never grant platform system access automatically");
 assert.match(customerJourneySource, /workerProfile\(workerId, scopedQuery\)/, "worker details require the selected service and date interval");
 assert.match(customerJourneySource, /payment_method_preference: paymentMethod/, "the selected payment preference is saved with the rental request");
 assert.match(customerJourneySource, /if \(!paymentMethod\) throw new Error/, "rental submission requires an explicit payment-method preference");

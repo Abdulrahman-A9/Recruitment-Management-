@@ -649,3 +649,15 @@ After successful request creation, the customer is sent to the existing owner-sc
 
 `IntegrationActivity` stores only provider key (`musaned`, `qiwa`, `mudad`), fixed action, authenticated actor, timestamp, UUID idempotency key and request digest. PostgreSQL checks constrain provider/action values, and `(actor, idempotency_key)` is unique. No provider credentials, free-text fields, transaction references or direct external calls exist. The management response includes three statically defined provider cards, their manual-only/unverified status, aggregate activity counts and at most ten recent entries per provider; the response is session-authenticated, permission-gated and `no-store`. The create endpoint rejects unknown input fields, requires an idempotency key and is rate-limited. Same-key/same-payload retry returns the original append-only event; changed-payload retry conflicts. Updates and deletes are not exposed. All details of official API access, contracts and transactions remain gated by OPEN-04/08.
 
+
+## Implemented system-control API and schema addition (2026-12-30)
+
+`systems.0001` creates the singleton `systems_maintenance_control` row, seeds mode `off`, and creates `systems_maintenance_change`; `systems.0002` limits the control model's assignable default permissions to view/change. The model has database checks for singleton key, valid mode and off-without-ETA. The update service locks the control row inside a transaction, checks the submitted revision, applies the new state and appends the change event atomically. A stale revision returns 409. Deploy-time migration application and PostgreSQL lock behavior are separate evidence items and must not be inferred from SQLite checks.
+
+| Method and path | Access | Contract |
+|---|---|---|
+| `GET /api/v1/systems/maintenance` | Public, minimal | No-store `{mode, expected_return_at, revision}` with mode `off`, `customers_only` or `full`. Returns 503 if authoritative state cannot be read. |
+| `GET /api/v1/systems/owner/overview` | Owner or active staff with `systems.view_maintenancecontrol` | No-store readiness projection `{checked_at, api_status, database_status, maintenance, recent_changes}`. Signals are API request success and a successful database read, not uptime or historical availability. |
+| `PUT /api/v1/systems/owner/maintenance` | Owner or active staff with both `systems.view_maintenancecontrol` and `systems.change_maintenancecontrol` | CSRF-protected input `{mode, expected_return_at?, revision}`. A supplied timestamp must include an explicit offset and be in the future. `off` clears ETA. Returns the new state or 409 stale revision. |
+
+The backend enforces customer-only and full maintenance for direct API requests. Invalid mode values and unavailable state return 503 on managed APIs. In full mode, only public health/status, login/CSRF/logout and exact owner recovery routes remain available. Maintenance snapshot cache age is at most one second per process; deployments with multiple workers may observe a change after that bound. Public and owner responses are never cached by HTTP intermediaries.

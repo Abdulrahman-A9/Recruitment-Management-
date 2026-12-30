@@ -48,10 +48,8 @@ import {
 } from "@/lib/demo-state";
 import type { DemoMessageInput, DemoRole, DemoStaffPermission, DemoState, PaymentMethod, Promotion, SiteSettings } from "@/types/demo";
 import { Icon } from "@/components/ui";
-import { backendEnabled } from "@/lib/platform-api";
 import { canAccessDemoRoute, demoLandingPath } from "@/lib/demo-access";
 import { DEFAULT_DASHBOARD_COLORS } from "@/types/dashboard-branding";
-import { PlatformApp } from "@/components/PlatformApp";
 
 const roleOptions: { value: DemoRole; label: string }[] = [
   { value: "visitor", label: "الموقع" },
@@ -172,14 +170,14 @@ export function DemoApp() {
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      setState(backendEnabled ? createInitialState() : readDemoState());
+      setState(readDemoState());
       setHydrated(true);
     });
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
   useEffect(() => {
-    if (!hydrated || backendEnabled) return;
+    if (!hydrated) return;
     try {
       window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -206,7 +204,7 @@ export function DemoApp() {
   };
 
   useEffect(() => {
-    if (!hydrated || backendEnabled || !isAdmin || canAccessDemoRoute(state.role, pathname)) return;
+    if (!hydrated || !isAdmin || canAccessDemoRoute(state.role, pathname)) return;
     router.replace(state.role === "customer" ? "/account" : state.role === "visitor" ? "/login" : demoLandingPath(state.role));
   }, [hydrated, isAdmin, pathname, router, state.role]);
 
@@ -281,8 +279,6 @@ export function DemoApp() {
   if (!hydrated) {
     return <main className="demo-hydration" aria-live="polite"><span className="brand-mark">AN</span><p>جارٍ تحميل بيانات المعاينة المحلية…</p></main>;
   }
-
-  if (backendEnabled) return <PlatformApp />;
 
   if (isAdmin && !canAccessDemoRoute(state.role, pathname)) {
     return <main className="demo-access-blocked"><div><span className="demo-access-mark"><Icon name="shield" /></span><h1>هذه مساحة عمل محمية في المعاينة</h1><p>اختر مساحة الموظف أو المالك من صفحة المعاينة. إعدادات المالك لا تظهر ضمن مساحة الموظف.</p><Link href={state.role === "customer" ? "/account" : "/login"} className="button button-primary">العودة إلى مساحتي</Link></div></main>;

@@ -343,3 +343,21 @@ Before marking this document approved:
 **Approved manual integration-follow-up slice (2026-12-30):** FR-72 and AC-33–34 authorize an internal, permission-scoped and append-only coordination register for Musaned, Qiwa and Mudad. The register cannot connect to those providers or establish an official fact. OPEN-04 remains the gate for any direct or automated official process.
 
 **Next:** continue the owner-authorized backend foundation in `backend/`, recording evidence in `IMPLEMENTATION-STATUS.md`. The approved dashboard slice is implemented; Phase 01 and full Phase 08/09 gates remain unpassed. This PRD remains the functional source of truth; only explicitly approved decisions are binding, and unresolved business/regulatory requirements remain gated.
+
+
+## Approved requirements addition: system controls and customer account entry (2026-12-30)
+
+| ID | Requirement |
+|---|---|
+| FR-73 | Provide an owner/staff-authorized Systems page with only directly observed API and database readiness signals, current maintenance mode, expected return estimate, and an auditable recent-change list. Do not imply uptime or unmeasured component health. |
+| FR-74 | Support maintenance modes `off`, `customers_only`, and `full`. Customer-only mode blocks customer and anonymous business surfaces while permitting authenticated staff operations. Full mode blocks all business surfaces and APIs except minimal health/status, authentication bootstrap/logout, and the exact owner recovery path. Maintenance is enforced at the backend boundary; unavailable or invalid authoritative state fails closed. ETA expiry never ends maintenance. The owner may delegate separate view and change permissions to active staff accounts only; full-mode recovery remains owner-only. |
+| FR-75 | Provide a responsive, accessible Arabic customer registration and sign-in experience using the approved email/password backend flow, safe same-site return paths and role-based destinations. Do not imply that email verification, MFA or password recovery is available while OPEN-07 is unresolved. |
+| NFR-13 | Measure route-entry and selected-route JavaScript transfer, client readiness and navigation under a repeatable synthetic scenario. Compare like-for-like builds and devices. Do not promise a numerical speedup until workload and targets are approved under OPEN-09. |
+| NFR-14 | Do not reveal whether an account exists through customer authentication error copy. |
+
+| AC ID | Scenario | Acceptance |
+|---|---|---|
+| AC-35 | Exercise public status, owner overview and maintenance updates as owner, delegated active-staff viewer, delegated active-staff manager, other employee, customer and anonymous caller, including direct API requests, invalid state and stale revisions. | Only the owner or active staff with view permission can read overview; only the owner or active staff with both view and change permission can change modes while the platform is open or customer-only; non-staff users remain denied even if a permission is assigned; customer-only blocks customer/anonymous business requests and keeps staff operations available; full mode blocks all non-recovery work and leaves recovery to the owner; stale writes return conflict without overwriting; unavailable or invalid state fails closed; an expired ETA does not reopen service. |
+| AC-36 | Use registration and sign-in at desktop and narrow mobile widths, including safe return targets, invalid credentials and maintenance modes. | Forms remain usable without horizontal overflow; registration/sign-in use the real backend API and preserve valid local customer return paths; the server-returned role determines the destination; authentication copy does not disclose whether an email is registered; customer views show the maintenance surface during customer-only/full modes; authenticated staff retain customer-only portal access; full-mode owner sign-in returns to `/manager/systems`; no new authentication provider or recovery claim is presented. |
+
+These additions do not change OPEN-07 or OPEN-09 and do not introduce payment, official-provider or business lifecycle behavior.

@@ -437,3 +437,10 @@ Until a blocking decision is resolved, use a documented conservative design assu
 - The owner changes a bounded company name, short text mark and named dashboard colors. Staff read the effective branding; only owner commands mutate it. Branding does not represent readiness, service availability, contractual terms or any other operational fact.
 - A web route or hidden control is not an authorization boundary. Identity & Access and the owner-only backend permission remain authoritative.
 - Full company workflow, multi-branch and regulatory decisions remain governed by OPEN-01–10 and are not resolved by this slice.
+
+
+## System Control bounded context addition (2026-12-30)
+
+The `systems` context owns one singleton platform-maintenance control and an append-oriented change history. It does not own customer, worker, request, contract, payment, integration, assignment, custody or operational-readiness facts. The control stores the mode, optional expected-return timestamp, monotonically increasing revision, last editor and timestamp. The history records each changed mode/estimate with the previous and new values and actor; identical no-op updates do not create a transition.
+
+System access is distinct from business-module permissions. `systems.view_maintenancecontrol` grants overview access; `systems.change_maintenancecontrol` grants mode-change access and requires view permission. The owner has both. These permissions do not confer staff or superuser status; delegated access is accepted only for an active staff account. When full maintenance is active, delegated staff cannot use the recovery API even if they retain the change permission; only the owner can reopen the platform. Expected return time is informational and never a lifecycle transition.

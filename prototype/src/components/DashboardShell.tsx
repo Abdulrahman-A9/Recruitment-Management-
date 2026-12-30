@@ -25,7 +25,7 @@ export function useDashboardBranding() {
   return useContext(BrandingContext);
 }
 
-type NavItem = { href: string; title: string; icon: "home" | "recruitment" | "rentals" | "services" | "workers" | "team" | "branding" | "ads" | "support" | "integrations"; permission?: string };
+type NavItem = { href: string; title: string; icon: "home" | "recruitment" | "rentals" | "services" | "workers" | "team" | "branding" | "ads" | "support" | "integrations" | "systems"; permission?: string };
 
 function Icon({ name }: { name: NavItem["icon"] | "menu" | "search" | "user" | "close" }) {
   const paths: Record<typeof name, ReactNode> = {
@@ -39,6 +39,7 @@ function Icon({ name }: { name: NavItem["icon"] | "menu" | "search" | "user" | "
     ads: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h5m-5-4h10m-10-3h7"/><path d="m17 14 2 2"/></>,
     support: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H17a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-6l-5.5 3v-3.2A2.5 2.5 0 0 1 4 15.5Z"/><path d="M8 8h8M8 12h6"/></>,
     integrations: <><path d="M9 7.5 7 5.5 4.5 8 7 10.5l2-2"/><path d="m15 16.5 2 2 2.5-2.5-2.5-2.5-2 2"/><path d="m8.5 15.5 7-7M10 16.5l4.5-9"/><circle cx="7" cy="8" r="1"/><circle cx="17" cy="16" r="1"/></>,
+    systems: <><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.64 5.64l1.42 1.42m9.88 9.88 1.42 1.42m0-12.72-1.42 1.42m-9.88 9.88-1.42 1.42"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4"/></>,
     menu: <><path d="M4 6h16M4 12h16M4 18h16"/></>,
     close: <><path d="m6 6 12 12M18 6 6 18"/></>,
     search: <><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></>,
@@ -47,7 +48,10 @@ function Icon({ name }: { name: NavItem["icon"] | "menu" | "search" | "user" | "
   return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
 
-function navigationFor(account: PlatformUser, base: string): NavItem[] {
+function navigationFor(account: PlatformUser, base: string, maintenanceMode: "off" | "customers_only" | "full"): NavItem[] {
+  if (account.role === "owner" && maintenanceMode === "full") {
+    return [{ href: `${base}/systems`, title: "أنظمة المنصة", icon: "systems" }];
+  }
   const all: NavItem[] = [
     { href: base, title: account.role === "owner" ? "نظرة المدير" : "الرئيسية", icon: "home" },
     { href: `${base}/recruitment`, title: "طلبات الاستقدام", icon: "recruitment", permission: "recruitment.view_recruitmentrequest" },
@@ -57,6 +61,7 @@ function navigationFor(account: PlatformUser, base: string): NavItem[] {
     { href: `${base}/advertisements`, title: "إعلانات الموقع", icon: "ads", permission: "cms.view_websiteadvertisement" },
     { href: `${base}/support`, title: "تذاكر الموظفين", icon: "support" },
     { href: `${base}/integrations`, title: "متابعة التكاملات", icon: "integrations", permission: "integrations.view_integrationactivity" },
+    { href: `${base}/systems`, title: "أنظمة المنصة", icon: "systems", permission: "systems.view_maintenancecontrol" },
   ];
   if (account.role === "owner") {
     all.push({ href: `${base}/team`, title: "حسابات الموظفين", icon: "team" });
@@ -77,10 +82,11 @@ function riyadhClock(now: Date) {
   };
 }
 
-export function DashboardShell({ account, path, onLogout, children }: {
+export function DashboardShell({ account, path, onLogout, maintenanceMode, children }: {
   account: PlatformUser;
   path: string;
   onLogout: () => void;
+  maintenanceMode: "off" | "customers_only" | "full";
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -90,7 +96,7 @@ export function DashboardShell({ account, path, onLogout, children }: {
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const base = account.role === "owner" ? "/manager" : "/workspace";
-  const navigation = useMemo(() => navigationFor(account, base), [account, base]);
+  const navigation = useMemo(() => navigationFor(account, base, maintenanceMode), [account, base, maintenanceMode]);
   const results = query.trim()
     ? navigation.filter((item) => item.title.includes(query.trim()))
     : [];
@@ -163,7 +169,7 @@ export function DashboardShell({ account, path, onLogout, children }: {
       <aside className={`dashboard-sidebar ${menuOpen ? "is-open" : ""}`} aria-label={account.role === "owner" ? "قائمة المدير" : "قائمة الموظف"}>
         <div className="dashboard-sidebar-label">{account.role === "owner" ? "إدارة الشركة" : "مساحة العمل"}</div>
         <nav>{navigation.map((item) => <Link className={path === item.href ? "is-active" : ""} href={item.href} key={item.href} aria-current={path === item.href ? "page" : undefined} onClick={() => setMenuOpen(false)}><Icon name={item.icon}/><span>{item.title}</span>{path === item.href ? <i/> : null}</Link>)}</nav>
-        <div className="dashboard-sidebar-foot"><span className="dashboard-online-indicator"/>اتصال المنصة جاهز</div>
+        <div className="dashboard-sidebar-foot"><span className={`dashboard-online-indicator${maintenanceMode !== "off" ? " is-maintenance" : ""}`}/>{maintenanceMode === "full" ? "صيانة شاملة · مسار استرداد المالك" : maintenanceMode === "customers_only" ? "صيانة خدمات العملاء" : "اتصال المنصة جاهز"}</div>
       </aside>
       <main className="dashboard-content">{children}</main>
     </div>

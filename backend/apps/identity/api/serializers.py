@@ -95,6 +95,7 @@ class PermissionChoiceSerializer(serializers.ModelSerializer):
             "rentals": "طلبات التأجير",
             "workforce": "ملفات العاملات",
             "cms": "المحتوى والإعلانات",
+            "systems": "أنظمة المنصة",
             "integrations": "متابعة التكاملات الرسمية",
         }.get(obj.content_type.app_label, "عمليات الشركة")
 
@@ -109,6 +110,7 @@ class PermissionChoiceSerializer(serializers.ModelSerializer):
             "rentalupdate": "تحديثات طلبات التأجير",
             "workerprofile": "ملفات العاملات",
             "websiteadvertisement": "إعلانات الموقع",
+            "maintenancecontrol": "إعدادات الصيانة وحالة الأنظمة",
             "integrationactivity": "سجل متابعة التكاملات الرسمية",
         }
         actions = {"view": "عرض", "add": "إضافة", "change": "تعديل", "delete": "حذف"}

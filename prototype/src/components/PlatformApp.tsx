@@ -2,16 +2,14 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { DashboardShell, DEFAULT_DASHBOARD_BRANDING, useDashboardBranding } from "@/components/DashboardShell";
 import type { DashboardBranding } from "@/components/DashboardShell";
 import { DASHBOARD_COLOR_LABELS, DEFAULT_WEBSITE_COLORS, WEBSITE_COLOR_LABELS } from "@/types/dashboard-branding";
 import type { WebsiteColors } from "@/types/dashboard-branding";
 import { Icon } from "@/components/ui";
-import { CustomerBookingJourney, CustomerWorkerSearchPage, WorkerProfilePage } from "@/components/CustomerJourney";
-import { StaffSupportPage } from "@/components/StaffSupportPage";
-import { IntegrationManagementPage } from "@/components/IntegrationManagementPage";
 import {
   backendEnabled,
   PlatformApiError,
@@ -19,6 +17,8 @@ import {
 } from "@/lib/platform-api";
 import type {
   CustomerProfile,
+  MaintenanceMode,
+  PublicMaintenanceStatus,
   ManagedService,
   OwnerDashboardSummary,
   AdvertisementInput,
@@ -38,6 +38,43 @@ import type {
   WorkerManagementProfile,
 } from "@/lib/platform-api";
 
+const CustomerAuthentication = dynamic(
+  () => import("@/components/CustomerAuthentication").then((module) => module.CustomerAuthentication),
+  { ssr: false, loading: () => <main className="dashboard-route-loading" role="status"><span className="loading-indicator"/>جارٍ تحميل نموذج الحساب…</main> },
+);
+const SystemManagementPage = dynamic(
+  () => import("@/components/SystemManagementPage").then((module) => module.SystemManagementPage),
+  { ssr: false, loading: () => <main className="dashboard-route-loading" role="status"><span className="loading-indicator"/>جارٍ تحميل إدارة الأنظمة…</main> },
+);
+const MaintenanceScreen = dynamic(
+  () => import("@/components/MaintenanceScreen").then((module) => module.MaintenanceScreen),
+  { ssr: false, loading: () => <main className="platform-maintenance-check" role="status"><span className="platform-maintenance-check-mark"><i/></span><h1>جارٍ التحقق من حالة المنصة</h1></main> },
+);
+const MaintenanceCheckScreen = dynamic(
+  () => import("@/components/MaintenanceScreen").then((module) => module.MaintenanceCheckScreen),
+  { ssr: false },
+);
+const CustomerWorkerSearchPage = dynamic(
+  () => import("@/components/CustomerJourney").then((module) => module.CustomerWorkerSearchPage),
+  { ssr: false, loading: () => <main className="page-container page-content" role="status">جارٍ تحميل قائمة العاملات…</main> },
+);
+const WorkerProfilePage = dynamic(
+  () => import("@/components/CustomerJourney").then((module) => module.WorkerProfilePage),
+  { ssr: false, loading: () => <main className="page-container page-content" role="status">جارٍ تحميل ملف العاملة…</main> },
+);
+const CustomerBookingJourney = dynamic(
+  () => import("@/components/CustomerJourney").then((module) => module.CustomerBookingJourney),
+  { ssr: false, loading: () => <main className="page-container page-content" role="status">جارٍ تحميل مسار الطلب…</main> },
+);
+const StaffSupportPage = dynamic(
+  () => import("@/components/StaffSupportPage").then((module) => module.StaffSupportPage),
+  { ssr: false, loading: () => <main className="dashboard-route-loading" role="status">جارٍ تحميل مساحة التذاكر…</main> },
+);
+const IntegrationManagementPage = dynamic(
+  () => import("@/components/IntegrationManagementPage").then((module) => module.IntegrationManagementPage),
+  { ssr: false, loading: () => <main className="dashboard-route-loading" role="status">جارٍ تحميل صفحة التكاملات…</main> },
+);
+
 type Account = CustomerProfile | PlatformUser;
 type AnyRequest = RecruitmentRequest | RentalRequest;
 
@@ -45,23 +82,18 @@ function isStaff(account: Account): account is PlatformUser {
   return "role" in account && account.role !== "customer";
 }
 
+function isValidMaintenanceStatus(value: PublicMaintenanceStatus) {
+  return (value.mode === "off" || value.mode === "customers_only" || value.mode === "full")
+    && Number.isSafeInteger(value.revision)
+    && value.revision > 0
+    && (value.expected_return_at === null || (typeof value.expected_return_at === "string" && Number.isFinite(Date.parse(value.expected_return_at))));
+}
+
 function safeDecodePathSegment(value: string) {
   try {
     return decodeURIComponent(value);
   } catch {
     return value;
-  }
-}
-
-function safeReturnTarget(fallback: string) {
-  if (typeof window === "undefined") return fallback;
-  const raw = new URLSearchParams(window.location.search).get("next");
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return fallback;
-  try {
-    const target = new URL(raw, window.location.origin);
-    return target.origin === window.location.origin ? `${target.pathname}${target.search}${target.hash}` : fallback;
-  } catch {
-    return fallback;
   }
 }
 
@@ -148,31 +180,6 @@ function websiteThemeStyle(colors: WebsiteColors): React.CSSProperties {
     "--public-footer-background": colors.footer_background,
     "--public-accent": colors.accent,
   } as React.CSSProperties;
-}
-
-function Login({ onSignedIn }: { onSignedIn: (user: PlatformUser) => void }) {
-  const router = useRouter();
-  const nextTarget = safeReturnTarget("/account");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  return <main className="page-container page-content platform-auth"><PageHeading title="تسجيل الدخول" text="استخدمي بريدك وكلمة المرور للدخول إلى حساب العميل أو مساحة الشركة."/><form className="login-card platform-auth-card" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); try { const result = await platformApi.login({ email, password }); onSignedIn(result.user); router.push(result.user.role === "customer" ? nextTarget : result.user.role === "owner" ? "/manager" : "/workspace"); } catch (reason) { setError(reasonMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>البريد الإلكتروني</span><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required/></label><label className="field"><span>كلمة المرور</span><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required/></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<button className="button button-primary button-wide" disabled={busy}>{busy ? "جارٍ التحقق…" : "تسجيل الدخول"}</button><p className="platform-muted">استعادة كلمة المرور والبريد التحققي غير مفعّلين حتى اعتماد مزود الإرسال.</p><Link href={`/register?next=${encodeURIComponent(nextTarget)}`} className="text-link">إنشاء حساب عميل</Link></form></main>;
-}
-
-function reasonMessage(error: unknown) {
-  if (error instanceof PlatformApiError && error.status === 400) return "تحققي من البريد وكلمة المرور ثم حاولي مجددًا.";
-  return errorMessage(error);
-}
-
-function Register({ onRegistered }: { onRegistered: (profile: CustomerProfile) => void }) {
-  const router = useRouter();
-  const nextTarget = safeReturnTarget("/account");
-  const [form, setForm] = useState({ full_name: "", phone: "", email: "", password: "" });
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  return <main className="page-container page-content platform-auth"><PageHeading title="إنشاء حساب العميل" text="بيانات الحساب تحفظ في قاعدة البيانات وترتبط بطلباتك."/><form className="login-card platform-auth-card" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); try { const profile = await platformApi.registerCustomer(form); onRegistered(profile); router.push(nextTarget); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>الاسم الكامل</span><input autoComplete="name" maxLength={150} value={form.full_name} onChange={(event) => set("full_name", event.target.value)} required/></label><label className="field"><span>رقم الجوال</span><input type="tel" autoComplete="tel" maxLength={32} dir="ltr" value={form.phone} onChange={(event) => set("phone", event.target.value)} required/></label><label className="field"><span>البريد الإلكتروني</span><input type="email" autoComplete="email" maxLength={254} dir="ltr" value={form.email} onChange={(event) => set("email", event.target.value)} required/></label><label className="field"><span>كلمة المرور</span><input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={form.password} onChange={(event) => set("password", event.target.value)} required/></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<button className="button button-primary button-wide" disabled={busy}>{busy ? "جارٍ إنشاء الحساب…" : "إنشاء الحساب"}</button><p className="platform-muted">إنشاء الحساب لا يرسل إشعارًا إلكترونيًا حتى يعتمد مزود الإرسال.</p><Link href={`/login?next=${encodeURIComponent(nextTarget)}`} className="text-link">لديك حساب؟ سجلي الدخول</Link></form></main>;
 }
 
 function ServicesPage({ account }: { account: Account | null }) {
@@ -660,8 +667,8 @@ function presetPermissions(key: Exclude<StaffPresetKey, "custom">, choices: Perm
   return choices.filter((item) => {
     const [app, codename = ""] = item.code.split(".");
     const action = codename.split("_")[0];
-    if (key === "full") return true;
-    if (key === "general") return app !== "cms" && action !== "delete";
+    if (key === "full") return app !== "systems";
+    if (key === "general") return app !== "cms" && app !== "systems" && action !== "delete";
     if (action === "delete") return false;
     if (key === "content") return app === "cms";
     if (key === "customer_service") return ["customers", "recruitment", "rentals"].includes(app);
@@ -798,7 +805,7 @@ function BrandingPage() {
   </main>;
 }
 
-function Workspace({ path, onLogout, account, accountLoaded }: { path: string; onLogout: () => void; account: Account | null; accountLoaded: boolean }) {
+function Workspace({ path, onLogout, account, accountLoaded, maintenanceMode, onMaintenanceChanged }: { path: string; onLogout: () => void; account: Account | null; accountLoaded: boolean; maintenanceMode: MaintenanceMode; onMaintenanceChanged: (state: import("@/lib/platform-api").SystemMaintenanceState) => void }) {
   const router = useRouter();
   const staffAccount = account && isStaff(account) ? account : null;
   const owner = staffAccount?.role === "owner";
@@ -813,6 +820,7 @@ function Workspace({ path, onLogout, account, accountLoaded }: { path: string; o
     "/workforce": "workforce.view_workerprofile",
     "/advertisements": "cms.view_websiteadvertisement",
     "/integrations": "integrations.view_integrationactivity",
+    "/systems": "systems.view_maintenancecontrol",
   };
   const requiredPermission = sectionPermissions[section];
   const forbiddenSection = Boolean(staffAccount && !owner && requiredPermission && !staffAccount.permissions.includes(requiredPermission));
@@ -827,6 +835,7 @@ function Workspace({ path, onLogout, account, accountLoaded }: { path: string; o
   let content: React.ReactNode;
   if (section === "/team" && owner) content = <TeamPage/>;
   else if (section === "/branding" && owner) content = <BrandingPage/>;
+  else if (section === "/systems" && (owner || staffAccount.permissions.includes("systems.view_maintenancecontrol"))) content = <SystemManagementPage canManage={owner || staffAccount.permissions.includes("systems.change_maintenancecontrol")} onMaintenanceChanged={onMaintenanceChanged}/>;
   else if (section === "/services") content = <ServiceManagementPage account={staffAccount}/>;
   else if (section === "/workforce") content = <WorkforceManagementPage account={staffAccount}/>;
   else if (section === "/advertisements") content = <AdvertisementManagementPage account={staffAccount}/>;
@@ -836,7 +845,7 @@ function Workspace({ path, onLogout, account, accountLoaded }: { path: string; o
   else if (section === "/rentals") content = <StaffRequests kind="rentals" account={staffAccount}/>;
   else if (section === "/") content = <WorkspaceHome account={staffAccount} base={base}/>;
   else content = <main className="page-container page-content"><PageHeading title="الصفحة غير متاحة" text="هذه الصفحة غير موجودة ضمن مساحة حسابك."/><Link className="button button-primary" href={base}>العودة إلى اللوحة</Link></main>;
-  return <DashboardShell account={staffAccount} path={path} onLogout={onLogout}>{content}</DashboardShell>;
+  return <DashboardShell account={staffAccount} path={path} onLogout={onLogout} maintenanceMode={maintenanceMode}>{content}</DashboardShell>;
 }
 
 export function PlatformApp() {
@@ -844,13 +853,38 @@ export function PlatformApp() {
   const router = useRouter();
   const [account, setAccount] = useState<Account | null>(null);
   const [accountLoaded, setAccountLoaded] = useState(false);
+  const [maintenanceStatus, setMaintenanceStatus] = useState<PublicMaintenanceStatus | null>(null);
+  const [maintenanceFailed, setMaintenanceFailed] = useState(false);
+  const maintenanceRefreshPending = useRef(false);
   const [websiteBranding, setWebsiteBranding] = useState<WebsiteBranding>({ company_name: DEFAULT_DASHBOARD_BRANDING.company_name, brand_mark: DEFAULT_DASHBOARD_BRANDING.brand_mark, website_colors: { ...DEFAULT_WEBSITE_COLORS } });
   const path = pathname || "/";
+  const refreshMaintenance = useCallback(async () => {
+    if (maintenanceRefreshPending.current) return;
+    maintenanceRefreshPending.current = true;
+    try {
+      const state = await platformApi.maintenanceStatus();
+      if (!isValidMaintenanceStatus(state)) throw new Error("The maintenance status response was invalid.");
+      setMaintenanceStatus(state);
+      setMaintenanceFailed(false);
+    } catch {
+      setMaintenanceStatus(null);
+      setMaintenanceFailed(true);
+    } finally {
+      maintenanceRefreshPending.current = false;
+    }
+  }, []);
   useEffect(() => {
     let active = true;
     platformApi.currentAccount().then((value) => { if (active) setAccount(value); }).catch(() => { if (active) setAccount(null); }).finally(() => { if (active) setAccountLoaded(true); });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    const firstCheck = window.setTimeout(() => { void refreshMaintenance(); }, 0);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refreshMaintenance(); }, 15000);
+    const onFocus = () => { if (document.visibilityState === "visible") void refreshMaintenance(); };
+    window.addEventListener("focus", onFocus);
+    return () => { window.clearTimeout(firstCheck); window.clearInterval(timer); window.removeEventListener("focus", onFocus); };
+  }, [refreshMaintenance]);
   useEffect(() => {
     let active = true;
     platformApi.branding().then((value) => { if (active) setWebsiteBranding(value); }).catch(() => undefined);
@@ -862,11 +896,23 @@ export function PlatformApp() {
     return () => { active = false; window.removeEventListener("platform:branding-updated", onBrandingUpdate); };
   }, []);
   const logout = async () => { try { await platformApi.logout(); } finally { setAccount(null); router.push("/"); } };
+  if (maintenanceFailed) return <MaintenanceCheckScreen failed onRetry={() => void refreshMaintenance()}/>;
+  if (!maintenanceStatus) return <MaintenanceCheckScreen onRetry={() => void refreshMaintenance()}/>;
+  const signedInStaff = accountLoaded && account && isStaff(account) ? account : null;
+  const authRoute = path === "/login";
+  if (maintenanceStatus.mode === "full" && !authRoute) {
+    const ownerRecoveryRoute = path === "/manager/systems" && signedInStaff?.role === "owner";
+    if (path === "/manager/systems" && accountLoaded && signedInStaff?.role !== "owner") router.replace(`/login?next=${encodeURIComponent("/manager/systems")}`);
+    if (!ownerRecoveryRoute) return <MaintenanceScreen mode="full" expectedReturnAt={maintenanceStatus.expected_return_at}/>;
+  }
+  if (maintenanceStatus.mode === "customers_only" && !authRoute && !(signedInStaff && signedInStaff.role !== "customer")) {
+    return <MaintenanceScreen mode="customers_only" expectedReturnAt={maintenanceStatus.expected_return_at}/>;
+  }
   if (!backendEnabled) return <main className="page-container page-content"><p>وضع API معطل لهذه البيئة.</p></main>;
   if (path.startsWith("/demo")) { router.replace(account && isStaff(account) && account.role === "owner" ? "/manager" : "/workspace"); return null; }
   let content: React.ReactNode;
-  if (path === "/login") content = <Login onSignedIn={setAccount}/>;
-  else if (path === "/register") content = <Register onRegistered={setAccount}/>;
+  if (path === "/login") content = <CustomerAuthentication mode="login" maintenanceMode={maintenanceStatus.mode} onSignedIn={setAccount} onRegistered={setAccount}/>;
+  else if (path === "/register") content = <CustomerAuthentication mode="register" maintenanceMode={maintenanceStatus.mode} onSignedIn={setAccount} onRegistered={setAccount}/>;
   else if (path === "/") content = <PublicHomePage/>;
   else if (path.startsWith("/services/")) content = <ServiceDetailPage slug={safeDecodePathSegment(path.slice("/services/".length))}/>;
   else if (path === "/services") content = <ServicesPage account={account}/>;
@@ -884,7 +930,7 @@ export function PlatformApp() {
         : <main className="page-container page-content"><PageHeading title="تسجيل الدخول مطلوب" text="سجلي الدخول بحساب العميل لعرض تفاصيل الطلب."/><Link className="button button-primary" href={`/login?next=${encodeURIComponent(path)}`}>تسجيل الدخول</Link></main>;
   }
   else if (path === "/account") content = !accountLoaded ? <main className="page-container page-content" role="status">جارٍ تحميل الحساب…</main> : account && !isStaff(account) ? <CustomerAccount account={account} onLogout={logout}/> : <main className="page-container page-content"><PageHeading title="حساب العميل" text="تسجيل الدخول مطلوب."/><Link className="button button-primary" href="/login">تسجيل الدخول</Link></main>;
-  else if (path.startsWith("/workspace") || path.startsWith("/manager")) content = <Workspace path={path} onLogout={logout} account={account} accountLoaded={accountLoaded}/>;
+  else if (path.startsWith("/workspace") || path.startsWith("/manager")) content = <Workspace path={path} onLogout={logout} account={account} accountLoaded={accountLoaded} maintenanceMode={maintenanceStatus.mode} onMaintenanceChanged={(state) => setMaintenanceStatus({ mode: state.mode, expected_return_at: state.expected_return_at, revision: state.revision })}/>;
   else content = <main className="page-container page-content"><PageHeading title="الصفحة غير متاحة" text="لم يتم توصيل هذه الوحدة بالخادم بعد."/><Link className="button button-primary" href="/">الرئيسية</Link></main>;
   const isDashboard = path.startsWith("/workspace") || path.startsWith("/manager");
   return <div className={`app-root ${isDashboard ? "app-root-dashboard" : "app-root-public"}`} style={!isDashboard ? websiteThemeStyle(websiteBranding.website_colors) : undefined}>{!isDashboard ? <><TopBar account={account} onLogout={account ? logout : undefined} branding={websiteBranding} path={path}/>{content}<PublicFooter branding={websiteBranding}/></> : content}</div>;

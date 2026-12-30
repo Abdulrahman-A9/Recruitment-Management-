@@ -27,3 +27,8 @@ Treat `design-references/` images as visual inspiration only. Do not infer requi
 ## Completion and scope control
 
 Use document 06 gates. A phase completes only when approved criteria pass, architecture/security review is recorded, documentation is synchronized and evidence is available. Do not invent government integrations, payment permissions, delivery or contract procedures, or expand scope without explicit approval. Stop on unresolved safety, legal or correctness decisions.
+
+
+## Systems page and maintenance rules
+
+Treat backend maintenance middleware and Django permissions as authoritative; the frontend mode gate only displays the correct surface. Keep system status projections minimal and state only signals directly observed in the request. `systems.view_maintenancecontrol` is read access; `systems.change_maintenancecontrol` requires view access and is write access. Only active staff and the owner may use delegated system permissions; a customer role stays denied even if permissions are assigned accidentally. Never grant either permission automatically to a role preset without owner intent. Full maintenance blocks all staff business APIs and permits only the exact owner recovery path, public health/status, and authentication bootstrap/logout routes. On an unavailable or invalid authoritative maintenance record, fail closed. The expected return time is informational and never reopens the platform. Preserve revision locking, atomic audit writes, no-store responses and the one-second maximum stale-state bound. Test row locks and concurrent revisions on real PostgreSQL; SQLite cannot satisfy that acceptance.

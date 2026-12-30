@@ -194,6 +194,40 @@ export interface IntegrationManagementSummary {
   notice: string;
 }
 
+export type MaintenanceMode = "off" | "customers_only" | "full";
+
+export interface SystemMaintenanceState {
+  mode: MaintenanceMode;
+  expected_return_at: string | null;
+  revision: number;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export interface PublicMaintenanceStatus {
+  mode: MaintenanceMode;
+  expected_return_at: string | null;
+  revision: number;
+}
+
+export interface SystemMaintenanceChange {
+  revision: number;
+  previous_mode: MaintenanceMode;
+  mode: MaintenanceMode;
+  previous_expected_return_at: string | null;
+  expected_return_at: string | null;
+  actor_name: string | null;
+  created_at: string;
+}
+
+export interface SystemOverview {
+  checked_at: string;
+  api_status: "operational";
+  database_status: "ready";
+  maintenance: SystemMaintenanceState;
+  recent_changes: SystemMaintenanceChange[];
+}
+
 export type StaffTicketStatus = "open" | "in_progress" | "waiting_requester" | "resolved";
 export type StaffTicketCategory = "information" | "document" | "operations" | "other";
 
@@ -377,7 +411,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   );
   const cached = cacheable ? readCache.get(path) : undefined;
   if (cached && cached.expiresAt > Date.now()) return cached.value as T;
-  if (!cacheable) readCache.clear();
+  if (method !== "GET" && method !== "HEAD") readCache.clear();
   const headers = new Headers(init.headers);
   if (typeof init.body === "string") headers.set("Content-Type", "application/json");
   if (!(["GET", "HEAD", "OPTIONS"].includes(method))) headers.set("X-CSRFToken", await csrfToken());
@@ -474,6 +508,10 @@ export const platformApi = {
   ownerDashboard: () => request<OwnerDashboardSummary>("/reporting/owner-dashboard"),
   staffDashboard: () => request<StaffDashboardSummary>("/reporting/staff-dashboard"),
   integrationManagement: () => request<IntegrationManagementSummary>("/integrations/management"),
+  maintenanceStatus: () => request<PublicMaintenanceStatus>("/systems/maintenance"),
+  systemOverview: () => request<SystemOverview>("/systems/owner/overview"),
+  updateMaintenance: (input: { mode: MaintenanceMode; expected_return_at: string | null; revision: number }) =>
+    request<SystemMaintenanceState>("/systems/owner/maintenance", { method: "PUT", body: JSON.stringify(input) }),
   recordIntegrationActivity: (input: { provider: IntegrationProviderKey; action: IntegrationActivityAction }, idempotencyKey: string) =>
     request<IntegrationActivity>("/integrations/activities", {
       method: "POST",
