@@ -33,6 +33,7 @@ python manage.py runserver
 - Rental requests may save a customer's `cash_at_office` or `electronic` payment-method preference. It is not a payment attempt or payment status; no amount is collected by the current request flow.
 - Staff request lists accept server-side `status`, `page`, and `q` filters (`q`: service name, exact request UUID, or numeric customer ID); customer detail reads remain scoped to the authenticated customer's own request.
 - `/api/v1/support/staff/*` — active-employee ticket list/create/detail/reply/status actions and colleague names. Ticket detail is limited to the requester, current assignee and owner; only the owner can reassign. Private attachment downloads re-check participant scope; removal clears stored contents and records an event.
+- `GET /api/v1/integrations/management` and `POST /api/v1/integrations/activities` — fixed manual-only coordination register for Musaned, Qiwa and Mudad. Owner or staff with `integrations.view_integrationactivity` can read; append additionally requires `integrations.add_integrationactivity`. Entries are fixed-category, idempotent and append-only. No provider calls, external references, free text, credentials, government transactions, contract creation, payroll upload or payment handling are performed.
 - `/api/v1/docs` — generated OpenAPI documentation for implemented routes.
 - `/admin/` — Django administration for explicitly created superusers.
 

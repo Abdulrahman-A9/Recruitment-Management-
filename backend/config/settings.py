@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.recruitment.apps.RecruitmentConfig",
     "apps.rentals.apps.RentalsConfig",
     "apps.support.apps.SupportConfig",
+    "apps.integrations.apps.IntegrationsConfig",
     "apps.reporting.apps.ReportingConfig",
 ]
 
@@ -127,7 +128,11 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 24,
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"anon": "120/minute", "auth": "10/minute"},
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "120/minute",
+        "auth": "10/minute",
+        "integration_activity": "30/hour",
+    },
 }
 
 SPECTACULAR_SETTINGS = {
@@ -139,6 +144,8 @@ SPECTACULAR_SETTINGS = {
         "ServiceKindEnum": "apps.catalog.models.ServiceOffering.Kind",
         "RequestStatusEnum": "apps.recruitment.models.RecruitmentRequest.Status",
         "StaffTicketStatusEnum": "apps.support.models.StaffTicket.Status",
+        "IntegrationActivityActionEnum": "apps.integrations.models.IntegrationActivity.Action",
+        "IntegrationProviderEnum": "apps.integrations.models.IntegrationActivity.Provider",
     },
 }
 

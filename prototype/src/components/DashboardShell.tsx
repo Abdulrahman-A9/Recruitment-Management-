@@ -25,7 +25,7 @@ export function useDashboardBranding() {
   return useContext(BrandingContext);
 }
 
-type NavItem = { href: string; title: string; icon: "home" | "recruitment" | "rentals" | "services" | "workers" | "team" | "branding" | "ads" | "support"; permission?: string };
+type NavItem = { href: string; title: string; icon: "home" | "recruitment" | "rentals" | "services" | "workers" | "team" | "branding" | "ads" | "support" | "integrations"; permission?: string };
 
 function Icon({ name }: { name: NavItem["icon"] | "menu" | "search" | "user" | "close" }) {
   const paths: Record<typeof name, ReactNode> = {
@@ -38,6 +38,7 @@ function Icon({ name }: { name: NavItem["icon"] | "menu" | "search" | "user" | "
     branding: <><path d="M12 3a9 9 0 1 0 0 18h1.2a2.2 2.2 0 0 0 1.6-3.7 1.1 1.1 0 0 1 .8-1.9H17a4 4 0 0 0 4-4C21 6.8 17 3 12 3Z"/><circle cx="7.5" cy="10" r=".9"/><circle cx="11" cy="7.5" r=".9"/><circle cx="15.5" cy="8.5" r=".9"/></>,
     ads: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h5m-5-4h10m-10-3h7"/><path d="m17 14 2 2"/></>,
     support: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H17a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-6l-5.5 3v-3.2A2.5 2.5 0 0 1 4 15.5Z"/><path d="M8 8h8M8 12h6"/></>,
+    integrations: <><path d="M9 7.5 7 5.5 4.5 8 7 10.5l2-2"/><path d="m15 16.5 2 2 2.5-2.5-2.5-2.5-2 2"/><path d="m8.5 15.5 7-7M10 16.5l4.5-9"/><circle cx="7" cy="8" r="1"/><circle cx="17" cy="16" r="1"/></>,
     menu: <><path d="M4 6h16M4 12h16M4 18h16"/></>,
     close: <><path d="m6 6 12 12M18 6 6 18"/></>,
     search: <><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></>,
@@ -55,6 +56,7 @@ function navigationFor(account: PlatformUser, base: string): NavItem[] {
     { href: `${base}/workforce`, title: "ملفات العاملات", icon: "workers", permission: "workforce.view_workerprofile" },
     { href: `${base}/advertisements`, title: "إعلانات الموقع", icon: "ads", permission: "cms.view_websiteadvertisement" },
     { href: `${base}/support`, title: "تذاكر الموظفين", icon: "support" },
+    { href: `${base}/integrations`, title: "متابعة التكاملات", icon: "integrations", permission: "integrations.view_integrationactivity" },
   ];
   if (account.role === "owner") {
     all.push({ href: `${base}/team`, title: "حسابات الموظفين", icon: "team" });

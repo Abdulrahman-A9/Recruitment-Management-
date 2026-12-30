@@ -144,6 +144,8 @@ class StaffAccountListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
         requested_codes = set(values.get("permissions", []))
+        if "integrations.add_integrationactivity" in requested_codes and "integrations.view_integrationactivity" not in requested_codes:
+            return Response({"code": "integration_add_requires_view"}, status=400)
         permissions = list(_assignable_permissions())
         permission_by_code = {f"{permission.content_type.app_label}.{permission.codename}": permission for permission in permissions}
         unknown = sorted(requested_codes - permission_by_code.keys())
@@ -181,6 +183,10 @@ def _assignable_permissions():
         | Q(
             content_type__app_label="cms",
             codename__in=("view_websiteadvertisement", "add_websiteadvertisement", "change_websiteadvertisement"),
+        )
+        | Q(
+            content_type__app_label="integrations",
+            codename__in=("view_integrationactivity", "add_integrationactivity"),
         )
     )
 
@@ -224,6 +230,8 @@ class StaffPermissionUpdateView(APIView):
             return Response({"code": "unknown_permissions", "permissions": unknown}, status=400)
         old_codes = {f"{permission.content_type.app_label}.{permission.codename}" for permission in staff.user_permissions.select_related("content_type")}
         new_codes = set(requested)
+        if "integrations.add_integrationactivity" in new_codes and "integrations.view_integrationactivity" not in new_codes:
+            return Response({"code": "integration_add_requires_view"}, status=400)
         staff.user_permissions.set([by_code[code] for code in sorted(new_codes)])
         events = [
             StaffPermissionAudit(staff_user=staff, actor=request.user, action=StaffPermissionAudit.Action.GRANTED, permission_code=code)

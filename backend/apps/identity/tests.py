@@ -138,6 +138,52 @@ class IdentityApiTests(TestCase):
         self.assertTrue(any(item["group"] == "طلبات الاستقدام" for item in choices))
         self.assertTrue(any(item["label"] == "عرض إعلانات الموقع" for item in choices))
         self.assertFalse(any(item["code"].startswith("finance.") for item in choices))
+        integration_codes = {item["code"] for item in choices if item["code"].startswith("integrations.")}
+        self.assertEqual(
+            integration_codes,
+            {"integrations.view_integrationactivity", "integrations.add_integrationactivity"},
+        )
+        self.assertTrue(any(item["group"] == "متابعة التكاملات الرسمية" for item in choices))
+
+    def test_integration_activity_permission_requires_view_and_is_owner_delegated(self):
+        owner = get_user_model().objects.create_superuser(
+            username="owner@example.invalid",
+            email="owner@example.invalid",
+            password="A9-Private-Owner-Test-Password-489!",
+        )
+        self.client.force_login(owner)
+        invalid = self.post_json(
+            "/api/v1/staff/accounts",
+            {
+                "email": "integration-staff@example.invalid",
+                "full_name": "Synthetic Integration Staff",
+                "password": "A9-Private-Staff-Test-Password-489!",
+                "permissions": ["integrations.add_integrationactivity"],
+            },
+            self.csrf_headers(),
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(invalid.json()["code"], "integration_add_requires_view")
+        self.assertFalse(get_user_model().objects.filter(username="integration-staff@example.invalid").exists())
+
+        valid = self.post_json(
+            "/api/v1/staff/accounts",
+            {
+                "email": "integration-staff@example.invalid",
+                "full_name": "Synthetic Integration Staff",
+                "password": "A9-Private-Staff-Test-Password-489!",
+                "permissions": [
+                    "integrations.view_integrationactivity",
+                    "integrations.add_integrationactivity",
+                ],
+            },
+            self.csrf_headers(),
+        )
+        self.assertEqual(valid.status_code, 201)
+        self.assertEqual(
+            set(valid.json()["permissions"]),
+            {"integrations.view_integrationactivity", "integrations.add_integrationactivity"},
+        )
 
     def test_owner_audit_lists_account_changes_but_staff_cannot_read_it(self):
         owner = get_user_model().objects.create_superuser(

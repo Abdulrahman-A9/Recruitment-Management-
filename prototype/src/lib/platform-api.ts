@@ -157,6 +157,43 @@ export interface StaffCustomer {
   phone: string;
 }
 
+export type IntegrationProviderKey = "musaned" | "qiwa" | "mudad";
+export type IntegrationActivityAction =
+  | "manual_follow_up"
+  | "access_request_submitted"
+  | "documentation_received"
+  | "security_review_completed"
+  | "blocked_pending_authorization"
+  | "manual_only_confirmed";
+
+export interface IntegrationActivity {
+  id: string;
+  provider: IntegrationProviderKey;
+  action: IntegrationActivityAction;
+  action_label: string;
+  actor_name: string;
+  created_at: string;
+}
+
+export interface IntegrationProviderSummary {
+  key: IntegrationProviderKey;
+  name: string;
+  category: string;
+  description: string;
+  boundary: string;
+  mode: "manual_only";
+  access_status: "not_verified";
+  activity_count: number;
+  activities: IntegrationActivity[];
+}
+
+export interface IntegrationManagementSummary {
+  providers: IntegrationProviderSummary[];
+  total_activities: number;
+  integration_api_enabled: false;
+  notice: string;
+}
+
 export type StaffTicketStatus = "open" | "in_progress" | "waiting_requester" | "resolved";
 export type StaffTicketCategory = "information" | "document" | "operations" | "other";
 
@@ -436,6 +473,13 @@ export const platformApi = {
   staffAccountAudit: () => request<StaffPermissionAuditEvent[]>("/staff/accounts/audit"),
   ownerDashboard: () => request<OwnerDashboardSummary>("/reporting/owner-dashboard"),
   staffDashboard: () => request<StaffDashboardSummary>("/reporting/staff-dashboard"),
+  integrationManagement: () => request<IntegrationManagementSummary>("/integrations/management"),
+  recordIntegrationActivity: (input: { provider: IntegrationProviderKey; action: IntegrationActivityAction }, idempotencyKey: string) =>
+    request<IntegrationActivity>("/integrations/activities", {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(input),
+    }),
   advertisements: () => request<PublicAdvertisement[]>("/cms/advertisements"),
   managedAdvertisements: () => request<ManagedAdvertisement[]>("/cms/staff/advertisements"),
   createAdvertisement: (input: AdvertisementInput) =>

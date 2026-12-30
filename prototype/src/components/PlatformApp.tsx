@@ -11,6 +11,7 @@ import type { WebsiteColors } from "@/types/dashboard-branding";
 import { Icon } from "@/components/ui";
 import { CustomerBookingJourney, CustomerWorkerSearchPage, WorkerProfilePage } from "@/components/CustomerJourney";
 import { StaffSupportPage } from "@/components/StaffSupportPage";
+import { IntegrationManagementPage } from "@/components/IntegrationManagementPage";
 import {
   backendEnabled,
   PlatformApiError,
@@ -811,6 +812,7 @@ function Workspace({ path, onLogout, account, accountLoaded }: { path: string; o
     "/services": "catalog.view_serviceoffering",
     "/workforce": "workforce.view_workerprofile",
     "/advertisements": "cms.view_websiteadvertisement",
+    "/integrations": "integrations.view_integrationactivity",
   };
   const requiredPermission = sectionPermissions[section];
   const forbiddenSection = Boolean(staffAccount && !owner && requiredPermission && !staffAccount.permissions.includes(requiredPermission));
@@ -829,6 +831,7 @@ function Workspace({ path, onLogout, account, accountLoaded }: { path: string; o
   else if (section === "/workforce") content = <WorkforceManagementPage account={staffAccount}/>;
   else if (section === "/advertisements") content = <AdvertisementManagementPage account={staffAccount}/>;
   else if (section === "/support") content = <StaffSupportPage account={staffAccount}/>;
+  else if (section === "/integrations") content = <IntegrationManagementPage account={staffAccount}/>;
   else if (section === "/recruitment") content = <StaffRequests kind="recruitment" account={staffAccount}/>;
   else if (section === "/rentals") content = <StaffRequests kind="rentals" account={staffAccount}/>;
   else if (section === "/") content = <WorkspaceHome account={staffAccount} base={base}/>;

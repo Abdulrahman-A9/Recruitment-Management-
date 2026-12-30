@@ -81,15 +81,17 @@ This roadmap groups the eleven detailed phases in document 06 into seven practic
 
 **Traceability:** AC-12–14, AC-19–20; INV-01, INV-08–09; NFR-05–06, NFR-12.
 
+The currently authorized integration-management slice is internal coordination only: the owner and explicitly delegated employees may view and append fixed-category technical-access follow-up for Musaned, Qiwa and Mudad. It does not satisfy the future adapter work above, and no direct or automated provider workflow can be enabled until OPEN-04/08 is resolved with official access and approval.
+
 ### Phase 6 — Customer and management web experiences
 
-**Work:** Complete the Arabic-first responsive RTL customer website and staff/owner portal: discovery, recruitment and rental journeys, order history, operations, workforce, support, reports, approved settings and bounded CMS/branding. Deliver web flows progressively with the owning API capabilities. Do not build the mobile application.
+**Work:** Complete the Arabic-first responsive RTL customer website and staff/owner portal: discovery, recruitment and rental journeys, order history, operations, workforce, support, reports, approved settings and bounded CMS/branding. Include the owner/delegated staff manual-only integration-follow-up page, with separate read and append permissions and no provider calls or transaction references. Deliver web flows progressively with the owning API capabilities. Do not build the mobile application.
 
 **Depends on:** Relevant APIs from Phases 2–5, approved public data and policies, and OPEN-07/08 decisions for protected and financial views. CMS release behavior depends on the approved website requirements.
 
 **Complete and verify:** Customer web flows use real local/staging APIs and synthetic data; anonymous browsing and protected actions behave correctly; staff roles cannot bypass backend controls. RTL, responsive, loading, empty, conflict and error states work. CMS updates published web content without deployment, preserves history and rejects unsafe content. Design references guide visual direction only.
 
-**Traceability:** AC-01–02, AC-14, AC-16–19; INV-08–09; NFR-07.
+**Traceability:** AC-01–02, AC-14, AC-16–19, AC-33–34; INV-08–09; NFR-07.
 
 ### Phase 7 — Integrated assurance and production handover
 

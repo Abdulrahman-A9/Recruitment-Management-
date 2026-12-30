@@ -4,6 +4,8 @@
 
 > **Incremental authorization (2026-12-29):** the owner authorized synthetic development showcase records, a permission-scoped staff home dashboard, and the current website-advertisement subset. This does not approve production data, mobile publication, financial or contract processing, or unresolved business and regulatory workflows. Phase 08/09 remain in progress; see `IMPLEMENTATION-STATUS.md` for the implementation and verification boundary.
 
+> **Incremental authorization (2026-12-30):** the owner approved an internal manual-only coordination register for Musaned, Qiwa and Mudad in the owner/staff portal. It may record fixed-category technical-access follow-up events with owner/delegated staff permissions. It does not establish provider access, store external transaction references or credentials, make provider calls, or activate a government, contract, payroll or payment workflow. OPEN-04 remains unresolved for any official execution or API integration.
+
 > **Incremental authorization (2026-12-29):** add an internal employee-to-employee ticketing slice to the web staff portal. Tickets are separate from customer support cases and do not grant access to underlying customer, worker, contract or finance records. The requester, current assignee and company owner can read a ticket; staff can create and reply, while only the owner can reassign or remove an attachment's stored contents. Synthetic demo attachments are limited to PDF/PNG/JPEG up to 5 MiB and must be downloaded through participant authorization. Use synthetic content only; production sensitive-file policy, retention/legal holds and external notifications remain unresolved.
 
 ## 00 — Project Overview | الوثيقة الأساسية للمشروع
@@ -301,6 +303,8 @@
 | التخزين الخاص | مطلوب للملفات والمستندات والصور؛ يحدد المزود والمنطقة وفق متطلبات الأمان والامتثال |
 
 يُفصل التكامل الخارجي عن منطق العمل عبر حدود واضحة، دون بناء طبقة معقدة لمزودين غير مطلوبين. يمكن حفظ المراجع والحالات التي يتحقق منها الموظف عبر القنوات الرسمية إذا كان ذلك مسموحًا. لا يُفترض وجود API حكومي عام أو حق استخدامه، ولا يجوز تجاوز إجراء حكومي إلزامي بسبب تأجيل التكامل.
+
+السجل الداخلي المعتمد لمساند وقوى ومدد يقتصر على تنسيق طلب التوثيق أو المراجعة الأمنية الداخلية وتسجيل متابعة ذات تصنيف ثابت. يعرض الأنظمة دائمًا كغير متصلة آليًا وغير موثقة الوصول. لا يحفظ أرقام الطلبات أو العقود أو الرواتب، ولا يقبل ملاحظات حرة أو بيانات شخصية أو أسرار وصول. هذه المتابعة لا تستبدل القنوات الرسمية ولا تغيّر قرار OPEN-04.
 
 **قبل الإطلاق الفعلي لأي خدمة:** تُراجع صلاحية تقديمها ومددها وعقودها وإشعاراتها وطريقة دفعها وبياناتها المطلوبة. إذا لم يُحسم ذلك، تبقى الخدمة أو عملية التحصيل المتأثرة غير مفعلة إنتاجيًا.
 
