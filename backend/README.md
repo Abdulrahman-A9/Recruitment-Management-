@@ -26,9 +26,11 @@ python manage.py runserver
 - `/api/v1/identity/*` — CSRF token, customer register/login/logout, current customer profile.
 - `/api/v1/staff/accounts*` — owner-managed staff accounts and Django permissions.
 - `GET /api/v1/reporting/owner-dashboard` — owner-only read model for database-derived service, worker-profile, customer, employee and request counts, seven-day request activity and PII-minimized recent requests. It contains no financial or unimplemented operational lifecycle metrics.
-- `GET /api/v1/workforce/workers?service_id=…&starts_at=…&ends_at=…` — service/period-scoped advisory profile results, never unconditional availability.
+- `GET /api/v1/workforce/workers?service_id=…&starts_at=…&ends_at=…&q=…&page=…` — service/period-scoped, searchable and paginated advisory profile results, never unconditional availability.
+- `GET /api/v1/workforce/workers/{worker_id}?service_id=…&starts_at=…&ends_at=…` — a public profile only within the requested published rental service and future period, still marked advisory.
 - `/api/v1/catalog/staff/services*` and `/api/v1/workforce/staff/workers*` — permission-gated public content/profile maintenance.
 - `/api/v1/recruitment/*` and `/api/v1/rentals/*` — customer and staff request creation, listing, and customer-visible/internal progress updates.
+- Rental requests may save a customer's `cash_at_office` or `electronic` payment-method preference. It is not a payment attempt or payment status; no amount is collected by the current request flow.
 - Staff request lists accept server-side `status`, `page`, and `q` filters (`q`: service name, exact request UUID, or numeric customer ID); customer detail reads remain scoped to the authenticated customer's own request.
 - `/api/v1/support/staff/*` — active-employee ticket list/create/detail/reply/status actions and colleague names. Ticket detail is limited to the requester, current assignee and owner; only the owner can reassign. Private attachment downloads re-check participant scope; removal clears stored contents and records an event.
 - `/api/v1/docs` — generated OpenAPI documentation for implemented routes.

@@ -9,6 +9,7 @@ class WorkerAvailabilityQuerySerializer(serializers.Serializer):
     service_id = serializers.UUIDField()
     starts_at = StrictOffsetDateTimeField()
     ends_at = StrictOffsetDateTimeField()
+    q = serializers.CharField(required=False, allow_blank=True, max_length=120, trim_whitespace=True)
 
     def validate(self, attrs):
         if attrs["ends_at"] <= attrs["starts_at"]:
@@ -49,3 +50,12 @@ class PublicWorkerSerializer(serializers.ModelSerializer):
             "advisory_only": True,
             "reason_codes": ["assignment_and_readiness_records_not_yet_connected"],
         }
+
+
+class PublicWorkerAvailabilityDetailSerializer(PublicWorkerSerializer):
+    service_id = serializers.UUIDField(read_only=True)
+    period = serializers.DictField(child=serializers.DateTimeField(), read_only=True)
+    advisory_only = serializers.BooleanField(read_only=True)
+
+    class Meta(PublicWorkerSerializer.Meta):
+        fields = PublicWorkerSerializer.Meta.fields + ("service_id", "period", "advisory_only")

@@ -54,16 +54,47 @@ class RentalRequestApiTests(TestCase):
 
     def test_customer_request_is_idempotent_and_worker_is_only_a_preference(self):
         key = uuid.uuid4()
-        first = self.post_json("/api/v1/rentals/requests", self.payload, key)
-        retry = self.post_json("/api/v1/rentals/requests", self.payload, key)
+        payload = {**self.payload, "payment_method_preference": "cash_at_office"}
+        first = self.post_json("/api/v1/rentals/requests", payload, key)
+        retry = self.post_json("/api/v1/rentals/requests", payload, key)
 
         self.assertEqual(first.status_code, 201)
         self.assertEqual(retry.status_code, 200)
         self.assertEqual(first.json()["id"], retry.json()["id"])
         self.assertEqual(first.json()["status"], RentalRequest.Status.SUBMITTED)
         self.assertEqual(first.json()["requested_worker_id"], str(self.worker.id))
+        self.assertEqual(first.json()["payment_method_preference"], "cash_at_office")
+        self.assertNotIn("payment", first.json())
         self.assertEqual(RentalRequest.objects.count(), 1)
         self.assertFalse(hasattr(RentalRequest.objects.get()._meta.model, "assignment"))
+
+    def test_payment_preference_is_validated_and_part_of_idempotency_fingerprint(self):
+        key = uuid.uuid4()
+        cash = self.post_json(
+            "/api/v1/rentals/requests",
+            {**self.payload, "payment_method_preference": "cash_at_office"},
+            key,
+        )
+        same_retry = self.post_json(
+            "/api/v1/rentals/requests",
+            {**self.payload, "payment_method_preference": "cash_at_office"},
+            key,
+        )
+        changed_retry = self.post_json(
+            "/api/v1/rentals/requests",
+            {**self.payload, "payment_method_preference": "electronic"},
+            key,
+        )
+        invalid = self.post_json(
+            "/api/v1/rentals/requests",
+            {**self.payload, "payment_method_preference": "unapproved-provider"},
+            uuid.uuid4(),
+        )
+        self.assertEqual(cash.status_code, 201)
+        self.assertEqual(same_retry.status_code, 200)
+        self.assertEqual(changed_retry.status_code, 409)
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(RentalRequest.objects.count(), 1)
 
     def test_invalid_interval_and_missing_offset_are_rejected(self):
         reversed_interval = {**self.payload, "starts_at": "2030-01-15T09:00:00+03:00", "ends_at": "2030-01-14T09:00:00+03:00"}
@@ -85,6 +116,36 @@ class RentalRequestApiTests(TestCase):
         self.assertEqual(result["results"][0]["availability"]["status"], "requires_operational_review")
         self.assertTrue(result["results"][0]["availability"]["advisory_only"])
         self.assertNotIn("available", result["results"][0]["availability"])
+
+    def test_worker_detail_requires_service_and_period_and_remains_advisory(self):
+        path = f"/api/v1/workforce/workers/{self.worker.id}"
+        missing_period = self.client.get(path, {"service_id": str(self.service.id)})
+        wrong_service = ServiceOffering.objects.create(
+            slug="other-rental-test",
+            name="Other synthetic rental service",
+            kind=ServiceOffering.Kind.RENTAL,
+            is_published=True,
+        )
+        mismatch = self.client.get(
+            path,
+            {"service_id": str(wrong_service.id), "starts_at": self.payload["starts_at"], "ends_at": self.payload["ends_at"]},
+        )
+        detail = self.client.get(
+            path,
+            {"service_id": str(self.service.id), "starts_at": self.payload["starts_at"], "ends_at": self.payload["ends_at"]},
+        )
+        searched = self.client.get(
+            "/api/v1/workforce/workers",
+            {"service_id": str(self.service.id), "starts_at": self.payload["starts_at"], "ends_at": self.payload["ends_at"], "q": "Synthetic public skill"},
+        )
+        self.assertEqual(missing_period.status_code, 400)
+        self.assertEqual(mismatch.status_code, 404)
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["id"], str(self.worker.id))
+        self.assertTrue(detail.json()["advisory_only"])
+        self.assertEqual(detail.json()["availability"]["status"], "requires_operational_review")
+        self.assertEqual(detail.json()["period"]["starts_at"], "2030-01-12T09:00:00+03:00")
+        self.assertEqual(searched.json()["count"], 1)
 
     def test_staff_can_create_for_existing_customer_and_publish_progress_by_permission(self):
         owner = get_user_model().objects.create_superuser(

@@ -88,7 +88,7 @@ These are logical business objects, not mandatory tables or separate aggregates 
 | Customers | Customer | Contact information, required identity details |
 | Workforce | Worker, worker document metadata, readiness/restriction record, import batch/result | Professional attributes, expiry, eligibility, readiness outcome |
 | Recruitment | Candidate, Recruitment case, milestone record | Candidate requirements, official reference, milestone date |
-| Rental & Scheduling | Rental request, allocation, appointment, scheduling policy | Service period, supported duration, capacity, eligibility result, agreed commercial values |
+| Rental & Scheduling | Rental request, allocation, appointment, scheduling policy | Service period, supported duration, capacity, eligibility result, agreed commercial values, customer payment-method preference (request fact only) |
 | Handover & Return | Handover receipt, return claim, verification attempt, return receipt | Observed/recorded timestamps, challenge reference, verification result |
 | Contracts | Contract, approved version/snapshot, amendment | Approved terms, parties, commercial values, approval evidence |
 | Payments & Finance | Financial obligation, payment attempt/transaction, refund, operational expense | Money with currency, provider reference, verified outcome |

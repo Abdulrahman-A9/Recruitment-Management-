@@ -439,6 +439,7 @@ else global.window = previousWindow;
 
 const stylesheet = fs.readFileSync(path.resolve(__dirname, "../src/app/globals.css"), "utf8");
 const platformAppSource = fs.readFileSync(path.resolve(__dirname, "../src/components/PlatformApp.tsx"), "utf8");
+const customerJourneySource = fs.readFileSync(path.resolve(__dirname, "../src/components/CustomerJourney.tsx"), "utf8");
 const dashboardShellSource = fs.readFileSync(path.resolve(__dirname, "../src/components/DashboardShell.tsx"), "utf8");
 const staffSupportSource = fs.readFileSync(path.resolve(__dirname, "../src/components/StaffSupportPage.tsx"), "utf8");
 const platformApiSource = fs.readFileSync(path.resolve(__dirname, "../src/lib/platform-api.ts"), "utf8");
@@ -459,6 +460,17 @@ assert.match(platformAppSource, /function PermissionSelection\(/, "staff permiss
 assert.match(platformAppSource, /يتطلب إضافة وحدة وصلاحيات مالية معتمدة/, "the finance preset must stay unavailable without real finance permissions");
 assert.match(platformAppSource, /platformApi\.staffAccountAudit\(\)/, "the employee page must read actual access audit events");
 assert.match(platformAppSource, /StaffSupportPage/, "staff ticket inbox is connected to the authenticated dashboard route");
+assert.match(platformAppSource, /safeReturnTarget\("\/account"\)/, "sign-in and registration can return the customer to a safe local request flow");
+assert.match(customerJourneySource, /workerProfile\(workerId, scopedQuery\)/, "worker details require the selected service and date interval");
+assert.match(customerJourneySource, /payment_method_preference: paymentMethod/, "the selected payment preference is saved with the rental request");
+assert.match(customerJourneySource, /if \(!paymentMethod\) throw new Error/, "rental submission requires an explicit payment-method preference");
+assert.match(customerJourneySource, /paymentMethod === "electronic" \?/, "checkout distinguishes the pending electronic preference from cash at office");
+assert.match(customerJourneySource, /if \(error instanceof Error\) return error\.message/, "client-side validation feedback is not replaced by a generic network error");
+assert.match(customerJourneySource, /router\.push\(`\/account\/requests\/rental\//, "successful request submission opens its customer tracking page");
+assert.match(customerJourneySource, /createRecruitmentRequest\(\{[^}]+\}, idempotencyKey\.current\)/, "recruitment request retries reuse a stable payload identity");
+assert.match(customerJourneySource, /لا يوجد مزود دفع مرتبط ولا يتم تحصيل مبلغ الآن/, "electronic checkout is not represented as a completed payment");
+assert.match(platformApiSource, /workerProfile: \(workerId: string, query:/, "the API client reads a period-scoped worker profile");
+assert.match(platformApiSource, /createRecruitmentRequest: \(input:[\s\S]*idempotencyKey = crypto\.randomUUID\(\)/, "recruitment submission accepts a caller-stable idempotency key");
 assert.match(staffSupportSource, /statusCounts\.open/, "ticket KPIs use server counts rather than only the visible page");
 assert.match(staffSupportSource, /staff-ticket-pagination/, "ticket inbox provides server-backed pagination");
 assert.match(staffSupportSource, /keyForSubmission\(createRequestKey/, "ticket create retries retain their idempotency key while the payload is unchanged");
@@ -487,6 +499,9 @@ for (const selector of [
   ".team-permission-groups",
   ".staff-support-workspace",
   ".staff-ticket-pagination",
+  ".customer-booking-layout",
+  ".customer-worker-grid",
+  ".customer-payment-choice",
 ]) {
   assert.match(cssRule(selector), /display\s*:\s*(?:grid|flex)/, `visual regression guard: ${selector} keeps a page layout`);
 }
@@ -503,8 +518,10 @@ for (const selector of [
   ".live-service-detail-art",
   ".live-workers-hero-image",
   ".live-worker-photo",
+  ".customer-worker-photo",
+  ".customer-worker-profile-photo",
 ]) {
   assert.match(cssRule(selector), /position\s*:\s*(?:relative|absolute|fixed|sticky)/, `visual regression guard: filled image wrapper ${selector} anchors its image`);
 }
 
-console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; separated site and dashboard palettes; public header/footer and staff role/audit UI guards; staff ticket routing, server-backed counts, pagination and stable idempotency keys; 120 worker profiles; duration/date validation; recruitment preference, staff/customer progress updates and fact separation; exact customer snapshots; simulated payment and booking boundaries; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; legacy-state recovery; and page/image layout guards.");
+console.log("Prototype acceptance scenarios passed: dynamic date and schema migration; staff creation, named access, suspension/reactivation and audit history; separated site and dashboard palettes; public header/footer and staff role/audit UI guards; staff ticket routing, server-backed counts, pagination and stable idempotency keys; 120 worker profiles; duration/date validation; recruitment preference, staff/customer progress updates and fact separation; period-scoped worker detail, customer account return paths, saved payment preference, customer request tracking, and no-payment assertion; exact customer snapshots; worker return/readiness/collision rules; cancellation and extension holds; coherent management metrics; campaign safety; legacy-state recovery; and page/image layout guards.");

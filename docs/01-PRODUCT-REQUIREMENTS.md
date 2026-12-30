@@ -83,10 +83,10 @@ Recruitment is a separate workflow from time-based rentals. Exact milestones, ap
 | ID | Requirement |
 |---|---|
 | FR-11 | Support hourly, daily, monthly and long-duration rental services, including years only where permitted. Enable each service and duration according to verified company licensing and policy. |
-| FR-12 | Allow customers to select an eligible worker, choose a service period and select permitted handover and return appointments. Show applicable price and terms before commitment. |
+| FR-12 | Allow customers to select an eligible worker, choose a service period and select permitted handover and return appointments. Show applicable approved price and terms before commitment. During rental-request review, customers may record cash-at-office or electronic as a preferred payment method; this preference is not a payment, charge authorization or booking commitment. |
 | FR-13 | Authorized staff can configure working days, handover/return time windows, exceptions, and operational slot capacity where needed. The backend validates appointments and capacity, not merely the UI. |
 | FR-14 | Check worker eligibility, operational availability, service restrictions, existing allocations and applicable scheduling constraints before accepting a booking or changing its period. |
-| FR-15 | Create a request and expose its reference and progress. A submitted request is not automatically a confirmed reservation or an active service. Confirmation follows the approved allocation, contract and payment workflow. |
+| FR-15 | Create a request and expose its reference and progress, including its requested period, worker preference and saved payment-method preference where applicable. A submitted request is not automatically a confirmed reservation or an active service. Confirmation follows the approved allocation, contract and payment workflow. |
 | FR-16 | Prevent incompatible confirmed allocations for the same worker, including simultaneous requests from customer web, staff and API channels. A future mobile client must use the same backend guarantee. No privileged or alternate API path may bypass it. |
 | FR-17 | Keep planned service dates, planned handover/return appointments, request creation time and actual handover/return timestamps distinct. |
 | FR-18 | Provide authorized staff with a scheduling view showing allocations, service periods, handovers, expected returns, overdue returns and operational unavailability. |

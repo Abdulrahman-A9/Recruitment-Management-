@@ -3,12 +3,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { DashboardShell, DEFAULT_DASHBOARD_BRANDING, useDashboardBranding } from "@/components/DashboardShell";
 import type { DashboardBranding } from "@/components/DashboardShell";
 import { DASHBOARD_COLOR_LABELS, DEFAULT_WEBSITE_COLORS, WEBSITE_COLOR_LABELS } from "@/types/dashboard-branding";
 import type { WebsiteColors } from "@/types/dashboard-branding";
 import { Icon } from "@/components/ui";
+import { CustomerBookingJourney, CustomerWorkerSearchPage, WorkerProfilePage } from "@/components/CustomerJourney";
 import { StaffSupportPage } from "@/components/StaffSupportPage";
 import {
   backendEnabled,
@@ -26,7 +27,6 @@ import type {
   StaffDashboardSummary,
   PlatformUser,
   PublicService,
-  PublicWorker,
   RecruitmentRequest,
   RentalRequest,
   StaffAccount,
@@ -49,6 +49,18 @@ function safeDecodePathSegment(value: string) {
     return decodeURIComponent(value);
   } catch {
     return value;
+  }
+}
+
+function safeReturnTarget(fallback: string) {
+  if (typeof window === "undefined") return fallback;
+  const raw = new URLSearchParams(window.location.search).get("next");
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return fallback;
+  try {
+    const target = new URL(raw, window.location.origin);
+    return target.origin === window.location.origin ? `${target.pathname}${target.search}${target.hash}` : fallback;
+  } catch {
+    return fallback;
   }
 }
 
@@ -139,11 +151,12 @@ function websiteThemeStyle(colors: WebsiteColors): React.CSSProperties {
 
 function Login({ onSignedIn }: { onSignedIn: (user: PlatformUser) => void }) {
   const router = useRouter();
+  const nextTarget = safeReturnTarget("/account");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  return <main className="page-container page-content platform-auth"><PageHeading title="تسجيل الدخول" text="استخدمي بريدك وكلمة المرور للدخول إلى حساب العميل أو مساحة الشركة."/><form className="login-card platform-auth-card" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); try { const result = await platformApi.login({ email, password }); onSignedIn(result.user); router.push(result.user.role === "customer" ? "/account" : result.user.role === "owner" ? "/manager" : "/workspace"); } catch (reason) { setError(reasonMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>البريد الإلكتروني</span><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required/></label><label className="field"><span>كلمة المرور</span><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required/></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<button className="button button-primary button-wide" disabled={busy}>{busy ? "جارٍ التحقق…" : "تسجيل الدخول"}</button><p className="platform-muted">استعادة كلمة المرور والبريد التحققي غير مفعّلين حتى اعتماد مزود الإرسال.</p><Link href="/register" className="text-link">إنشاء حساب عميل</Link></form></main>;
+  return <main className="page-container page-content platform-auth"><PageHeading title="تسجيل الدخول" text="استخدمي بريدك وكلمة المرور للدخول إلى حساب العميل أو مساحة الشركة."/><form className="login-card platform-auth-card" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); try { const result = await platformApi.login({ email, password }); onSignedIn(result.user); router.push(result.user.role === "customer" ? nextTarget : result.user.role === "owner" ? "/manager" : "/workspace"); } catch (reason) { setError(reasonMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>البريد الإلكتروني</span><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required/></label><label className="field"><span>كلمة المرور</span><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required/></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<button className="button button-primary button-wide" disabled={busy}>{busy ? "جارٍ التحقق…" : "تسجيل الدخول"}</button><p className="platform-muted">استعادة كلمة المرور والبريد التحققي غير مفعّلين حتى اعتماد مزود الإرسال.</p><Link href={`/register?next=${encodeURIComponent(nextTarget)}`} className="text-link">إنشاء حساب عميل</Link></form></main>;
 }
 
 function reasonMessage(error: unknown) {
@@ -153,11 +166,12 @@ function reasonMessage(error: unknown) {
 
 function Register({ onRegistered }: { onRegistered: (profile: CustomerProfile) => void }) {
   const router = useRouter();
+  const nextTarget = safeReturnTarget("/account");
   const [form, setForm] = useState({ full_name: "", phone: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  return <main className="page-container page-content platform-auth"><PageHeading title="إنشاء حساب العميل" text="بيانات الحساب تحفظ في قاعدة البيانات وترتبط بطلباتك."/><form className="login-card platform-auth-card" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); try { const profile = await platformApi.registerCustomer(form); onRegistered(profile); router.push("/account"); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>الاسم الكامل</span><input autoComplete="name" maxLength={150} value={form.full_name} onChange={(event) => set("full_name", event.target.value)} required/></label><label className="field"><span>رقم الجوال</span><input type="tel" autoComplete="tel" maxLength={32} dir="ltr" value={form.phone} onChange={(event) => set("phone", event.target.value)} required/></label><label className="field"><span>البريد الإلكتروني</span><input type="email" autoComplete="email" maxLength={254} dir="ltr" value={form.email} onChange={(event) => set("email", event.target.value)} required/></label><label className="field"><span>كلمة المرور</span><input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={form.password} onChange={(event) => set("password", event.target.value)} required/></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<button className="button button-primary button-wide" disabled={busy}>{busy ? "جارٍ إنشاء الحساب…" : "إنشاء الحساب"}</button><p className="platform-muted">إنشاء الحساب لا يرسل إشعارًا إلكترونيًا حتى يعتمد مزود الإرسال.</p><Link href="/login" className="text-link">لديك حساب؟ سجلي الدخول</Link></form></main>;
+  return <main className="page-container page-content platform-auth"><PageHeading title="إنشاء حساب العميل" text="بيانات الحساب تحفظ في قاعدة البيانات وترتبط بطلباتك."/><form className="login-card platform-auth-card" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(""); try { const profile = await platformApi.registerCustomer(form); onRegistered(profile); router.push(nextTarget); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}><label className="field"><span>الاسم الكامل</span><input autoComplete="name" maxLength={150} value={form.full_name} onChange={(event) => set("full_name", event.target.value)} required/></label><label className="field"><span>رقم الجوال</span><input type="tel" autoComplete="tel" maxLength={32} dir="ltr" value={form.phone} onChange={(event) => set("phone", event.target.value)} required/></label><label className="field"><span>البريد الإلكتروني</span><input type="email" autoComplete="email" maxLength={254} dir="ltr" value={form.email} onChange={(event) => set("email", event.target.value)} required/></label><label className="field"><span>كلمة المرور</span><input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={form.password} onChange={(event) => set("password", event.target.value)} required/></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<button className="button button-primary button-wide" disabled={busy}>{busy ? "جارٍ إنشاء الحساب…" : "إنشاء الحساب"}</button><p className="platform-muted">إنشاء الحساب لا يرسل إشعارًا إلكترونيًا حتى يعتمد مزود الإرسال.</p><Link href={`/login?next=${encodeURIComponent(nextTarget)}`} className="text-link">لديك حساب؟ سجلي الدخول</Link></form></main>;
 }
 
 function ServicesPage({ account }: { account: Account | null }) {
@@ -253,93 +267,11 @@ function PublicHomePage() {
 }
 
 function WorkersPage() {
-  const [services, setServices] = useState<PublicService[]>([]);
-  const [serviceId, setServiceId] = useState("");
-  const [startsAt, setStartsAt] = useState("");
-  const [endsAt, setEndsAt] = useState("");
-  const [workers, setWorkers] = useState<PublicWorker[]>([]);
-  const [error, setError] = useState("");
-  const [searched, setSearched] = useState(false);
-  const [loadingServices, setLoadingServices] = useState(true);
-  const [searchText, setSearchText] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let active = true;
-    platformApi.services().then((page) => {
-      if (!active) return;
-      const rentalServices = page.results.filter((item) => item.kind === "rental");
-      setServices(rentalServices);
-      const requested = new URLSearchParams(window.location.search).get("service");
-      if (requested && rentalServices.some((item) => item.id === requested)) setServiceId(requested);
-    }).catch((reason) => { if (active) setError(errorMessage(reason)); }).finally(() => { if (active) setLoadingServices(false); });
-    return () => { active = false; };
-  }, []);
-  const search = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setError("");
-    setSearched(true);
-    setBusy(true);
-    try {
-      const page = await platformApi.workers({ service_id: serviceId, starts_at: new Date(startsAt).toISOString(), ends_at: new Date(endsAt).toISOString() });
-      setWorkers(page.results);
-    } catch (reason) { setError(errorMessage(reason)); setWorkers([]); }
-    finally { setBusy(false); }
-  };
-  const visibleWorkers = workers.filter((worker) => `${worker.public_name} ${worker.nationality} ${worker.skills.join(" ")}`.toLocaleLowerCase("ar").includes(searchText.trim().toLocaleLowerCase("ar")));
-  return <main className="page-container page-content live-workers-page">
-    <section className="live-workers-hero"><div><span className="eyebrow">ملفات مهنية منشورة</span><h1>اكتشفي الملف<br/>المناسب لاحتياجك</h1><p>اختاري الخدمة والفترة لعرض ملفات منشورة مرتبطة بها. نتيجة التوفر أولية وتحتاج مراجعة الشركة.</p><a className="button button-primary" href="#worker-search">ابدئي البحث <Icon name="arrow" size={16}/></a></div><div className="live-workers-hero-image"><Image src="/demo-assets/service-scenes.jpg" alt="مساحة منزلية مضاءة" fill priority sizes="(max-width: 760px) 100vw, 45vw"/></div></section>
-    <section id="worker-search" className="live-worker-search-section"><div className="live-catalog-heading"><div><span className="eyebrow">البحث في الملفات</span><h2>حددي الخدمة والفترة</h2><p>يجب إرسال نوع الخدمة والفترة قبل عرض أي نتيجة للتوفر.</p></div><span className="live-search-note"><Icon name="shield" size={17}/> التوفر النهائي يحتاج مراجعة تشغيلية</span></div><form className="live-worker-filter-form" onSubmit={search}><label className="field"><span>خدمة التأجير</span><select value={serviceId} onChange={(event) => setServiceId(event.target.value)} required><option value="">{loadingServices ? "جار تحميل الخدمات…" : "اختاري خدمة"}</option>{services.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="field"><span>بداية الفترة</span><input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} required/></label><label className="field"><span>نهاية الفترة</span><input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} required/></label><button className="button button-primary" disabled={busy || loadingServices || !services.length}>{busy ? "جار البحث…" : "عرض الملفات"} <Icon name="search" size={16}/></button></form>
-      {error ? <div className="live-empty-state live-empty-error" role="alert"><Icon name="warning" size={22}/><div><strong>تعذر إكمال البحث</strong><p>{error}</p></div></div> : null}
-      {searched && !error ? <div className="live-worker-results"><header className="live-worker-results-heading"><div><span className="eyebrow">نتائج البحث</span><h2>{visibleWorkers.length.toLocaleString("en-US")} ملف</h2></div>{workers.length ? <label className="live-catalog-search"><Icon name="search" size={17}/><input type="search" value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="ابحثي بالاسم أو المهارة" aria-label="ابحثي بالاسم أو المهارة"/></label> : null}</header>{visibleWorkers.length ? <div className="live-worker-card-grid">{visibleWorkers.map((worker) => <article className="live-worker-card" key={worker.id}><div className="live-worker-photo">{worker.portrait_url ? <Image src={worker.portrait_url} alt={`ملف ${worker.public_name}`} fill sizes="(max-width: 680px) 50vw, 22vw" unoptimized/> : <span>{worker.public_name.slice(0, 1)}</span>}<span className="live-review-badge">تحتاج مراجعة</span></div><div className="live-worker-card-body"><span className="eyebrow">{worker.nationality}</span><h3>{worker.public_name}</h3><p>{worker.experience_years} سنوات خبرة</p>{worker.skills.length ? <div className="live-worker-tags">{worker.skills.slice(0, 4).map((skill) => <span key={skill}>{skill}</span>)}</div> : null}<div className="live-worker-card-note">النتيجة استشارية؛ لا تؤكد الجاهزية أو التخصيص.</div></div></article>)}</div> : <div className="live-empty-state"><span className="live-empty-illustration"><Icon name="users" size={29}/></span><div><span className="eyebrow">نتائج الفترة المحددة</span><h3>لا توجد ملفات منشورة مطابقة</h3><p>لم تظهر ملفات مرتبطة بهذه الخدمة والفترة. غيّري الفترة أو استفسري من الشركة.</p><Link className="button button-outline" href="/services">عرض الخدمات</Link></div></div>}</div> : null}
-    </section>
-  </main>;
+  return <CustomerWorkerSearchPage/>;
 }
 
-function BookingPage() {
-  const [services, setServices] = useState<PublicService[]>([]);
-  const [workers, setWorkers] = useState<PublicWorker[]>([]);
-  const [workerId, setWorkerId] = useState("");
-  const [serviceId, setServiceId] = useState("");
-  const [startsAt, setStartsAt] = useState("");
-  const [endsAt, setEndsAt] = useState("");
-  const [nationality, setNationality] = useState("");
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    platformApi.services().then((page) => {
-      setServices(page.results);
-      const requested = new URLSearchParams(window.location.search).get("service");
-      if (requested && page.results.some((item) => item.id === requested)) setServiceId(requested);
-    }).catch((reason) => setError(errorMessage(reason)));
-  }, []);
-  const service = services.find((item) => item.id === serviceId);
-  const rentalInterval = useMemo(() => startsAt && endsAt ? { starts_at: new Date(startsAt).toISOString(), ends_at: new Date(endsAt).toISOString() } : null, [startsAt, endsAt]);
-  const loadWorkers = async () => {
-    if (!serviceId || !rentalInterval) return;
-    setError("");
-    try { setWorkers((await platformApi.workers({ service_id: serviceId, ...rentalInterval })).results); }
-    catch (reason) { setError(errorMessage(reason)); setWorkers([]); }
-  };
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault(); setError(""); setMessage(""); setBusy(true);
-    try {
-      if (!service) throw new Error("اختاري خدمة منشورة.");
-      const account = await platformApi.currentAccount();
-      if (!account || isStaff(account)) throw new PlatformApiError(403, null, "سجلي الدخول بحساب عميل أولًا.");
-      if (service.kind === "recruitment") {
-        const result = await platformApi.createRecruitmentRequest({ service_id: service.id, nationality_preference: nationality, customer_note: note });
-        setMessage(`وصل طلب الاستقدام ${result.id} إلى الشركة للمراجعة. لم ينشأ عقد أو دفع أو موعد مؤكد.`);
-      } else {
-        if (!rentalInterval) throw new Error("حددي بداية الفترة ونهايتها.");
-        const result = await platformApi.createRentalRequest({ service_id: service.id, ...rentalInterval, requested_worker_id: workerId || undefined, customer_note: note });
-        setMessage(`وصل طلب التأجير ${result.id} إلى الشركة للمراجعة. اختيار العاملة تفضيل فقط، وليس تخصيصًا أو تأكيدًا للتوفر.`);
-      }
-    } catch (reason) { setError(errorMessage(reason)); }
-    finally { setBusy(false); }
-  };
-  return <main className="page-container page-content"><PageHeading title="إرسال طلب خدمة" text="يرسل هذا النموذج طلبًا للمراجعة. لا يؤكد حجزًا أو عقدًا أو دفعًا."/><form className="platform-form" onSubmit={submit}><label className="field"><span>الخدمة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); setWorkerId(""); setWorkers([]); }} required><option value="">اختاري خدمة</option>{services.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{service?.kind === "recruitment" ? <><label className="field"><span>الجنسية المفضلة، اختياري</span><input maxLength={80} value={nationality} onChange={(event) => setNationality(event.target.value)}/></label><label className="field"><span>تفاصيل الاحتياج</span><textarea maxLength={1200} value={note} onChange={(event) => setNote(event.target.value)}/></label></> : service?.kind === "rental" ? <><div className="platform-form-grid"><label className="field"><span>بداية الفترة المطلوبة</span><input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} required/></label><label className="field"><span>نهاية الفترة المطلوبة</span><input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} required/></label></div><button type="button" className="button button-outline" onClick={loadWorkers} disabled={!rentalInterval}>عرض ملفات مرشحة للفترة</button>{workers.length ? <label className="field"><span>ملف مفضل، اختياري</span><select value={workerId} onChange={(event) => setWorkerId(event.target.value)}><option value="">لا يوجد تفضيل</option>{workers.map((worker) => <option value={worker.id} key={worker.id}>{worker.public_name} · {worker.nationality} · مراجعة مطلوبة</option>)}</select><small>القائمة لا تعني توفرًا مؤكدًا. التحقق التشغيلي والتعارضات لم تُربط بعد.</small></label> : null}<label className="field"><span>ملاحظات الطلب</span><textarea maxLength={1200} value={note} onChange={(event) => setNote(event.target.value)}/></label></> : null}{error ? <p className="form-error" role="alert">{error}</p> : null}{message ? <div className="platform-success" role="status"><p>{message}</p><Link className="button button-primary" href="/account">متابعة طلباتي</Link></div> : <><button className="button button-primary" disabled={busy || !service}>{busy ? "جارٍ الإرسال…" : "إرسال للمراجعة"}</button><p className="platform-muted">يلزم تسجيل الدخول بحساب عميل. لا توجد معالجة دفع في هذه المرحلة.</p></>}</form></main>;
+function BookingPage({ account, accountLoaded }: { account: Account | null; accountLoaded: boolean }) {
+  return <CustomerBookingJourney account={account} accountLoaded={accountLoaded}/>;
 }
 
 function RequestCard({ item, kind }: { item: AnyRequest; kind: "استقدام" | "تأجير" }) {
@@ -372,7 +304,7 @@ function CustomerRequestDetail({ kind, requestId }: { kind: "recruitment" | "ren
   if (loading) return <main className="page-container page-content" role="status">جارٍ تحميل تفاصيل طلبك…</main>;
   if (error || !item) return <main className="page-container page-content"><PageHeading title="تعذر فتح الطلب" text={error || "الطلب غير متاح."}/><Link className="button button-primary" href="/account">العودة إلى حسابي</Link></main>;
   const rental = "starts_at" in item;
-  return <main className="page-container page-content customer-request-detail-page"><Link className="text-link" href="/account"><Icon name="arrow" size={15}/> العودة إلى طلباتي</Link><PageHeading title={rental ? "متابعة طلب التأجير" : "متابعة طلب الاستقدام"} text="تعرض هذه الصفحة حالة الطلب والتحديثات التي نشرتها الشركة لهذا الحساب."/><section className="customer-request-detail-card"><header><div><span className="eyebrow">{rental ? "طلب تأجير" : "طلب استقدام"}</span><h2>{item.service_name}</h2><small>رقم الطلب <bdi>{item.id}</bdi></small></div><strong className={`customer-request-status is-${item.status}`}>{statusLabel(item.status)}</strong></header><dl className="customer-request-facts"><div><dt>تاريخ إرسال الطلب</dt><dd>{formatDate(item.created_at)}</dd></div>{rental ? <><div><dt>بداية الفترة المطلوبة</dt><dd>{formatDate(item.starts_at)}</dd></div><div><dt>نهاية الفترة المطلوبة</dt><dd>{formatDate(item.ends_at)}</dd></div><div><dt>العاملة المفضلة</dt><dd>{item.requested_worker_name || "لم يتم تحديد تفضيل"}</dd></div></> : <div><dt>الجنسية المفضلة</dt><dd>{item.nationality_preference || "لم يتم تحديد تفضيل"}</dd></div>}</dl>{item.customer_note ? <section className="customer-request-note"><h3>ملاحظتك عند الإرسال</h3><p>{item.customer_note}</p></section> : null}</section><section className="customer-request-timeline-card"><header><div><span className="eyebrow">التحديثات المنشورة</span><h2>سجل متابعة الطلب</h2></div><span>{item.updates.length.toLocaleString("ar-SA-u-nu-latn")} تحديث</span></header>{item.updates.length ? <ol className="customer-request-timeline">{item.updates.map((update) => <li key={update.id}><span className="customer-request-timeline-dot"/><div><header><strong>{update.status_after ? statusLabel(update.status_after) : "تحديث من الشركة"}</strong><time>{formatDate(update.created_at)}</time></header><p>{update.message}</p></div></li>)}</ol> : <div className="customer-request-no-updates"><span className="customer-request-timeline-dot"/><div><strong>{statusLabel(item.status)}</strong><p>تم استلام طلبك. ستظهر هنا أي تحديثات تنشرها الشركة لحسابك.</p></div></div>}</section><aside className="customer-request-boundary"><Icon name="info" size={18}/><p>إرسال الطلب وتحديث حالته لا يؤكدان عقدًا أو دفعًا أو تخصيص عاملة أو موعد تسليم. حالة التوفر والتخصيص الفعلي تُدار بإجراءات مستقلة.</p></aside><Link className="button button-primary" href="/services">استعراض الخدمات</Link></main>;
+  return <main className="page-container page-content customer-request-detail-page"><Link className="text-link" href="/account"><Icon name="arrow" size={15}/> العودة إلى طلباتي</Link><PageHeading title={rental ? "متابعة طلب التأجير" : "متابعة طلب الاستقدام"} text="تعرض هذه الصفحة حالة الطلب والتحديثات التي نشرتها الشركة لهذا الحساب."/><section className="customer-request-detail-card"><header><div><span className="eyebrow">{rental ? "طلب تأجير" : "طلب استقدام"}</span><h2>{item.service_name}</h2><small>رقم الطلب <bdi>{item.id}</bdi></small></div><strong className={`customer-request-status is-${item.status}`}>{statusLabel(item.status)}</strong></header><dl className="customer-request-facts"><div><dt>تاريخ إرسال الطلب</dt><dd>{formatDate(item.created_at)}</dd></div>{rental ? <><div><dt>بداية الفترة المطلوبة</dt><dd>{formatDate(item.starts_at)}</dd></div><div><dt>نهاية الفترة المطلوبة</dt><dd>{formatDate(item.ends_at)}</dd></div><div><dt>العاملة المفضلة</dt><dd>{item.requested_worker_name || "لم يتم تحديد تفضيل"}</dd></div><div><dt>طريقة السداد المفضلة</dt><dd>{item.payment_method_preference === "cash_at_office" ? "نقدًا في مكتب الشركة" : item.payment_method_preference === "electronic" ? "الدفع الإلكتروني" : "لم يتم تحديدها"}</dd></div></> : <div><dt>الجنسية المفضلة</dt><dd>{item.nationality_preference || "لم يتم تحديد تفضيل"}</dd></div>}</dl>{rental ? <p className="customer-payment-note">طريقة السداد المسجلة تفضيل للطلب فقط؛ لا تعني تحصيل مبلغ أو تنفيذ عملية دفع.</p> : null}{item.customer_note ? <section className="customer-request-note"><h3>ملاحظتك عند الإرسال</h3><p>{item.customer_note}</p></section> : null}</section><section className="customer-request-timeline-card"><header><div><span className="eyebrow">التحديثات المنشورة</span><h2>سجل متابعة الطلب</h2></div><span>{item.updates.length.toLocaleString("ar-SA-u-nu-latn")} تحديث</span></header>{item.updates.length ? <ol className="customer-request-timeline">{item.updates.map((update) => <li key={update.id}><span className="customer-request-timeline-dot"/><div><header><strong>{update.status_after ? statusLabel(update.status_after) : "تحديث من الشركة"}</strong><time>{formatDate(update.created_at)}</time></header><p>{update.message}</p></div></li>)}</ol> : <div className="customer-request-no-updates"><span className="customer-request-timeline-dot"/><div><strong>{statusLabel(item.status)}</strong><p>تم استلام طلبك. ستظهر هنا أي تحديثات تنشرها الشركة لحسابك.</p></div></div>}</section><aside className="customer-request-boundary"><Icon name="info" size={18}/><p>إرسال الطلب وتحديث حالته لا يؤكدان عقدًا أو دفعًا أو تخصيص عاملة أو موعد تسليم. حالة التوفر والتخصيص الفعلي تُدار بإجراءات مستقلة.</p></aside><Link className="button button-primary" href="/services">استعراض الخدمات</Link></main>;
 }
 
 function MetricCard({ icon, label, value, detail, href }: { icon: string; label: string; value: number; detail: string; href: string }) {
@@ -935,8 +867,9 @@ export function PlatformApp() {
   else if (path === "/") content = <PublicHomePage/>;
   else if (path.startsWith("/services/")) content = <ServiceDetailPage slug={safeDecodePathSegment(path.slice("/services/".length))}/>;
   else if (path === "/services") content = <ServicesPage account={account}/>;
+  else if (path.startsWith("/workers/")) content = <WorkerProfilePage workerId={safeDecodePathSegment(path.slice("/workers/".length))}/>;
   else if (path === "/workers") content = <WorkersPage/>;
-  else if (path === "/book") content = <BookingPage/>;
+  else if (path === "/book") content = <BookingPage account={account} accountLoaded={accountLoaded}/>;
   else if (/^\/account\/requests\/(recruitment|rental)\/[^/]+$/.test(path)) {
     const parts = path.split("/");
     const requestKind = parts[3] as "recruitment" | "rental";
@@ -945,7 +878,7 @@ export function PlatformApp() {
       ? <main className="page-container page-content" role="status">جارٍ التحقق من حسابك…</main>
       : account && !isStaff(account)
       ? <CustomerRequestDetail key={`${requestKind}-${requestId}`} kind={requestKind} requestId={requestId}/>
-        : <main className="page-container page-content"><PageHeading title="تسجيل الدخول مطلوب" text="سجلي الدخول بحساب العميل لعرض تفاصيل الطلب."/><Link className="button button-primary" href="/login">تسجيل الدخول</Link></main>;
+        : <main className="page-container page-content"><PageHeading title="تسجيل الدخول مطلوب" text="سجلي الدخول بحساب العميل لعرض تفاصيل الطلب."/><Link className="button button-primary" href={`/login?next=${encodeURIComponent(path)}`}>تسجيل الدخول</Link></main>;
   }
   else if (path === "/account") content = !accountLoaded ? <main className="page-container page-content" role="status">جارٍ تحميل الحساب…</main> : account && !isStaff(account) ? <CustomerAccount account={account} onLogout={logout}/> : <main className="page-container page-content"><PageHeading title="حساب العميل" text="تسجيل الدخول مطلوب."/><Link className="button button-primary" href="/login">تسجيل الدخول</Link></main>;
   else if (path.startsWith("/workspace") || path.startsWith("/manager")) content = <Workspace path={path} onLogout={logout} account={account} accountLoaded={accountLoaded}/>;

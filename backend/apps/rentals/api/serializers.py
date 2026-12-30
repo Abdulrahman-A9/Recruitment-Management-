@@ -12,6 +12,12 @@ class RentalRequestCreateSerializer(serializers.Serializer):
     starts_at = StrictOffsetDateTimeField()
     ends_at = StrictOffsetDateTimeField()
     customer_note = serializers.CharField(max_length=1200, required=False, allow_blank=True, trim_whitespace=True)
+    payment_method_preference = serializers.ChoiceField(
+        choices=RentalRequest.PaymentMethodPreference.choices,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
 
     def validate(self, attrs):
         if attrs["ends_at"] <= attrs["starts_at"]:
@@ -60,6 +66,7 @@ class RentalRequestSerializer(serializers.ModelSerializer):
             "starts_at",
             "ends_at",
             "customer_note",
+            "payment_method_preference",
             "status",
             "created_at",
             "updated_at",

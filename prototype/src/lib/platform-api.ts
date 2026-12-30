@@ -102,6 +102,7 @@ export interface RentalRequest {
   starts_at: string;
   ends_at: string;
   customer_note: string;
+  payment_method_preference: "cash_at_office" | "electronic" | "";
   status: "submitted" | "under_review" | "closed";
   created_at: string;
   updated_at: string;
@@ -387,24 +388,30 @@ export const platformApi = {
     request<WorkerManagementProfile>("/workforce/staff/workers", { method: "POST", body: JSON.stringify(input) }),
   updateStaffWorker: (id: string, input: Partial<{ public_reference: string; public_name: string; nationality: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; skill_names: string[]; is_published: boolean }>) =>
     request<WorkerManagementProfile>(`/workforce/staff/workers/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
-  workers: (query: { service_id: string; starts_at: string; ends_at: string }) => {
-    const params = new URLSearchParams(query);
+  workers: (query: { service_id: string; starts_at: string; ends_at: string; page?: number; q?: string }) => {
+    const params = new URLSearchParams({ service_id: query.service_id, starts_at: query.starts_at, ends_at: query.ends_at });
+    if (query.page && query.page > 1) params.set("page", String(query.page));
+    if (query.q?.trim()) params.set("q", query.q.trim());
     return request<ApiPage<PublicWorker>>(`/workforce/workers?${params.toString()}`);
+  },
+  workerProfile: (workerId: string, query: { service_id: string; starts_at: string; ends_at: string }) => {
+    const params = new URLSearchParams(query);
+    return request<PublicWorker & { service_id: string; period: { starts_at: string; ends_at: string }; advisory_only: true }>(`/workforce/workers/${encodeURIComponent(workerId)}?${params.toString()}`);
   },
   recruitmentRequests: () => request<RecruitmentRequest[]>("/recruitment/requests"),
   recruitmentRequest: (id: string) => request<RecruitmentRequest>(`/recruitment/requests/${encodeURIComponent(id)}`),
-  createRecruitmentRequest: (input: { service_id: string; nationality_preference: string; customer_note: string }) =>
+  createRecruitmentRequest: (input: { service_id: string; nationality_preference: string; customer_note: string }, idempotencyKey = crypto.randomUUID()) =>
     request<RecruitmentRequest>("/recruitment/requests", {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(input),
     }),
   rentalRequests: () => request<RentalRequest[]>("/rentals/requests"),
   rentalRequest: (id: string) => request<RentalRequest>(`/rentals/requests/${encodeURIComponent(id)}`),
-  createRentalRequest: (input: { service_id: string; requested_worker_id?: string; starts_at: string; ends_at: string; customer_note: string }) =>
+  createRentalRequest: (input: { service_id: string; requested_worker_id?: string; starts_at: string; ends_at: string; customer_note: string; payment_method_preference?: "cash_at_office" | "electronic" }, idempotencyKey = crypto.randomUUID()) =>
     request<RentalRequest>("/rentals/requests", {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(input),
     }),
   staffRecruitmentRequests: (input: { page?: number; status?: RecruitmentRequest["status"]; q?: string } = {}) => {

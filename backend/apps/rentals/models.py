@@ -14,6 +14,10 @@ class RentalRequest(models.Model):
         UNDER_REVIEW = "under_review", "Under review"
         CLOSED = "closed", "Closed"
 
+    class PaymentMethodPreference(models.TextChoices):
+        CASH_AT_OFFICE = "cash_at_office", "Cash at office"
+        ELECTRONIC = "electronic", "Electronic"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     customer = models.ForeignKey(CustomerProfile, on_delete=models.PROTECT, related_name="rental_requests")
     service = models.ForeignKey(ServiceOffering, on_delete=models.PROTECT, related_name="rental_requests")
@@ -21,6 +25,12 @@ class RentalRequest(models.Model):
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
     customer_note = models.CharField(max_length=1200, blank=True)
+    payment_method_preference = models.CharField(
+        max_length=24,
+        choices=PaymentMethodPreference.choices,
+        blank=True,
+        default="",
+    )
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.SUBMITTED, db_index=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_rental_requests")
     idempotency_key = models.UUIDField()

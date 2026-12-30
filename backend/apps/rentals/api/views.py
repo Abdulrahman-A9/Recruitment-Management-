@@ -52,6 +52,7 @@ def _new_request(request, customer, *, staff_created=False):
             actor=request.user,
             idempotency_key=key,
             customer_note=values.get("customer_note", ""),
+            payment_method_preference=values.get("payment_method_preference", ""),
         )
     except IdempotencyConflict:
         return Response({"code": "idempotency_conflict", "detail": "This key was already used for a different request."}, status=409)

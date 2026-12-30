@@ -5,7 +5,7 @@ from apps.rentals.models import RentalRequest, RentalRequestUpdate
 
 
 @transaction.atomic
-def create_rental_request(*, customer, service, requested_worker, starts_at, ends_at, actor, idempotency_key, customer_note):
+def create_rental_request(*, customer, service, requested_worker, starts_at, ends_at, actor, idempotency_key, customer_note, payment_method_preference=""):
     payload = {
         "customer_id": str(customer.pk),
         "service_id": str(service.pk),
@@ -13,6 +13,7 @@ def create_rental_request(*, customer, service, requested_worker, starts_at, end
         "starts_at": starts_at.isoformat(),
         "ends_at": ends_at.isoformat(),
         "customer_note": customer_note,
+        "payment_method_preference": payment_method_preference,
     }
     fingerprint = request_fingerprint(payload)
     existing = RentalRequest.objects.filter(created_by=actor, idempotency_key=idempotency_key).first()
@@ -32,6 +33,7 @@ def create_rental_request(*, customer, service, requested_worker, starts_at, end
                 idempotency_key=idempotency_key,
                 request_fingerprint=fingerprint,
                 customer_note=customer_note,
+                payment_method_preference=payment_method_preference,
             )
         return instance, True
     except IntegrityError:
