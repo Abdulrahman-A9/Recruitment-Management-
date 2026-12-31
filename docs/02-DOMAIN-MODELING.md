@@ -230,7 +230,7 @@ For each request, distinguish discovery visibility from actual bookability. A pu
 
 Re-evaluate at commit time against current authoritative data. A read followed by an unprotected insert is insufficient. The final design must serialize conflicting decisions for the same worker (and relevant appointment capacity), enforce persistence constraints where feasible, and handle transaction conflicts/retries. All channels, staff tools, extensions and imports must obey the same guarantees.
 
-An availability query must identify the requested offering/service and an explicit start/end period using offset-aware timestamps. Its response is scoped to those inputs and is advisory only; final commitment re-checks current policy and state under the coordination protocol. A request without service or period is invalid, not a query for unconditional availability.
+An availability query must identify the requested offering/service and an explicit start/end period using offset-aware timestamps. Its response is scoped to those inputs and is advisory only; final commitment re-checks current policy and state under the coordination protocol. A request without service or period is invalid as an availability query, not a query for unconditional availability. Public profile discovery is a separate read-only operation and must explicitly mark availability as not assessed when no service and period are supplied.
 
 ### 6.2 Planned reservations and overdue impact
 

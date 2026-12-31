@@ -22,7 +22,7 @@ All nine invariants (`INV-01`–`INV-09`) govern every phase. In particular:
 - Planned expiry never releases actual custody. A customer return request, rejection or verification code alone never proves physical return.
 - **Return eligibility clarification:** “Previously assigned workers must have a verified physical return and operational clearance before becoming eligible for reassignment.” This return prerequisite applies only to workers with a prior assignment. Every worker, including a never-assigned worker, must still pass service eligibility, operational readiness, availability for the requested service and period, and conflict checks. A worker with no prior assignment does not need a nonexistent return record.
 - Do not create a new firm commitment that depends on an unverified physical return, before or after the expected return time. Preserve existing confirmed future reservations affected by overdue returns, flag their operational risk, and block conflicting handover.
-- Availability reads require a service/offering and explicit time interval, are scoped and advisory, and never replace commit-time revalidation. Enforce worker/capacity locking, database integrity and idempotency at the authoritative write boundary.
+- Interval-specific availability reads require a service/offering and explicit time interval, are scoped and advisory, and never replace commit-time revalidation. Public profile discovery may omit that context only through a separate directory read that says availability is not assessed. Enforce worker/capacity locking, database integrity and idempotency at the authoritative write boundary.
 - Manual edits, imports, alternate APIs and scheduled jobs cannot bypass the owning module's rules. Keep personal data private and all protected actions authorized and auditable.
 
 The design-reference images are visual inspiration only. The approved project documents define functionality; do not infer workflows, fields, prices, policies or required screen complexity from the images, or reproduce them as exact specifications.
@@ -57,7 +57,7 @@ This roadmap groups the eleven detailed phases in document 06 into seven practic
 
 **Depends on:** Phase 2; resolve OPEN-02/03 and the applicable OPEN-01/05 scheduling decisions. OPEN-05's initial no-new-commitment rule is approved; holds, detailed capacity and exception procedures remain open.
 
-**Complete and verify:** A never-assigned worker can be considered without a return record when all ordinary eligibility, readiness, period and conflict checks pass. A previously assigned worker cannot be reassigned until verified return and operational clearance. Missing service/period query inputs fail; stale advisory results cannot bypass commit checks. Real PostgreSQL concurrency scenarios prevent conflicting commitments and over-capacity allocation. Test both before and after expected return time.
+**Complete and verify:** A never-assigned worker can be considered without a return record when all ordinary eligibility, readiness, period and conflict checks pass. A previously assigned worker cannot be reassigned until verified return and operational clearance. Availability queries fail without service/period inputs; a separate public directory may omit both only while returning `not_assessed`. Stale advisory results cannot bypass commit checks. Real PostgreSQL concurrency scenarios prevent conflicting commitments and over-capacity allocation. Test both before and after expected return time.
 
 **Traceability:** AC-03–05, AC-10–11, AC-22–24; INV-01–04, INV-06–07, INV-09.
 
@@ -85,7 +85,7 @@ The currently authorized integration-management slice is internal coordination o
 
 ### Phase 6 — Customer and management web experiences
 
-**Work:** Complete the Arabic-first responsive RTL customer website and staff/owner portal: discovery, recruitment and rental journeys, order history, operations, workforce, support, reports, approved settings and bounded CMS/branding. Include the owner-only sandbox payment configuration surface without exposing it to employees or customers. Publish owner-reviewed about, contact, FAQ, terms and privacy content only; legal text and real-data policy remain owner decisions. Include the manual-only integration follow-up page with separate read and append permissions. Deliver web flows with owning APIs; do not build mobile.
+**Work:** Complete the Arabic-first responsive RTL customer website and staff/owner portal: service and public worker-profile discovery, interval-scoped advisory worker search, recruitment and rental journeys, order history, operations, workforce, support, reports, approved settings and bounded CMS/branding. Include the owner-only sandbox payment configuration surface without exposing it to employees or customers. Publish owner-reviewed about, contact, FAQ, terms and privacy content only; legal text and real-data policy remain owner decisions. Include the manual-only integration follow-up page with separate read and append permissions. Deliver web flows with owning APIs; do not build mobile.
 
 **Depends on:** Relevant APIs from Phases 2–5, approved public data and policies, and OPEN-07/08 decisions for protected and financial views. CMS release behavior depends on the approved website requirements.
 

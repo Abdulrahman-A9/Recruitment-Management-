@@ -192,3 +192,86 @@ class PublicWorkerSearchTests(TestCase):
         self.assertEqual(data["service_id"], str(self.service.id))
         self.assertNotIn("passport", data)
         self.assertNotIn("assignment", data)
+
+
+class PublicWorkerDirectoryTests(TestCase):
+    def setUp(self):
+        self.rental_service = ServiceOffering.objects.create(
+            slug="directory-published-rental",
+            name="Directory published rental",
+            kind=ServiceOffering.Kind.RENTAL,
+            is_published=True,
+        )
+        self.hidden_service = ServiceOffering.objects.create(
+            slug="directory-hidden-rental",
+            name="Directory hidden rental",
+            kind=ServiceOffering.Kind.RENTAL,
+            is_published=False,
+        )
+
+    def create_worker(self, reference, *, published=True, service=None, skills=()):
+        worker = WorkerProfile.objects.create(
+            public_reference=reference,
+            public_name=f"Synthetic {reference}",
+            nationality="Synthetic Country",
+            occupation="Home support",
+            languages=["Synthetic language"],
+            experience_years=4,
+            biography="Synthetic public biography",
+            is_published=published,
+        )
+        if service is not None:
+            worker.services.add(service)
+        worker.skills.set([WorkerSkill.objects.get_or_create(name=name)[0] for name in skills])
+        return worker
+
+    def test_directory_needs_no_service_or_period_and_marks_availability_unassessed(self):
+        selected = self.create_worker("directory-visible", service=self.rental_service, skills=("Synthetic cooking",))
+        self.create_worker("directory-hidden-service", service=self.hidden_service)
+        self.create_worker("directory-unpublished-profile", service=self.rental_service, published=False)
+        self.create_worker("directory-no-rental-service")
+
+        response = self.client.get("/api/v1/workforce/directory", HTTP_HOST="testserver")
+
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        self.assertEqual(data["count"], 1)
+        self.assertEqual([item["id"] for item in data["results"]], [str(selected.id)])
+        self.assertTrue(data["advisory_only"])
+        self.assertEqual(data["availability_scope"], "not_assessed")
+        self.assertEqual(data["results"][0]["availability"]["status"], "not_assessed")
+        self.assertEqual(data["results"][0]["availability"]["reason_codes"], ["service_and_period_not_selected"])
+        self.assertEqual(data["results"][0]["skills"], ["Synthetic cooking"])
+        self.assertNotIn("service_id", data)
+        self.assertNotIn("period", data)
+        self.assertNotIn("assignment", data["results"][0])
+
+    def test_directory_filters_apply_and_invalid_experience_range_is_rejected(self):
+        selected = self.create_worker("directory-filter-match", service=self.rental_service, skills=("Synthetic cooking",))
+        self.create_worker("directory-filter-other", service=self.rental_service, skills=("Synthetic cleaning",))
+
+        response = self.client.get(
+            "/api/v1/workforce/directory",
+            {"q": "directory-filter-match", "skill": "Synthetic cooking", "min_experience": "3", "max_experience": "5"},
+            HTTP_HOST="testserver",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual([item["id"] for item in response.json()["results"]], [str(selected.id)])
+
+        invalid = self.client.get(
+            "/api/v1/workforce/directory",
+            {"min_experience": "8", "max_experience": "3"},
+            HTTP_HOST="testserver",
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn("max_experience", invalid.json())
+
+    def test_unscoped_detail_returns_only_a_published_directory_profile(self):
+        visible = self.create_worker("directory-detail-visible", service=self.rental_service)
+        hidden = self.create_worker("directory-detail-hidden", service=self.hidden_service)
+
+        response = self.client.get(f"/api/v1/workforce/directory/{visible.pk}", HTTP_HOST="testserver")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["availability"]["status"], "not_assessed")
+        self.assertNotIn("service_id", response.json())
+        self.assertEqual(self.client.get(f"/api/v1/workforce/directory/{hidden.pk}", HTTP_HOST="testserver").status_code, 404)

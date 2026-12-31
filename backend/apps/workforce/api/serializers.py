@@ -28,6 +28,22 @@ class WorkerAvailabilityQuerySerializer(serializers.Serializer):
         return attrs
 
 
+class WorkerDirectoryQuerySerializer(serializers.Serializer):
+    q = serializers.CharField(required=False, allow_blank=True, max_length=120, trim_whitespace=True)
+    nationality = serializers.CharField(required=False, allow_blank=True, max_length=80, trim_whitespace=True)
+    occupation = serializers.CharField(required=False, allow_blank=True, max_length=80, trim_whitespace=True)
+    skill = serializers.CharField(required=False, allow_blank=True, max_length=80, trim_whitespace=True)
+    min_experience = serializers.IntegerField(required=False, min_value=0, max_value=60)
+    max_experience = serializers.IntegerField(required=False, min_value=0, max_value=60)
+
+    def validate(self, attrs):
+        minimum = attrs.get("min_experience")
+        maximum = attrs.get("max_experience")
+        if minimum is not None and maximum is not None and maximum < minimum:
+            raise serializers.ValidationError({"max_experience": "Maximum experience must not be below the minimum."})
+        return attrs
+
+
 class PublicWorkerSerializer(serializers.ModelSerializer):
     skills = serializers.SerializerMethodField()
     availability = serializers.SerializerMethodField()
@@ -59,6 +75,16 @@ class PublicWorkerSerializer(serializers.ModelSerializer):
             "status": "requires_operational_review",
             "advisory_only": True,
             "reason_codes": ["assignment_and_readiness_records_not_yet_connected"],
+        }
+
+
+class PublicWorkerDirectorySerializer(PublicWorkerSerializer):
+    @extend_schema_field(serializers.DictField())
+    def get_availability(self, _obj):
+        return {
+            "status": "not_assessed",
+            "advisory_only": True,
+            "reason_codes": ["service_and_period_not_selected"],
         }
 
 

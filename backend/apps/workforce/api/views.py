@@ -13,9 +13,11 @@ from apps.workforce.models import WorkerProfile
 
 from .serializers import (
     PublicWorkerAvailabilityDetailSerializer,
+    PublicWorkerDirectorySerializer,
     PublicWorkerSerializer,
     WorkerAvailabilityPageSerializer,
     WorkerAvailabilityQuerySerializer,
+    WorkerDirectoryQuerySerializer,
 )
 
 
@@ -77,6 +79,56 @@ class WorkerAvailabilityView(ListAPIView):
         return response
 
 
+class WorkerDirectoryView(ListAPIView):
+    serializer_class = PublicWorkerDirectorySerializer
+    permission_classes = (AllowAny,)
+    pagination_class = WorkerPagePagination
+
+    @extend_schema(parameters=[WorkerDirectoryQuerySerializer], responses=WorkerAvailabilityPageSerializer, operation_id="workforce_public_worker_directory")
+    def list(self, request, *args, **kwargs):
+        query = WorkerDirectoryQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        values = query.validated_data
+        queryset = WorkerProfile.objects.filter(
+            is_published=True,
+            services__kind=ServiceOffering.Kind.RENTAL,
+            services__is_published=True,
+        ).prefetch_related("skills").distinct()
+        filter_options = {
+            "nationalities": list(queryset.order_by().values_list("nationality", flat=True).distinct().order_by("nationality")),
+            "occupations": list(queryset.exclude(occupation="").order_by().values_list("occupation", flat=True).distinct().order_by("occupation")),
+            "skills": list(
+                queryset.filter(skills__is_public=True).order_by()
+                .values_list("skills__name", flat=True)
+                .distinct()
+                .order_by("skills__name")
+            ),
+        }
+        search = values.get("q", "")
+        if search:
+            queryset = queryset.filter(
+                Q(public_name__icontains=search)
+                | Q(nationality__icontains=search)
+                | Q(occupation__icontains=search)
+                | Q(skills__name__icontains=search, skills__is_public=True)
+            ).distinct()
+        for field in ("nationality", "occupation"):
+            if values.get(field):
+                queryset = queryset.filter(**{f"{field}__iexact": values[field]})
+        if values.get("skill"):
+            queryset = queryset.filter(skills__name__iexact=values["skill"], skills__is_public=True)
+        if values.get("min_experience") is not None:
+            queryset = queryset.filter(experience_years__gte=values["min_experience"])
+        if values.get("max_experience") is not None:
+            queryset = queryset.filter(experience_years__lte=values["max_experience"])
+        page = self.paginate_queryset(queryset)
+        response = self.get_paginated_response(self.get_serializer(page, many=True).data)
+        response.data["advisory_only"] = True
+        response.data["availability_scope"] = "not_assessed"
+        response.data["filter_options"] = filter_options
+        return response
+
+
 class WorkerAvailabilityDetailView(APIView):
     permission_classes = (AllowAny,)
 
@@ -107,3 +159,19 @@ class WorkerAvailabilityDetailView(APIView):
         }
         result["advisory_only"] = True
         return Response(result)
+
+
+class WorkerDirectoryDetailView(APIView):
+    permission_classes = (AllowAny,)
+
+    @extend_schema(responses=PublicWorkerDirectorySerializer, operation_id="workforce_public_worker_directory_detail")
+    def get(self, request, worker_id):
+        worker = get_object_or_404(
+            WorkerProfile.objects.filter(
+                is_published=True,
+                services__kind=ServiceOffering.Kind.RENTAL,
+                services__is_published=True,
+            ).prefetch_related("skills"),
+            pk=worker_id,
+        )
+        return Response(PublicWorkerDirectorySerializer(worker).data)

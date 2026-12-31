@@ -441,6 +441,7 @@ const stylesheet = fs.readFileSync(path.resolve(__dirname, "../src/app/globals.c
 const platformAppSource = fs.readFileSync(path.resolve(__dirname, "../src/components/PlatformApp.tsx"), "utf8");
 const customerAuthenticationSource = fs.readFileSync(path.resolve(__dirname, "../src/components/CustomerAuthentication.tsx"), "utf8");
 const customerJourneySource = fs.readFileSync(path.resolve(__dirname, "../src/components/CustomerJourney.tsx"), "utf8");
+const periodValidationSource = fs.readFileSync(path.resolve(__dirname, "../src/lib/period-validation.ts"), "utf8");
 const dashboardShellSource = fs.readFileSync(path.resolve(__dirname, "../src/components/DashboardShell.tsx"), "utf8");
 const staffSupportSource = fs.readFileSync(path.resolve(__dirname, "../src/components/StaffSupportPage.tsx"), "utf8");
 const platformApiSource = fs.readFileSync(path.resolve(__dirname, "../src/lib/platform-api.ts"), "utf8");
@@ -462,6 +463,11 @@ assert.match(platformAppSource, /يتطلب إضافة وحدة وصلاحيات
 assert.match(platformAppSource, /platformApi\.staffAccountAudit\(\)/, "the employee page must read actual access audit events");
 assert.match(platformAppSource, /StaffSupportPage/, "staff ticket inbox is connected to the authenticated dashboard route");
 assert.match(customerAuthenticationSource, /safeReturnTarget\("\/account"\)/, "sign-in and registration can return the customer to a safe local request flow");
+assert.match(customerJourneySource, /account\.role === "customer"/, "a customer session returned by login remains eligible to submit a request");
+assert.match(platformAppSource, /const generation = accountGeneration\.current;[\s\S]*generation === accountGeneration\.current/, "late initial account hydration cannot overwrite a newer login or logout");
+assert.match(platformAppSource, /accountGeneration\.current \+= 1;[\s\S]*setAccount\(value\)/, "accepted sign-in and registration results advance the account-session generation");
+assert.match(periodValidationSource, /new Date\(year, month - 1, day, hour, minute, 0, 0\)/, "local datetime inputs are parsed as local wall-clock values");
+assert.match(periodValidationSource, /start !== null && end !== null && start > now && end > start/, "valid future intervals require valid local dates and an increasing end time");
 assert.match(platformAppSource, /platformApi\.maintenanceStatus\(\)/, "the product checks maintenance before showing application pages");
 assert.match(platformAppSource, /mode="customers_only"/, "customer-only maintenance renders a dedicated screen");
 assert.match(platformAppSource, /mode="full"/, "full maintenance renders a dedicated screen");

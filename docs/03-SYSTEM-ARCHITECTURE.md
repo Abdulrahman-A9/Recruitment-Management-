@@ -62,7 +62,7 @@ The following twelve logical contexts preserve document 02. One Django app per c
 |---|---|---|
 | Identity & Access / `identity` | Accounts, staff access, permissions, role assignments | Resolve actor, check permission and active account |
 | Customers / `customers` | Customer profile and permitted identifying/contact data | Read authorized customer facts; update profile |
-| Workforce / `workforce` | Worker profile, documents, readiness, restrictions, Excel import | Read eligibility facts; apply approved readiness/restriction change; import validated records |
+| Workforce / `workforce` | Worker profile, documents, readiness, restrictions, Excel import | Read approved public profile projections separately from eligibility facts; apply approved readiness/restriction change; import validated records |
 | Recruitment / `recruitment` | Candidate, recruitment case, milestones, official references | Submit/review case; record approved milestone |
 | Rental & Scheduling / `rentals` | Rental request, planned commitment, actual assignment, appointment policy/capacity, final availability decision | Submit/review request; confirm allocation; validate availability; activate/release assignment; extend/reschedule |
 | Handover & Return / `handover` | Physical transfer evidence, claims, verification attempts, receipts, movement history | Record verified handover; request/reject/verify return; read evidence |

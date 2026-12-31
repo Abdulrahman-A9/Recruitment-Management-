@@ -6,14 +6,25 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui";
 import { PlatformApiError, platformApi } from "@/lib/platform-api";
-import type { ApiPage, CustomerProfile, PlatformUser, PublicService, PublicWorker, WorkerSearchPage } from "@/lib/platform-api";
+import type { ApiPage, CustomerProfile, PlatformUser, PublicService, PublicWorker, WorkerDirectoryPage, WorkerSearchPage } from "@/lib/platform-api";
+import { PublicWorkerCard } from "@/components/PublicWorkerCard";
+import { isFutureInterval } from "@/lib/period-validation";
 
 type JourneyAccount = CustomerProfile | PlatformUser | null;
+type CustomerJourneyAccount = CustomerProfile | (PlatformUser & { role: "customer" });
 type PaymentPreference = "" | "cash_at_office" | "electronic";
 type WorkerPeriod = { service_id: string; starts_at: string; ends_at: string };
 
-function isCustomer(account: JourneyAccount): account is CustomerProfile {
-  return Boolean(account && !("role" in account));
+function isCustomer(account: JourneyAccount): account is CustomerJourneyAccount {
+  return Boolean(account && (!("role" in account) || account.role === "customer"));
+}
+
+function customerName(account: CustomerJourneyAccount) {
+  return "full_name" in account ? account.full_name : account.fullName;
+}
+
+function customerPhone(account: CustomerJourneyAccount) {
+  return "phone" in account ? account.phone : "";
 }
 
 function asLocalDateTime(value: string | null) {
@@ -50,11 +61,6 @@ function periodQuery(serviceId: string, startsAt: string, endsAt: string) {
   return { service_id: serviceId, starts_at: asIso(startsAt), ends_at: asIso(endsAt) };
 }
 
-function workerDetailsHref(workerId: string, query: WorkerPeriod) {
-  const params = new URLSearchParams({ service: query.service_id, starts_at: query.starts_at, ends_at: query.ends_at });
-  return `/workers/${encodeURIComponent(workerId)}?${params.toString()}`;
-}
-
 function bookingHref(query: WorkerPeriod, workerId?: string) {
   const params = new URLSearchParams({ service: query.service_id, starts_at: query.starts_at, ends_at: query.ends_at, step: "3" });
   if (workerId) params.set("worker", workerId);
@@ -72,21 +78,6 @@ function JourneySteps({ current, recruitment = false }: { current: number; recru
   </ol>;
 }
 
-function WorkerCard({ worker, query, onChoose, selected }: { worker: PublicWorker; query: WorkerPeriod; onChoose?: () => void; selected?: boolean }) {
-  return <article className={`customer-worker-card ${selected ? "is-selected" : ""}`}>
-    <Link className="customer-worker-photo" href={workerDetailsHref(worker.id, query)} aria-label={`عرض تفاصيل ${worker.public_name}`}>
-      {worker.portrait_url ? <Image src={worker.portrait_url} alt={`ملف ${worker.public_name}`} fill sizes="(max-width: 700px) 45vw, 230px" unoptimized/> : <span>{worker.public_name.slice(0, 1)}</span>}
-      <span className="live-review-badge">تحتاج مراجعة</span>
-    </Link>
-    <div className="customer-worker-card-body"><span className="eyebrow">{worker.nationality}</span><h3>{worker.public_name}</h3><p>{worker.experience_years} سنوات خبرة</p>
-      {worker.languages.length ? <p className="customer-worker-language">اللغات: {worker.languages.join("، ")}</p> : null}
-      {worker.skills.length ? <div className="live-worker-tags">{worker.skills.slice(0, 4).map((skill) => <span key={skill}>{skill}</span>)}</div> : null}
-      <p className="customer-journey-boundary">عرض الملف لا يؤكد التوفر أو التخصيص.</p>
-      <div className="customer-worker-actions"><Link className="button button-outline button-compact" href={workerDetailsHref(worker.id, query)}>تفاصيل العاملة</Link>{onChoose ? <button className="button button-primary button-compact" type="button" onClick={onChoose}>{selected ? "تم الاختيار المبدئي" : "اختيار مبدئي"}</button> : null}</div>
-    </div>
-  </article>;
-}
-
 export function CustomerWorkerSearchPage() {
   const [services, setServices] = useState<PublicService[]>([]);
   const [serviceId, setServiceId] = useState("");
@@ -95,7 +86,7 @@ export function CustomerWorkerSearchPage() {
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [filters, setFilters] = useState({ nationality: "", occupation: "", skill: "", min_experience: "", max_experience: "" });
-  const [page, setPage] = useState<WorkerSearchPage | null>(null);
+  const [page, setPage] = useState<WorkerSearchPage | WorkerDirectoryPage | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -131,6 +122,9 @@ export function CustomerWorkerSearchPage() {
         if (requestedService && requestedStart && requestedEnd) {
           const result = await platformApi.workers({ ...periodQuery(requestedService, requestedStart, requestedEnd), q: searchValue, ...initialFilters });
           if (active) setPage(result);
+        } else {
+          const result = await platformApi.workerDirectory({ q: searchValue, ...initialFilters });
+          if (active) setPage(result);
         }
       } catch (reason) {
         if (active) setError(apiError(reason));
@@ -144,17 +138,20 @@ export function CustomerWorkerSearchPage() {
   const searchWorkers = async (event?: React.FormEvent, targetPage = 1, term = search, selectedFilters = filters) => {
     event?.preventDefault();
     setError("");
-    if (!serviceId || !startsAt || !endsAt) {
-      setError("اختاري خدمة التأجير وبداية الفترة ونهايتها أولًا.");
+    const hasPeriodContext = Boolean(serviceId || startsAt || endsAt);
+    if (hasPeriodContext && (!serviceId || !startsAt || !endsAt)) {
+      setError("للبحث حسب الفترة، اختاري خدمة التأجير والبداية والنهاية. ويمكنك تركها فارغة لاستعراض الملفات.");
       return;
     }
-    if (new Date(startsAt) <= new Date() || new Date(endsAt) <= new Date(startsAt)) {
+    if (hasPeriodContext && !isFutureInterval(startsAt, endsAt)) {
       setError("اختاري فترة مستقبلية، على أن تكون النهاية بعد البداية.");
       return;
     }
     setBusy(true);
     try {
-      const result = await platformApi.workers({ ...periodQuery(serviceId, startsAt, endsAt), page: targetPage, q: term, ...selectedFilters });
+      const result = hasPeriodContext
+        ? await platformApi.workers({ ...periodQuery(serviceId, startsAt, endsAt), page: targetPage, q: term, ...selectedFilters })
+        : await platformApi.workerDirectory({ page: targetPage, q: term, ...selectedFilters });
       setPage(result);
       setPageNumber(targetPage);
       setAppliedSearch(term.trim());
@@ -176,13 +173,13 @@ export function CustomerWorkerSearchPage() {
   };
   const filtersApplied = Boolean(appliedSearch || Object.values(filters).some(Boolean));
   return <main className="page-container page-content customer-worker-search-page">
-    <JourneyHeading title="اختاري العاملة المناسبة" description="حددي الخدمة وفترة الطلب لعرض الملفات المرتبطة. نتيجة البحث إرشادية وتحتاج إلى مراجعة الشركة."/>
+    <JourneyHeading title="استعرضي ملفات العاملات" description="تصفحي الملفات المنشورة مباشرة. ويمكنك إضافة خدمة وفترة مستقبلية لعرض نتيجة مرتبطة بطلبك."/>
     <section className="customer-journey-panel customer-worker-search-panel" id="worker-search">
-      <h2>الخدمة والفترة المطلوبة</h2>
+      <h2>البحث والمرشحات</h2>
       <form className="customer-journey-fields" onSubmit={(event) => searchWorkers(event, 1)}>
-        <label className="field"><span>خدمة التأجير</span><select value={serviceId} onChange={(event) => setServiceId(event.target.value)} required><option value="">اختاري خدمة</option>{services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
-        <label className="field"><span>بداية الفترة</span><input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} required/></label>
-        <label className="field"><span>نهاية الفترة</span><input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} required/></label>
+        <label className="field"><span>خدمة التأجير · اختيارية</span><select value={serviceId} onChange={(event) => setServiceId(event.target.value)}><option value="">كل الملفات المنشورة</option>{services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
+        <label className="field"><span>بداية الفترة · اختيارية</span><input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)}/></label>
+        <label className="field"><span>نهاية الفترة · اختيارية</span><input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)}/></label>
         <label className="field customer-worker-query"><span>بحث عام بالاسم أو البيانات</span><input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={120} placeholder="اكتبي اسمًا أو كلمة مفتاحية"/></label>
         <div className="customer-worker-filters" aria-label="مرشحات العاملات">
           <label className="field"><span>الجنسية</span><select value={filters.nationality} onChange={(event) => setFilters({ ...filters, nationality: event.target.value })}><option value="">كل الجنسيات</option>{(page?.filter_options.nationalities || []).map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
@@ -191,13 +188,13 @@ export function CustomerWorkerSearchPage() {
           <label className="field"><span>خبرة من (سنوات)</span><input type="number" min="0" max="60" value={filters.min_experience} onChange={(event) => setFilters({ ...filters, min_experience: event.target.value })}/></label>
           <label className="field"><span>إلى (سنوات)</span><input type="number" min="0" max="60" value={filters.max_experience} onChange={(event) => setFilters({ ...filters, max_experience: event.target.value })}/></label>
         </div>
-        <button className="button button-primary" disabled={loading || busy || !services.length}>{busy ? "جار البحث…" : "عرض العاملات"}<Icon name="search" size={16}/></button>
+        <button className="button button-primary" disabled={loading || busy}>{busy ? "جار البحث…" : serviceId || startsAt || endsAt ? "عرض ملفات الفترة" : "عرض العاملات"}<Icon name="search" size={16}/></button>
       </form>
-      <p className="customer-journey-boundary">لا تمثل النتائج توافرًا مؤكدًا. لا يتم تخصيص عاملة قبل التحقق التشغيلي ومراجعة التعارضات.</p>
+      <p className="customer-journey-boundary">يمكنك التصفح دون اختيار خدمة أو تاريخ. لا تُثبت هذه الملفات التوفر؛ ويظل التوفر والتخصيص بحاجة إلى تحقق منفصل.</p>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
     </section>
-    {page && query ? <section className="customer-worker-results" aria-live="polite"><header><div><span className="eyebrow">نتائج الفترة</span><h2>{page.count.toLocaleString("ar-SA-u-nu-latn")} ملف</h2><p>المرشحات تتبع الخدمة والفترة المحددتين، والنتائج لا تثبت التوفر.</p></div>{filtersApplied ? <button type="button" className="button button-outline button-compact" onClick={clearFilters}>إعادة ضبط البحث والمرشحات</button> : null}</header>
-      {workers.length ? <div className="customer-worker-grid">{workers.map((worker) => <WorkerCard key={worker.id} worker={worker} query={query}/>)}</div> : <div className="live-empty-state"><span className="live-empty-illustration"><Icon name="users" size={28}/></span><div><h3>لم تظهر ملفات مطابقة</h3><p>عدّلي الفترة أو البحث، أو تابعي الطلب دون تفضيل عاملة.</p><Link className="button button-primary" href={bookingHref(query)}>متابعة الطلب</Link></div></div>}
+    {page ? <section className="customer-worker-results" aria-live="polite"><header><div><span className="eyebrow">{"availability_scope" in page ? "ملفات منشورة" : "نتائج الفترة"}</span><h2>{page.count.toLocaleString("ar-SA-u-nu-latn")} ملف</h2><p>{query ? "النتيجة مرتبطة بالخدمة والفترة؛ لا تؤكد التوفر أو التخصيص." : "تصفحي الملفات دون اختيار خدمة أو فترة. لم يُقيّم التوفر لهذه الملفات."}</p></div>{filtersApplied ? <button type="button" className="button button-outline button-compact" onClick={clearFilters}>إعادة ضبط البحث والمرشحات</button> : null}</header>
+      {workers.length ? <div className="customer-worker-grid">{workers.map((worker) => <PublicWorkerCard key={worker.id} worker={worker} query={query || undefined}/>)}</div> : <div className="live-empty-state"><span className="live-empty-illustration"><Icon name="users" size={28}/></span><div><h3>لم تظهر ملفات مطابقة</h3><p>عدّلي مرشحات البحث أو استعرضي جميع الملفات المنشورة.</p><Link className="button button-primary" href="/services">عرض الخدمات</Link></div></div>}
       {page.count > 24 ? <nav className="customer-journey-pagination" aria-label="صفحات العاملات"><button className="button button-outline button-compact" type="button" disabled={!page.previous || busy} onClick={() => void searchWorkers(undefined, Math.max(1, pageNumber - 1), appliedSearch)}>السابق</button><span>صفحة {pageNumber.toLocaleString("ar-SA-u-nu-latn")}</span><button className="button button-outline button-compact" type="button" disabled={!page.next || busy} onClick={() => void searchWorkers(undefined, pageNumber + 1, appliedSearch)}>التالي</button></nav> : null}
     </section> : null}
   </main>;
@@ -379,7 +376,7 @@ export function CustomerBookingJourney({ account, accountLoaded }: { account: Jo
             {progressRecruitment ? <label className="field"><span>الجنسية المفضلة (اختياري)</span><input maxLength={80} value={nationality} onChange={(event) => setNationality(event.target.value)}/></label> : null}
           </div>
           {progressRecruitment ? <p className="customer-journey-alert"><Icon name="info" size={18}/> طلب الاستقدام مسار مراجعة منفصل. لا يتضمن اختيار عاملة تأجير أو موعد تسليم أو دفعًا مؤكدًا.</p> : null}
-          <button className="button button-primary" type="button" disabled={!canContinueFromPeriod} onClick={() => { setError(""); if (rental) { if (!startsAt || !endsAt || new Date(startsAt) <= new Date() || new Date(endsAt) <= new Date(startsAt)) { setError("اختاري فترة مستقبلية، على أن تكون النهاية بعد البداية."); return; } void searchWorkers(); } else setStep(3); }}>{rental ? "عرض العاملات للفترة" : "متابعة بيانات الطلب"}<Icon name="arrow" size={16}/></button>
+          <button className="button button-primary" type="button" disabled={!canContinueFromPeriod} onClick={() => { setError(""); if (rental) { if (!isFutureInterval(startsAt, endsAt)) { setError("اختاري فترة مستقبلية، على أن تكون النهاية بعد البداية."); return; } void searchWorkers(); } else setStep(3); }}>{rental ? "عرض العاملات للفترة" : "متابعة بيانات الطلب"}<Icon name="arrow" size={16}/></button>
         </> : null}
 
         {step === 2 && rental && scopedPeriod ? <>
@@ -387,14 +384,14 @@ export function CustomerBookingJourney({ account, accountLoaded }: { account: Jo
           <div className="customer-selected-period"><strong>{service?.name}</strong><span>{formatDate(scopedPeriod.starts_at)} — {formatDate(scopedPeriod.ends_at)}</span></div>
           <form className="customer-worker-filter" onSubmit={(event) => { event.preventDefault(); void searchWorkers(1, workerSearch); }}><label className="field"><span>بحث بالاسم أو الجنسية أو المهارة</span><input value={workerSearch} onChange={(event) => setWorkerSearch(event.target.value)} maxLength={120}/></label><button className="button button-outline" disabled={searchLoading}>بحث</button></form>
           {error ? <p className="form-error" role="alert">{error}</p> : null}
-          {searchLoading ? <p role="status">جار تحميل النتائج…</p> : workers?.results.length ? <><div className="customer-worker-grid">{workers.results.map((worker) => <WorkerCard key={worker.id} worker={worker} query={scopedPeriod} selected={workerId === worker.id} onChoose={() => { setWorkerId(worker.id); setSelectedWorker(worker); idempotencyKey.current = null; }}/>)}</div><div className="customer-journey-pagination"><button className="button button-outline button-compact" type="button" disabled={!workers.previous || searchLoading} onClick={() => void searchWorkers(Math.max(1, workerPage - 1), workerSearch)}>السابق</button><span>{workers.count.toLocaleString("ar-SA-u-nu-latn")} ملف · صفحة {workerPage.toLocaleString("ar-SA-u-nu-latn")}</span><button className="button button-outline button-compact" type="button" disabled={!workers.next || searchLoading} onClick={() => void searchWorkers(workerPage + 1, workerSearch)}>التالي</button></div></> : <div className="live-empty-state"><div><h3>لا توجد ملفات مطابقة للفترة</h3><p>يمكنك متابعة الطلب بلا تفضيل عاملة، وستراجعه الشركة.</p></div></div>}
+          {searchLoading ? <p role="status">جار تحميل النتائج…</p> : workers?.results.length ? <><div className="customer-worker-grid">{workers.results.map((worker) => <PublicWorkerCard key={worker.id} worker={worker} query={scopedPeriod} selected={workerId === worker.id} onChoose={() => { setWorkerId(worker.id); setSelectedWorker(worker); idempotencyKey.current = null; }}/>)}</div><div className="customer-journey-pagination"><button className="button button-outline button-compact" type="button" disabled={!workers.previous || searchLoading} onClick={() => void searchWorkers(Math.max(1, workerPage - 1), workerSearch)}>السابق</button><span>{workers.count.toLocaleString("ar-SA-u-nu-latn")} ملف · صفحة {workerPage.toLocaleString("ar-SA-u-nu-latn")}</span><button className="button button-outline button-compact" type="button" disabled={!workers.next || searchLoading} onClick={() => void searchWorkers(workerPage + 1, workerSearch)}>التالي</button></div></> : <div className="live-empty-state"><div><h3>لا توجد ملفات مطابقة للفترة</h3><p>يمكنك متابعة الطلب بلا تفضيل عاملة، وستراجعه الشركة.</p></div></div>}
           <div className="customer-journey-actions"><button className="button button-outline" type="button" onClick={() => { setStep(1); idempotencyKey.current = null; }}>تعديل الخدمة والفترة</button><button className="button button-primary" type="button" onClick={() => setStep(3)}>{workerId ? "متابعة بالاختيار المبدئي" : "متابعة دون اختيار عاملة"}<Icon name="arrow" size={16}/></button></div>
         </> : null}
 
         {step === 3 ? <>
           <header><span className="eyebrow">{progressRecruitment ? "الخطوة الثانية" : "الخطوة الثالثة"}</span><h2>بيانات العميل والطلب</h2><p>تُحفظ بيانات الطلب في حسابك وتُعرض التحديثات التي تنشرها الشركة.</p></header>
           {!accountLoaded ? <p role="status">جار التحقق من حساب العميل…</p> : !customer ? <div className="customer-auth-gate"><p>أنشئي حسابًا أو سجلي الدخول لحفظ الطلب ومتابعته.</p><div><Link className="button button-primary" href={`/register?next=${encodeURIComponent(nextAuthPath)}`}>إنشاء حساب</Link><Link className="button button-outline" href={`/login?next=${encodeURIComponent(nextAuthPath)}`}>لدي حساب</Link></div></div> : <>
-            <dl className="customer-account-summary"><div><dt>الاسم</dt><dd>{customer.full_name}</dd></div><div><dt>البريد الإلكتروني</dt><dd>{customer.email}</dd></div><div><dt>الجوال</dt><dd dir="ltr">{customer.phone}</dd></div></dl>
+            <dl className="customer-account-summary"><div><dt>الاسم</dt><dd>{customerName(customer)}</dd></div><div><dt>البريد الإلكتروني</dt><dd>{customer.email}</dd></div><div><dt>الجوال</dt><dd dir="ltr">{customerPhone(customer) || "—"}</dd></div></dl>
             {progressRecruitment ? <label className="field"><span>تفاصيل أو ملاحظات الطلب (اختياري)</span><textarea maxLength={1200} value={note} onChange={(event) => { setNote(event.target.value); idempotencyKey.current = null; }}/></label> : <label className="field"><span>ملاحظات الطلب (اختياري)</span><textarea maxLength={1200} value={note} onChange={(event) => { setNote(event.target.value); idempotencyKey.current = null; }}/></label>}
           </>}
           {customer ? <div className="customer-journey-actions"><button className="button button-outline" type="button" onClick={() => { setStep(progressRecruitment ? 1 : 2); idempotencyKey.current = null; }}>رجوع</button><button className="button button-primary" type="button" onClick={() => setStep(4)}>مراجعة الطلب<Icon name="arrow" size={16}/></button></div> : null}

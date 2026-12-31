@@ -73,6 +73,8 @@
 
 ### 4.1 الاستعراض العام
 
+Public worker-profile discovery is separate from availability. Without a selected rental service and future period, the profile response must mark availability as not assessed; period-specific availability remains service- and interval-scoped.
+
 يُسمح للزائر بالتصفح دون تسجيل دخول، بما يشمل:
 
 - الصفحة الرئيسية، التعريف بالشركة، الخدمات، الأسئلة الشائعة، التواصل، والشروط المنشورة.

@@ -60,8 +60,8 @@ The current release includes customer web and staff/owner web surfaces. It must 
 
 | ID | Requirement |
 |---|---|
-| FR-01 | Visitors can browse published services, permitted worker/candidate profiles, prices and terms without signing in. |
-| FR-02 | Search and filters reflect enabled services and approved attributes such as nationality, occupation, skills, experience and relevant availability. Retired or unpublished content is excluded from new discovery. |
+| FR-01 | Visitors can browse published services and permitted worker/candidate profiles without signing in or first choosing a service period. Browsing a profile alone does not state that a worker is available. |
+| FR-02 | Search and filters reflect enabled services and approved attributes such as nationality, occupation and skills. An availability-scoped result requires a selected rental service and valid future interval; without that context, availability is explicitly not assessed. Retired or unpublished content is excluded from new discovery. |
 | FR-03 | Public listings expose only authorized professional information; identity and residency numbers, passport details, private documents and personal contact information remain private. Photos and videos are published only with an appropriate lawful basis and authorization. |
 | FR-04 | Starting a request, booking, payment or other customer-specific transaction requires an authenticated account. Preserve the selected service context after authentication where feasible. |
 | FR-05 | Customers can manage their permitted account and contact information and review their own current and historical requests, contracts, receipts and support conversations. |

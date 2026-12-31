@@ -227,7 +227,7 @@ Test observable business guarantees, not merely successful requests or high line
 | AC-19–20 | Reporting basis and incomplete expenses disclosed; unapproved official/payment path cannot be activated. |
 | AC-21 | Clean independent installation with new credentials and no previous company data or developer-account dependency. |
 | AC-22–23 | Concurrent firm-commit attempts depending on unverified return are denied; existing confirmed future reservations are preserved, flagged and protected from conflicting handover. |
-| AC-24 | Availability queries require service and offset-aware interval, return scoped advisory outcomes and are revalidated during commitment. |
+| AC-24 | Availability queries require a service and offset-aware interval, return scoped advisory outcomes and are revalidated during commitment. Public worker-directory reads are a separate profile-discovery operation and explicitly report availability as not assessed. |
 | AC-25–26 | Staff direct calls cannot read or mutate owner controls; owner branding writes persist, validate allowlisted HEX tokens and render in both portals. |
 | AC-27 | Browser checks cover role-scoped navigation/search, account identity, Riyadh date/time and responsive shell behavior. |
 

@@ -64,7 +64,7 @@ export function CustomerAuthentication({ mode, maintenanceMode = "off", branding
   mode: "login" | "register";
   maintenanceMode?: MaintenanceMode;
   branding: WebsiteBranding;
-  onSignedIn: (user: PlatformUser) => void;
+  onSignedIn: (user: PlatformUser | CustomerProfile) => void;
   onRegistered: (profile: CustomerProfile) => void;
 }) {
   const router = useRouter();
@@ -83,7 +83,15 @@ export function CustomerAuthentication({ mode, maintenanceMode = "off", branding
     try {
       if (mode === "login") {
         const result = await platformApi.login({ email: email.trim(), password });
-        onSignedIn(result.user);
+        let account: PlatformUser | CustomerProfile = result.user;
+        if (result.user.role === "customer") {
+          try {
+            account = await platformApi.currentAccount() || result.user;
+          } catch {
+            account = result.user;
+          }
+        }
+        onSignedIn(account);
         router.push(result.user.role === "customer" ? nextTarget : result.user.role === "owner" ? maintenanceMode === "full" ? "/manager/systems" : "/manager" : "/workspace");
       } else {
         const profile = await platformApi.registerCustomer({ email: email.trim(), password, full_name: fullName.trim(), phone: phone.trim() });

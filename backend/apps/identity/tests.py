@@ -4,6 +4,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import Client, TestCase
 
+from apps.customers.models import CustomerProfile
+
 
 class IdentityApiTests(TestCase):
     def setUp(self):
@@ -59,6 +61,28 @@ class IdentityApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["code"], "invalid_credentials")
         self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_customer_login_session_resolves_customer_profile(self):
+        customer = get_user_model().objects.create_user(
+            username="customer@example.invalid",
+            email="customer@example.invalid",
+            password="A9-Private-Test-Password-489!",
+        )
+        CustomerProfile.objects.create(user=customer, full_name="Synthetic Customer", phone="+966500000001")
+        headers = self.csrf_headers()
+
+        login = self.post_json(
+            "/api/v1/identity/login",
+            {"email": "customer@example.invalid", "password": "A9-Private-Test-Password-489!"},
+            headers,
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(login.json()["user"]["role"], "customer")
+
+        profile = self.client.get("/api/v1/identity/me", **self.host)
+        self.assertEqual(profile.status_code, 200)
+        self.assertEqual(profile.json()["full_name"], "Synthetic Customer")
+        self.assertEqual(profile.json()["phone"], "+966500000001")
 
     def test_staff_account_and_permissions_are_owner_managed(self):
         owner = get_user_model().objects.create_superuser(

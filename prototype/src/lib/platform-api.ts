@@ -46,7 +46,7 @@ export interface PublicWorker {
   portrait_url: string;
   skills: string[];
   availability: {
-    status: "requires_operational_review";
+    status: "requires_operational_review" | "not_assessed";
     advisory_only: true;
     reason_codes: string[];
   };
@@ -86,6 +86,12 @@ export interface WorkerSearchPage extends ApiPage<PublicWorker> {
   service_id: string;
   period: { starts_at: string; ends_at: string };
   advisory_only: true;
+  filter_options: { nationalities: string[]; occupations: string[]; skills: string[] };
+}
+
+export interface WorkerDirectoryPage extends ApiPage<PublicWorker> {
+  advisory_only: true;
+  availability_scope: "not_assessed";
   filter_options: { nationalities: string[]; occupations: string[]; skills: string[] };
 }
 
@@ -464,6 +470,9 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs?: numb
     path === "/catalog/services" ||
     path.startsWith("/catalog/services/") ||
     path.startsWith("/workforce/workers?") ||
+    path.startsWith("/workforce/directory?") ||
+    path === "/workforce/directory" ||
+    path.startsWith("/workforce/directory/") ||
     path === "/cms/branding"
   );
   const cached = cacheable ? readCache.get(path) : undefined;
@@ -500,7 +509,8 @@ export const platformApi = {
   },
   login: async (input: { email: string; password: string }) => {
     const result = await request<{ user: PlatformUser }>("/identity/login", { method: "POST", body: JSON.stringify(input) });
-    rememberCurrentAccount(result.user);
+    if (result.user.role === "customer") currentAccountPromise = null;
+    else rememberCurrentAccount(result.user);
     return result;
   },
   logout: async () => {
@@ -524,6 +534,17 @@ export const platformApi = {
     request<WorkerManagementProfile>("/workforce/staff/workers", { method: "POST", body: JSON.stringify(input) }),
   updateStaffWorker: (id: string, input: Partial<{ public_reference: string; public_name: string; nationality: string; occupation: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; skill_names: string[]; is_published: boolean }>) =>
     request<WorkerManagementProfile>(`/workforce/staff/workers/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+  workerDirectory: (query: { page?: number; page_size?: number; q?: string } & WorkerSearchFilters = {}) => {
+    const params = new URLSearchParams();
+    for (const key of ["page", "page_size", "q", "nationality", "occupation", "skill", "min_experience", "max_experience"] as const) {
+      const value = query[key];
+      if (value !== undefined && String(value).trim()) params.set(key, String(value).trim());
+    }
+    const queryString = params.toString();
+    return request<WorkerDirectoryPage>(`/workforce/directory${queryString ? `?${queryString}` : ""}`);
+  },
+  workerDirectoryProfile: (workerId: string) =>
+    request<PublicWorker>(`/workforce/directory/${encodeURIComponent(workerId)}`),
   workers: (query: { service_id: string; starts_at: string; ends_at: string; page?: number; q?: string } & WorkerSearchFilters) => {
     const params = new URLSearchParams({ service_id: query.service_id, starts_at: query.starts_at, ends_at: query.ends_at });
     if (query.page && query.page > 1) params.set("page", String(query.page));
