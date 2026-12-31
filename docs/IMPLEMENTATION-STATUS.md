@@ -185,3 +185,10 @@ The owner-only sandbox credential model, API, encryption service, migration and 
 | Local browser review of owner sandbox controls and staff denial using synthetic intercepted responses | PASS — owner view and CSRF-bound save path, input clearing after save, no secret echoed in the UI, staff receives no owner panel/API call, missing-key write disabled, and no horizontal overflow at 390/1440 px. This is UI/API-mock evidence, not a live authenticated Render smoke test. |
 
 The latest whole-suite run does not test delivery codes or allocation/return/readiness concurrency because those operations do not exist yet. The current Render service suspension blocks a live backend deployment and authenticated smoke check; no billing or plan change was attempted. Phase 05/06, Phase 10, and production readiness remain unaccepted.
+
+## Main publication and deployment check (2026-12-31)
+
+- Repository: `Abdulrahman-A9/Recruitment-Management-`, branch `main`. Commit `a1c83f14debec8699ed6f3a21640b0c92a176aaf` was created from the reviewed main head with a non-force compare-and-swap update; GitHub now reports this commit as the main head.
+- Vercel's commit check reports `success`, and `https://recruitment-management-six.vercel.app/` returned HTTP 200 after the push. This verifies the public web deployment response, not authenticated application flows or backend reachability.
+- Render still reports service `Recruitment-Management-` suspended by billing. Its latest deployment remains on the previous commit `a4b5cf1a4b1b2887bc97ecb6a02da5f702084b4e`; no deploy of `a1c83f14debec8699ed6f3a21640b0c92a176aaf` occurred. The backend key environment value was saved with deployment disabled and is not active in a running service. No resume, plan change or paid resource creation was attempted.
+- The public web build is therefore deployed independently of the current backend state. Customer operations that need the backend cannot be claimed live until the service is available and the new backend commit is deployed and smoke-tested.
