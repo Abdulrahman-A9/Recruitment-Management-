@@ -11,7 +11,12 @@ from drf_spectacular.utils import extend_schema
 from apps.catalog.models import ServiceOffering
 from apps.workforce.models import WorkerProfile
 
-from .serializers import PublicWorkerAvailabilityDetailSerializer, PublicWorkerSerializer, WorkerAvailabilityQuerySerializer
+from .serializers import (
+    PublicWorkerAvailabilityDetailSerializer,
+    PublicWorkerSerializer,
+    WorkerAvailabilityPageSerializer,
+    WorkerAvailabilityQuerySerializer,
+)
 
 
 class WorkerPagePagination(PageNumberPagination):
@@ -25,7 +30,7 @@ class WorkerAvailabilityView(ListAPIView):
     permission_classes = (AllowAny,)
     pagination_class = WorkerPagePagination
 
-    @extend_schema(parameters=[WorkerAvailabilityQuerySerializer], responses=PublicWorkerSerializer(many=True), operation_id="workforce_worker_availability_advisory")
+    @extend_schema(parameters=[WorkerAvailabilityQuerySerializer], responses=WorkerAvailabilityPageSerializer, operation_id="workforce_worker_availability_advisory")
     def list(self, request, *args, **kwargs):
         query = WorkerAvailabilityQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
@@ -35,19 +40,40 @@ class WorkerAvailabilityView(ListAPIView):
             return Response({"code": "service_not_rentable", "detail": "Worker rental profiles require a rental service."}, status=status.HTTP_400_BAD_REQUEST)
         self.query_period = {"starts_at": values["starts_at"], "ends_at": values["ends_at"]}
         queryset = WorkerProfile.objects.filter(is_published=True, services=service).prefetch_related("skills").distinct()
+        filter_options = {
+            "nationalities": list(queryset.order_by().values_list("nationality", flat=True).distinct().order_by("nationality")),
+            "occupations": list(queryset.exclude(occupation="").order_by().values_list("occupation", flat=True).distinct().order_by("occupation")),
+            "skills": list(
+                queryset.filter(skills__is_public=True).order_by()
+                .values_list("skills__name", flat=True)
+                .distinct()
+                .order_by("skills__name")
+            ),
+        }
         search = values.get("q", "")
         if search:
             queryset = queryset.filter(
                 Q(public_name__icontains=search)
                 | Q(nationality__icontains=search)
+                | Q(occupation__icontains=search)
                 | Q(skills__name__icontains=search, skills__is_public=True)
             ).distinct()
+        for field in ("nationality", "occupation"):
+            if values.get(field):
+                queryset = queryset.filter(**{f"{field}__iexact": values[field]})
+        if values.get("skill"):
+            queryset = queryset.filter(skills__name__iexact=values["skill"], skills__is_public=True)
+        if values.get("min_experience") is not None:
+            queryset = queryset.filter(experience_years__gte=values["min_experience"])
+        if values.get("max_experience") is not None:
+            queryset = queryset.filter(experience_years__lte=values["max_experience"])
         page = self.paginate_queryset(queryset)
         serializer = self.get_serializer(page, many=True)
         response = self.get_paginated_response(serializer.data)
         response.data["service_id"] = str(service.id)
         response.data["period"] = {key: value.isoformat() for key, value in self.query_period.items()}
         response.data["advisory_only"] = True
+        response.data["filter_options"] = filter_options
         return response
 
 

@@ -34,6 +34,7 @@ Use these terms consistently in requirements, code, APIs, tests and operational 
 | Planned service period | Agreed start and end of the rental, separate from actual physical events. |
 | Appointment | Planned handover or return time within company operating windows and capacity. |
 | Handover | Verified physical transfer to the customer or authorized recipient. |
+| Delivery-receipt code | A customer-presented six-digit challenge that an authorized employee matches while recording handover. It is scoped to that handover/customer and is separate from the return-verification code. |
 | Return claim | Customer's assertion/request to confirm that a worker has been returned; not evidence of verified receipt by itself. |
 | Return attempt | A particular verification attempt with its own outcome and, where applicable, a single-use challenge. |
 | Return receipt | Record of verified physical receipt by authorized staff; not automatic readiness clearance. |
@@ -70,7 +71,7 @@ The core business domain is safe delivery of recruitment and workforce services.
 
 Shared infrastructure (storage, external integration adapters, audit persistence) supports these contexts. It does not become a separate owner of their business decisions. Audit history records actions; each originating context remains responsible for valid transitions. Documents are logically owned by their relevant domain even if protected storage is shared.
 
-**Important boundary:** Workforce owns restrictions/readiness, Rental & Scheduling owns the final rental availability decision and allocation release, and Handover & Return owns evidence of actual transfer. A coordinated operation is required when these facts change together. No module may directly edit another module's state to bypass its rules. Document 03 will define the concrete collaboration mechanism.
+**Important boundary:** Workforce owns restrictions/readiness, Rental & Scheduling owns the final rental availability decision and allocation release, and Handover & Return owns evidence of actual transfer. The approved delivery-receipt code confirms only the handover receipt; it is distinct from the return challenge and cannot close custody, establish physical return or clear readiness. A coordinated operation is required when these facts change together. No module may directly edit another module's state to bypass its rules. Document 03 will define the concrete collaboration mechanism.
 
 ### 3.1 Permission presets and account audit
 
@@ -179,7 +180,7 @@ stateDiagram-v2
 
 ### 5.3 Physical handover
 
-A scheduled appointment is not a handover record. Authorized staff verify the worker, the matching customer/request and any applicable contract and prerequisite; record actual time, actor, verification outcome and permitted evidence. Only a verified effective handover activates the actual assignment. A failed or incomplete verification leaves the assignment unactivated and creates an operational follow-up. Repeated confirmation cannot create multiple effective handovers. The handover method and verification policy remain OPEN-01/04.
+A scheduled appointment is not a handover record. Authorized staff verify the worker, matching customer/request and applicable approved prerequisites, then record actual time, actor, verification outcome and permitted evidence. The approved customer-presented six-digit delivery-receipt code is bound to that customer and handover attempt, expires after 10 minutes, allows 5 failed attempts, enforces a 60-second cooldown before reissue and at most 3 reissues. The employee match confirms the receipt only; it does not establish a contract, payment, physical return or readiness. Delivery channel and authorized representatives remain OPEN-01/04.
 
 ### 5.4 Return claim and verification
 
@@ -388,7 +389,7 @@ Revenue, outstanding obligations, expenses, refunds and estimated profit have se
 
 ### 10.6 Internal integration coordination (approved bounded slice)
 
-The `integrations` module owns only the company's internal technical-access follow-up log for Musaned, Qiwa and Mudad: provider key, fixed follow-up action, actor, timestamp and idempotency evidence. It does not own customer, worker, recruitment, contract, payment, payroll, or official-provider transaction facts. Such business references remain owned by their respective bounded contexts and may be recorded only after lawful requirements and field-level access are approved. The register has no free text, credential storage, external calls, status-sync claim, or update/delete operation. Its fixed provider cards remain `manual_only` and `not_verified`; an internal event cannot change those flags or establish a provider-side fact. Access requires the active employee boundary plus `integrations.view_integrationactivity`; recording requires the additional `integrations.add_integrationactivity`. The owner can do both.
+The `integrations` module owns the company’s internal technical-access follow-up log for Musaned, Qiwa and Mudad and a separate owner-only payment-sandbox credential record. The follow-up register stores provider key, fixed action, actor, timestamp and idempotency evidence; it has no credentials, free text, external calls, business references, status-sync claim or update/delete operation. Provider cards remain `manual_only` and `not_verified`. The singleton sandbox record stores only an owner-supplied provider label and encrypted credential-value map; it is fixed to sandbox, never returned by an API, and never used for network calls, webhooks, charges or payment facts. A dedicated encryption key is required and unavailable/invalid configuration rejects writes. An append-only audit records only save/replace/clear action, actor and time, never secret values. Owner-only authorization is enforced in the API. Loss of the key means stored values must be cleared and re-entered; keep the key outside the database and source control. Neither feature establishes government/provider access or business approval.
 
 ### 10.5 Internal staff tickets (approved web-demo slice)
 
@@ -404,11 +405,11 @@ The PRD remains the authoritative list. No policy value, legal permission, integ
 
 | PRD reference | Domain decision to resolve | Blocking area |
 |---|---|---|
-| OPEN-01 | Company location/pickup, delivery or both; number/operation of any locations; authorized recipients and physical evidence procedure | Final handover/return flow |
+| OPEN-01 | Company location/pickup, delivery or both; number/operation of any locations; authorized recipients and physical evidence procedure. The six-digit customer-presented delivery-receipt code and its 10-minute/5-failure/60-second/3-reissue limits are approved, but the channel and representatives remain open. | Final handover/return flow |
 | OPEN-02 | Permitted service durations and price units, eligibility/rest, cancellation, replacement, extension rules | Rental and workforce policy |
 | OPEN-03 | Real recruitment milestones and candidate procedures | Recruitment lifecycle |
 | OPEN-04 | Official contracts, temporary work notifications, identity/approval mechanisms, payment routes and access | Activation of affected services |
-| OPEN-05 | Approved: no new firm commitment relying on unverified physical return; preserve and risk-flag existing future reservation, block conflicting handover. Still open: temporary holds, capacity scope, code expiry/attempt/reissue and authorized exception resolution. | Finalize only the unresolved scheduling/return details before activating them |
+| OPEN-05 | Approved: no new firm commitment relying on unverified physical return; preserve and risk-flag existing future reservations and block conflicting handover. Approved delivery code policy: 10-minute expiry, 5 failed attempts, 60-second cooldown and at most 3 reissues. Still open: return code limits, temporary holds, capacity scope and authorized exception resolution. | Finalize unresolved scheduling/return details before activation |
 | OPEN-06 | Actual Excel sample, matching keys, updates/partial imports, initial live assignments | Production data import |
 | OPEN-07 | Customer email/password and owner-managed staff permissions are approved for the web foundation; a bounded synthetic-only staff-ticket file mode is also approved for the demo. MFA, real sensitive fields/files, production storage/scanning, retention, access-log policy, legal holds and deletion remain unresolved. | Real data and access controls |
 | OPEN-08 | Pricing adjustments, taxes, invoices, refund/settlement and reporting definitions | Finance workflows |

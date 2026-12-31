@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 
 from rest_framework import serializers
 
-from apps.cms.models import CompanyBranding, WebsiteAdvertisement
+from apps.cms.models import CompanyBranding, WebsiteAdvertisement, WebsiteInformation
 
 
 COLOR_FIELDS = {
@@ -155,3 +155,58 @@ class PublicWebsiteAdvertisementSerializer(serializers.ModelSerializer):
     class Meta:
         model = WebsiteAdvertisement
         fields = ("id", "title", "body", "content_type", "image_url", "call_to_action_label", "target_url", "display_order")
+
+
+class FAQEntrySerializer(serializers.Serializer):
+    question = serializers.CharField(min_length=2, max_length=120, trim_whitespace=True)
+    answer = serializers.CharField(min_length=2, max_length=600, trim_whitespace=True)
+
+
+class WebsiteInformationSerializer(serializers.ModelSerializer):
+    faq_entries = FAQEntrySerializer(many=True, required=False, max_length=8)
+
+    class Meta:
+        model = WebsiteInformation
+        fields = (
+            "about_title", "about_body", "about_published", "contact_phone", "contact_email",
+            "contact_address", "contact_hours", "contact_published", "faq_entries", "faq_published",
+            "terms_body", "terms_published", "privacy_body", "privacy_published", "updated_at",
+        )
+        read_only_fields = ("updated_at",)
+
+    def validate(self, attrs):
+        current = self.instance
+
+        def value(key):
+            return attrs.get(key, getattr(current, key, None))
+
+        for key, maximum in (("about_body", 5000), ("terms_body", 12000), ("privacy_body", 12000)):
+            if len(value(key) or "") > maximum:
+                raise serializers.ValidationError({key: f"This field is limited to {maximum} characters."})
+        if value("about_published") and not (value("about_body") or "").strip():
+            raise serializers.ValidationError({"about_published": "Add the approved company overview before publishing it."})
+        if value("contact_published") and not any(((value("contact_phone") or "").strip(), (value("contact_email") or "").strip(), (value("contact_address") or "").strip())):
+            raise serializers.ValidationError({"contact_published": "Add at least one company contact method before publishing it."})
+        entries = value("faq_entries") or []
+        if value("faq_published") and not entries:
+            raise serializers.ValidationError({"faq_published": "Add approved questions and answers before publishing the FAQ."})
+        if value("terms_published") and not (value("terms_body") or "").strip():
+            raise serializers.ValidationError({"terms_published": "Add approved terms before publishing this page."})
+        if value("privacy_published") and not (value("privacy_body") or "").strip():
+            raise serializers.ValidationError({"privacy_published": "Add approved privacy information before publishing this page."})
+        if "faq_entries" in attrs:
+            questions = [entry["question"].casefold() for entry in attrs["faq_entries"]]
+            if len(questions) != len(set(questions)):
+                raise serializers.ValidationError({"faq_entries": "Questions must be unique."})
+        return attrs
+
+
+class PublicCompanyInformationSerializer(serializers.Serializer):
+    section = serializers.ChoiceField(choices=("about", "contact", "faq", "terms", "privacy"))
+    title = serializers.CharField(required=False)
+    body = serializers.CharField(required=False)
+    contact_phone = serializers.CharField(required=False)
+    contact_email = serializers.EmailField(required=False)
+    contact_address = serializers.CharField(required=False)
+    contact_hours = serializers.CharField(required=False)
+    entries = FAQEntrySerializer(many=True, required=False)

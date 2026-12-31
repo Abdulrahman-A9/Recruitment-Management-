@@ -4,6 +4,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from .sandbox_models import PaymentSandboxCredential, PaymentSandboxCredentialAudit
+
 PROVIDER_CODES = ("musaned", "qiwa", "mudad")
 ACTION_CODES = (
     "manual_follow_up",

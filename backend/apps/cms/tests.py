@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.utils import timezone
 from datetime import timedelta
 
-from apps.cms.models import CompanyBranding, WebsiteAdvertisement
+from apps.cms.models import CompanyBranding, WebsiteAdvertisement, WebsiteInformation
 
 
 class CompanyBrandingApiTests(TestCase):
@@ -237,3 +237,95 @@ class WebsiteAdvertisementApiTests(TestCase):
             response = self.client.post(self.staff_url, data=payload, content_type="application/json", HTTP_HOST="localhost")
             self.assertEqual(response.status_code, 400, response.content)
         self.assertEqual(WebsiteAdvertisement.objects.count(), 0)
+
+
+class WebsiteInformationApiTests(TestCase):
+    owner_url = "/api/v1/cms/owner/information"
+
+    def setUp(self):
+        User = get_user_model()
+        self.owner = User.objects.create_superuser(
+            username="website-information-owner@example.invalid",
+            email="website-information-owner@example.invalid",
+            password="A9-Private-Owner-Test-Password-901!",
+        )
+        self.employee = User.objects.create_user(
+            username="website-information-staff@example.invalid",
+            email="website-information-staff@example.invalid",
+            password="A9-Private-Staff-Test-Password-901!",
+            is_staff=True,
+        )
+
+    def test_public_endpoint_hides_unpublished_sections_and_returns_only_published_scope(self):
+        WebsiteInformation.objects.create(
+            about_body="Approved synthetic company overview.",
+            about_published=True,
+            terms_body="Draft terms must remain private.",
+            terms_published=False,
+        )
+        about = self.client.get("/api/v1/cms/information/about", HTTP_HOST="localhost")
+        terms = self.client.get("/api/v1/cms/information/terms", HTTP_HOST="localhost")
+
+        self.assertEqual(about.status_code, 200)
+        self.assertEqual(about.json(), {"section": "about", "title": "عن الشركة", "body": "Approved synthetic company overview."})
+        self.assertIn("no-store", about.headers.get("Cache-Control", ""))
+        self.assertEqual(terms.status_code, 404)
+        self.assertNotIn("Draft terms", terms.content.decode("utf-8"))
+
+    def test_only_owner_can_read_or_publish_company_information(self):
+        self.client.force_login(self.employee)
+        denied_read = self.client.get(self.owner_url, HTTP_HOST="localhost")
+        denied_write = self.client.patch(
+            self.owner_url,
+            data={"about_body": "Employee supplied text.", "about_published": True},
+            content_type="application/json",
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(denied_read.status_code, 403)
+        self.assertEqual(denied_write.status_code, 403)
+        self.assertFalse(WebsiteInformation.objects.exists())
+
+        self.client.force_login(self.owner)
+        saved = self.client.patch(
+            self.owner_url,
+            data={"contact_phone": "+966 11 555 0100", "contact_email": "contact@example.test", "contact_published": True},
+            content_type="application/json",
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(saved.status_code, 200, saved.content)
+        self.assertIn("no-store", saved.headers.get("Cache-Control", ""))
+        public = self.client.get("/api/v1/cms/information/contact", HTTP_HOST="localhost")
+        self.assertEqual(public.status_code, 200)
+        self.assertEqual(public.json()["contact_email"], "contact@example.test")
+        self.assertNotIn("updated_by", public.json())
+
+    def test_publication_requires_approved_content_and_faq_is_bounded_and_unique(self):
+        self.client.force_login(self.owner)
+        empty_publication = self.client.patch(
+            self.owner_url,
+            data={"terms_published": True},
+            content_type="application/json",
+            HTTP_HOST="localhost",
+        )
+        duplicate_faq = self.client.patch(
+            self.owner_url,
+            data={
+                "faq_entries": [
+                    {"question": "Same question", "answer": "First answer"},
+                    {"question": "same question", "answer": "Second answer"},
+                ],
+                "faq_published": True,
+            },
+            content_type="application/json",
+            HTTP_HOST="localhost",
+        )
+        too_many_faqs = self.client.patch(
+            self.owner_url,
+            data={"faq_entries": [{"question": f"Question {i}", "answer": "Synthetic answer"} for i in range(9)]},
+            content_type="application/json",
+            HTTP_HOST="localhost",
+        )
+        self.assertEqual(empty_publication.status_code, 400)
+        self.assertEqual(duplicate_faq.status_code, 400)
+        self.assertEqual(too_many_faqs.status_code, 400)
+        self.assertFalse(WebsiteInformation.objects.filter(terms_published=True).exists())

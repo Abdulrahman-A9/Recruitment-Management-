@@ -9,6 +9,20 @@ class IsActiveStaff(BasePermission):
         return bool(user and user.is_authenticated and user.is_active and user.is_staff)
 
 
+class IsActiveOwner(BasePermission):
+    message = "Only the active company owner can manage sandbox payment credentials."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and user.is_staff
+            and user.is_superuser
+        )
+
+
 class CanViewIntegrationManagement(BasePermission):
     message = "Integration-management view permission is required."
 

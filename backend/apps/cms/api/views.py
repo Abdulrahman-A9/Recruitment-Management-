@@ -1,19 +1,23 @@
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
 
-from apps.cms.models import CompanyBranding, WebsiteAdvertisement
+from apps.cms.models import CompanyBranding, WebsiteAdvertisement, WebsiteInformation
 from apps.identity.api.permissions import IsOwner
 
 from .serializers import (
     CompanyBrandingSerializer,
     DashboardBrandingResponseSerializer,
+    PublicCompanyInformationSerializer,
     PublicBrandingResponseSerializer,
     PublicWebsiteAdvertisementSerializer,
     WebsiteAdvertisementSerializer,
+    WebsiteInformationSerializer,
 )
 
 
@@ -30,6 +34,55 @@ class PublicBrandingView(APIView):
     def get(self, request):
         value = CompanyBrandingSerializer(get_company_branding()).data
         return Response({"company_name": value["company_name"], "brand_mark": value["brand_mark"], "website_colors": value["website_colors"]})
+
+
+@method_decorator(never_cache, name="dispatch")
+class PublicCompanyInformationView(APIView):
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    @extend_schema(responses=PublicCompanyInformationSerializer, operation_id="cms_public_company_information")
+    def get(self, request, section):
+        info = WebsiteInformation.objects.filter(singleton_key="company").first()
+        if not info:
+            return Response({"code": "information_not_published"}, status=404)
+        if section == "about" and info.about_published:
+            data = {"section": section, "title": info.about_title, "body": info.about_body}
+        elif section == "contact" and info.contact_published:
+            data = {
+                "section": section,
+                "contact_phone": info.contact_phone,
+                "contact_email": info.contact_email,
+                "contact_address": info.contact_address,
+                "contact_hours": info.contact_hours,
+            }
+        elif section == "faq" and info.faq_published:
+            data = {"section": section, "entries": info.faq_entries}
+        elif section == "terms" and info.terms_published:
+            data = {"section": section, "body": info.terms_body}
+        elif section == "privacy" and info.privacy_published:
+            data = {"section": section, "body": info.privacy_body}
+        else:
+            return Response({"code": "information_not_published"}, status=404)
+        return Response(PublicCompanyInformationSerializer(data).data)
+
+
+@method_decorator(never_cache, name="dispatch")
+class OwnerWebsiteInformationView(APIView):
+    permission_classes = (IsOwner,)
+
+    @extend_schema(responses=WebsiteInformationSerializer, operation_id="cms_owner_website_information_read")
+    def get(self, request):
+        info, _created = WebsiteInformation.objects.get_or_create(singleton_key="company")
+        return Response(WebsiteInformationSerializer(info).data)
+
+    @extend_schema(request=WebsiteInformationSerializer, responses=WebsiteInformationSerializer, operation_id="cms_owner_website_information_update")
+    def patch(self, request):
+        info, _created = WebsiteInformation.objects.get_or_create(singleton_key="company")
+        serializer = WebsiteInformationSerializer(info, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save(updated_by=request.user)
+        return Response(WebsiteInformationSerializer(updated).data)
 
 
 class DashboardBrandingView(APIView):

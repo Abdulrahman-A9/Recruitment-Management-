@@ -250,26 +250,27 @@ class Command(BaseCommand):
 
     def _ensure_workers(self, recruitment, rental, skills):
         profiles = [
-            ("amara-ley", "Amara Ley", "Philippines", 5, ("تنظيف المنزل", "غسيل وكي الملابس", "رعاية الأطفال")),
-            ("ruth-nyambura", "Ruth Nyambura", "Kenya", 6, ("تنظيف المنزل", "إعداد وجبات بسيطة", "تنظيم المنزل")),
-            ("amina-bekele", "Amina Bekele", "Ethiopia", 4, ("تنظيف المنزل", "غسيل وكي الملابس", "رعاية كبار السن")),
-            ("sari-wijaya", "Sari Wijaya", "Indonesia", 7, ("إعداد وجبات بسيطة", "تنظيم المنزل", "رعاية الأطفال")),
-            ("lina-santos", "Lina Santos", "Philippines", 3, ("تنظيف المنزل", "رعاية الأطفال", "غسيل وكي الملابس")),
-            ("grace-otieno", "Grace Otieno", "Kenya", 5, ("تنظيف المنزل", "إعداد وجبات بسيطة")),
-            ("mariam-tadesse", "Mariam Tadesse", "Ethiopia", 8, ("تنظيم المنزل", "رعاية كبار السن", "تنظيف المنزل")),
-            ("jane-namukasa", "Jane Namukasa", "Uganda", 4, ("غسيل وكي الملابس", "تنظيف المنزل", "إعداد وجبات بسيطة")),
-            ("nina-dela-cruz", "Nina Dela Cruz", "Philippines", 2, ("رعاية الأطفال", "تنظيف المنزل")),
-            ("faith-wanjiku", "Faith Wanjiku", "Kenya", 9, ("تنظيم المنزل", "إعداد وجبات بسيطة", "رعاية كبار السن")),
-            ("ella-pratama", "Ella Pratama", "Indonesia", 6, ("غسيل وكي الملابس", "تنظيف المنزل", "رعاية الأطفال")),
-            ("selamawit-hailu", "Selamawit Hailu", "Ethiopia", 3, ("إعداد وجبات بسيطة", "تنظيف المنزل", "تنظيم المنزل")),
+            ("amara-ley", "Amara Ley", "Philippines", "رعاية الأطفال", 5, ("تنظيف المنزل", "غسيل وكي الملابس", "رعاية الأطفال")),
+            ("ruth-nyambura", "Ruth Nyambura", "Kenya", "مساعدة منزلية", 6, ("تنظيف المنزل", "إعداد وجبات بسيطة", "تنظيم المنزل")),
+            ("amina-bekele", "Amina Bekele", "Ethiopia", "رعاية كبار السن", 4, ("تنظيف المنزل", "غسيل وكي الملابس", "رعاية كبار السن")),
+            ("sari-wijaya", "Sari Wijaya", "Indonesia", "إعداد وجبات", 7, ("إعداد وجبات بسيطة", "تنظيم المنزل", "رعاية الأطفال")),
+            ("lina-santos", "Lina Santos", "Philippines", "تنظيف المنزل", 3, ("تنظيف المنزل", "رعاية الأطفال", "غسيل وكي الملابس")),
+            ("grace-otieno", "Grace Otieno", "Kenya", "مساعدة منزلية", 5, ("تنظيف المنزل", "إعداد وجبات بسيطة")),
+            ("mariam-tadesse", "Mariam Tadesse", "Ethiopia", "رعاية كبار السن", 8, ("تنظيم المنزل", "رعاية كبار السن", "تنظيف المنزل")),
+            ("jane-namukasa", "Jane Namukasa", "Uganda", "تنظيف المنزل", 4, ("غسيل وكي الملابس", "تنظيف المنزل", "إعداد وجبات بسيطة")),
+            ("nina-dela-cruz", "Nina Dela Cruz", "Philippines", "رعاية الأطفال", 2, ("رعاية الأطفال", "تنظيف المنزل")),
+            ("faith-wanjiku", "Faith Wanjiku", "Kenya", "تنظيم المنزل", 9, ("تنظيم المنزل", "إعداد وجبات بسيطة", "رعاية كبار السن")),
+            ("ella-pratama", "Ella Pratama", "Indonesia", "غسيل وكي الملابس", 6, ("غسيل وكي الملابس", "تنظيف المنزل", "رعاية الأطفال")),
+            ("selamawit-hailu", "Selamawit Hailu", "Ethiopia", "مساعدة منزلية", 3, ("إعداد وجبات بسيطة", "تنظيف المنزل", "تنظيم المنزل")),
         ]
         workers = []
-        for index, (reference, name, nationality, years, skill_names) in enumerate(profiles, start=1):
-            worker, _ = WorkerProfile.objects.get_or_create(
+        for index, (reference, name, nationality, occupation, years, skill_names) in enumerate(profiles, start=1):
+            worker, created = WorkerProfile.objects.get_or_create(
                 public_reference=f"demo-{reference}",
                 defaults={
                     "public_name": name,
                     "nationality": nationality,
+                    "occupation": occupation,
                     "languages": ["English"],
                     "experience_years": years,
                     "biography": "ملف عرض اصطناعي لا يمثل شخصًا حقيقيًا. يلزم التحقق التشغيلي من الهوية والجاهزية والتوفر قبل أي قرار.",
@@ -277,6 +278,9 @@ class Command(BaseCommand):
                     "is_published": True,
                 },
             )
+            if not created and not worker.occupation:
+                worker.occupation = occupation
+                worker.save(update_fields=("occupation", "updated_at"))
             if worker.services.count() == 0:
                 worker.services.add(recruitment, rental)
             if worker.skills.count() == 0:

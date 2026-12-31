@@ -1,13 +1,9 @@
 from dataclasses import dataclass
 from datetime import timezone as datetime_timezone
 
-from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, transaction
 from .models import MaintenanceChange, MaintenanceControl
-
-
-MAINTENANCE_CACHE_KEY = "systems.maintenance-control.v1"
-MAINTENANCE_CACHE_TTL_SECONDS = 1
 
 
 @dataclass(frozen=True)
@@ -38,27 +34,16 @@ class StaleMaintenanceRevision(Exception):
 
 
 def read_maintenance_snapshot() -> MaintenanceSnapshot | None:
-    """Return platform state, or None when the authoritative store is unavailable.
+    """Return the current authoritative state without a process-local cache.
 
-    Per-process cache entries live for one second. This bounds cross-process stale
-    state while avoiding a database round-trip on every normal API request.
+    Maintenance is an access-control boundary. A worker-local cache can allow
+    business requests to slip through after another worker enables full mode.
     """
-    try:
-        cached = cache.get(MAINTENANCE_CACHE_KEY)
-    except Exception:  # a cache outage must fall back to the database
-        cached = None
-    if isinstance(cached, MaintenanceSnapshot):
-        return cached
     try:
         control = MaintenanceControl.objects.get(pk="platform")
     except (MaintenanceControl.DoesNotExist, DatabaseError):
         return None
-    snapshot = MaintenanceSnapshot.from_control(control)
-    try:
-        cache.set(MAINTENANCE_CACHE_KEY, snapshot, timeout=MAINTENANCE_CACHE_TTL_SECONDS)
-    except Exception:
-        pass
-    return snapshot
+    return MaintenanceSnapshot.from_control(control)
 
 
 def update_maintenance(*, actor, mode: str, expected_return_at, expected_revision: int) -> MaintenanceSnapshot:
@@ -67,6 +52,12 @@ def update_maintenance(*, actor, mode: str, expected_return_at, expected_revisio
         control = MaintenanceControl.objects.select_for_update().get(pk="platform")
         if control.revision != expected_revision:
             raise StaleMaintenanceRevision(control.revision)
+        if control.mode == MaintenanceControl.Mode.FULL and not (
+            getattr(actor, "is_authenticated", False)
+            and getattr(actor, "is_active", False)
+            and getattr(actor, "is_superuser", False)
+        ):
+            raise PermissionDenied("Only the active owner can recover from full maintenance.")
 
         next_eta = None if mode == MaintenanceControl.Mode.OFF else expected_return_at
         if control.mode == mode and control.expected_return_at == next_eta:
@@ -89,18 +80,4 @@ def update_maintenance(*, actor, mode: str, expected_return_at, expected_revisio
             )
             snapshot = MaintenanceSnapshot.from_control(control)
 
-    # Set after commit. Other workers naturally converge when their one-second
-    # process-local entries expire; no unbounded shared-cache staleness.
-    try:
-        cache.set(MAINTENANCE_CACHE_KEY, snapshot, timeout=MAINTENANCE_CACHE_TTL_SECONDS)
-    except Exception:
-        pass
     return snapshot
-
-
-def clear_maintenance_cache():
-    """Test helper to isolate state between test cases."""
-    try:
-        cache.delete(MAINTENANCE_CACHE_KEY)
-    except Exception:
-        pass

@@ -44,7 +44,7 @@ function maintenanceError(error: unknown) {
   if (error instanceof PlatformApiError && error.status === 409) return "تم تحديث إعدادات الصيانة من جلسة أخرى. جرى تحميل الحالة الحالية؛ راجعها ثم احفظ مجددًا.";
   if (error instanceof PlatformApiError && (error.status === 401 || error.status === 403)) return "انتهت صلاحية جلسة المالك أو لا تملك هذه العملية.";
   if (error instanceof PlatformApiError && error.status === 400) return "تحقق من وضع الصيانة وموعد العودة ثم أعد المحاولة.";
-  return "تعذر حفظ حالة النظام الآن. لم يتغير إعداد الصيانة.";
+  return "تعذر تأكيد نتيجة الحفظ. حدّث الحالة قبل إعادة المحاولة للتأكد من الوضع الحالي.";
 }
 
 function HealthCard({ label, status, detail }: { label: string; status: string; detail: string }) {
@@ -147,13 +147,13 @@ export function SystemManagementPage({ canManage, onMaintenanceChanged }: { canM
         </div>
         <div className="systems-mode-options" role="radiogroup" aria-label="نطاق الصيانة">
           {MODE_OPTIONS.map((option) => <label className={`systems-mode-option${mode === option.value ? " is-selected" : ""}`} key={option.value}>
-            <input type="radio" name="maintenance-mode" value={option.value} checked={mode === option.value} disabled={!canManage} onChange={() => { setMode(option.value); setError(""); setMessage(""); }} />
+            <input type="radio" name="maintenance-mode" value={option.value} checked={mode === option.value} disabled={!canManage || saving} onChange={() => { setMode(option.value); setConfirmFull(false); setError(""); setMessage(""); }} />
             <span className="systems-mode-radio" aria-hidden="true" />
             <span className="systems-mode-copy"><strong>{option.label}</strong><small>{option.detail}</small></span>
           </label>)}
         </div>
         <div className="systems-maintenance-controls">
-          <label className="systems-eta-field"><span>الوقت المتوقع للعودة <small>(اختياري)</small></span><input type="datetime-local" step="60" value={expectedReturn} disabled={!canManage || mode === "off" || saving} onChange={(event) => { setExpectedReturn(event.target.value); setError(""); }} /><small>يُفسر الموعد بتوقيت الرياض، ويبقى تقديريًا حتى يوقف المالك الصيانة.</small></label>
+          <label className="systems-eta-field"><span>الوقت المتوقع للعودة <small>(اختياري)</small></span><input type="datetime-local" step="60" value={expectedReturn} disabled={!canManage || mode === "off" || saving} onChange={(event) => { setExpectedReturn(event.target.value); setConfirmFull(false); setError(""); }} /><small>يُفسر الموعد بتوقيت الرياض، ويبقى تقديريًا حتى يوقف المالك الصيانة.</small></label>
           <div className="systems-save-area">
             {error ? <p className="form-error" role="alert">{error}</p> : null}
             {message ? <p className="systems-save-message" role="status">{message}</p> : null}
@@ -163,7 +163,7 @@ export function SystemManagementPage({ canManage, onMaintenanceChanged }: { canM
         </div>
         {confirmFull && canManage ? <div className="systems-confirm-panel" role="group" aria-labelledby="systems-confirm-title" aria-describedby="systems-confirm-copy">
           <span className="systems-confirm-mark" aria-hidden="true">!</span><div><strong id="systems-confirm-title">تأكيد الصيانة الشاملة</strong><p id="systems-confirm-copy">سيُمنع العملاء والموظفون من استخدام المنصة. ستبقى هذه الصفحة متاحة للمالك لإعادة فتحها.</p></div>
-          <div><button className="button button-primary" type="button" disabled={saving} onClick={() => void save()}>تأكيد وحفظ الصيانة</button><button className="button button-outline" type="button" disabled={saving} onClick={() => setConfirmFull(false)}>رجوع</button></div>
+          <div><button className="button button-primary" type="button" disabled={saving || mode !== "full" || !changed} onClick={() => void save()}>تأكيد وحفظ الصيانة</button><button className="button button-outline" type="button" disabled={saving} onClick={() => setConfirmFull(false)}>رجوع</button></div>
         </div> : null}
         <div className="systems-maintenance-current"><span>الموعد الحالي</span><strong>{current?.expected_return_at ? riyadhDate(current.expected_return_at) : "غير محدد"}</strong><small>{current?.updated_at ? `آخر تغيير بواسطة ${current.updated_by || "المالك"} · ${riyadhDate(current.updated_at)}` : "لم يسبق تغيير وضع الصيانة."}</small></div>
       </section>

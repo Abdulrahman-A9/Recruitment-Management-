@@ -5,15 +5,14 @@ from unittest import skipUnless
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.core.exceptions import PermissionDenied
 from django.db import close_old_connections, connection, connections
 from django.test import Client, TestCase, TransactionTestCase
 from django.utils import timezone as django_timezone
 
 from apps.systems.models import MaintenanceChange, MaintenanceControl
 from apps.systems.services import (
-    MAINTENANCE_CACHE_TTL_SECONDS,
     StaleMaintenanceRevision,
-    clear_maintenance_cache,
     read_maintenance_snapshot,
     update_maintenance,
 )
@@ -48,11 +47,9 @@ class SystemsApiTests(TestCase):
         self.control.updated_by = None
         self.control.save()
         MaintenanceChange.objects.all().delete()
-        clear_maintenance_cache()
         self.client = Client(enforce_csrf_checks=True)
 
     def tearDown(self):
-        clear_maintenance_cache()
         super().tearDown()
 
     def _csrf_headers(self):
@@ -68,7 +65,6 @@ class SystemsApiTests(TestCase):
         )
         self.control.revision += 1
         self.control.save()
-        clear_maintenance_cache()
 
     def test_public_status_is_minimal_and_never_cached(self):
         response = self.client.get("/api/v1/systems/maintenance", HTTP_HOST="testserver")
@@ -248,10 +244,22 @@ class SystemsApiTests(TestCase):
 
     def test_full_mode_blocks_customer_and_employee_direct_apis_but_preserves_owner_recovery(self):
         self._set_mode(MaintenanceControl.Mode.FULL)
+        self.employee.user_permissions.add(
+            Permission.objects.get(content_type__app_label="systems", codename="view_maintenancecontrol"),
+            Permission.objects.get(content_type__app_label="systems", codename="change_maintenancecontrol"),
+        )
         self.client.force_login(self.employee)
         blocked_staff = self.client.get("/api/v1/integrations/management", HTTP_HOST="testserver")
         self.assertEqual(blocked_staff.status_code, 503)
         self.assertEqual(blocked_staff.json()["mode"], MaintenanceControl.Mode.FULL)
+        blocked_staff_reopen = self.client.put(
+            "/api/v1/systems/owner/maintenance",
+            data={"mode": MaintenanceControl.Mode.OFF, "revision": self.control.revision},
+            content_type="application/json",
+            **self._csrf_headers(),
+        )
+        self.assertEqual(blocked_staff_reopen.status_code, 503)
+        self.assertEqual(MaintenanceControl.objects.get(pk="platform").mode, MaintenanceControl.Mode.FULL)
         blocked_staff_recovery = self.client.get("/api/v1/systems/owner/overview", HTTP_HOST="testserver")
         self.assertEqual(blocked_staff_recovery.status_code, 503)
 
@@ -292,7 +300,6 @@ class SystemsApiTests(TestCase):
         self.control.refresh_from_db()
         self.control.expected_return_at = django_timezone.now() - timedelta(seconds=1)
         self.control.save()
-        clear_maintenance_cache()
 
         employee = self.client.get("/api/v1/integrations/management", HTTP_HOST="testserver")
         self.assertEqual(employee.status_code, 503)
@@ -303,7 +310,6 @@ class SystemsApiTests(TestCase):
         from unittest.mock import patch
         from django.db import OperationalError
 
-        clear_maintenance_cache()
         with patch.object(MaintenanceControl.objects, "get", side_effect=OperationalError("database unavailable")):
             response = self.client.get("/api/v1/catalog/services", HTTP_HOST="testserver")
         self.assertEqual(response.status_code, 503)
@@ -323,8 +329,26 @@ class SystemsApiTests(TestCase):
         self.assertEqual(response.json()["code"], "system_state_invalid")
         self.assertIn("no-store", response.headers.get("Cache-Control", ""))
 
-    def test_one_second_staleness_bound_and_local_update_invalidation(self):
-        self.assertLessEqual(MAINTENANCE_CACHE_TTL_SECONDS, 2)
+    def test_public_status_returns_503_for_invalid_authoritative_mode(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        with patch(
+            "apps.systems.api.views.read_maintenance_snapshot",
+            return_value=SimpleNamespace(
+                mode="unexpected",
+                expected_return_at=None,
+                revision=2,
+                as_dict=lambda: {"mode": "unexpected", "expected_return_at": None, "revision": 2},
+            ),
+        ):
+            response = self.client.get("/api/v1/systems/maintenance", HTTP_HOST="testserver")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["code"], "system_state_invalid")
+        self.assertIn("no-store", response.headers.get("Cache-Control", ""))
+
+    def test_snapshot_reads_current_committed_state_without_process_cache(self):
         snapshot = read_maintenance_snapshot()
         self.assertEqual(snapshot.mode, MaintenanceControl.Mode.OFF)
         updated = update_maintenance(
@@ -336,13 +360,32 @@ class SystemsApiTests(TestCase):
         self.assertEqual(read_maintenance_snapshot().revision, updated.revision)
         self.assertEqual(read_maintenance_snapshot().mode, MaintenanceControl.Mode.FULL)
 
+    def test_delegated_employee_cannot_reopen_full_mode_at_service_boundary(self):
+        self.employee.user_permissions.add(
+            Permission.objects.get(content_type__app_label="systems", codename="view_maintenancecontrol"),
+            Permission.objects.get(content_type__app_label="systems", codename="change_maintenancecontrol"),
+        )
+        self._set_mode(MaintenanceControl.Mode.FULL)
+        self.control.refresh_from_db()
+
+        with self.assertRaises(PermissionDenied):
+            update_maintenance(
+                actor=self.employee,
+                mode=MaintenanceControl.Mode.OFF,
+                expected_return_at=None,
+                expected_revision=self.control.revision,
+            )
+
+        self.control.refresh_from_db()
+        self.assertEqual(self.control.mode, MaintenanceControl.Mode.FULL)
+        self.assertEqual(self.control.revision, 2)
+
 
 @skipUnless(connection.vendor == "postgresql", "Concurrency acceptance requires real PostgreSQL, not SQLite.")
 class MaintenanceRevisionConcurrencyTests(TransactionTestCase):
     reset_sequences = True
 
     def setUp(self):
-        clear_maintenance_cache()
         control, _ = MaintenanceControl.objects.get_or_create(
             singleton_key="platform",
             defaults={"mode": MaintenanceControl.Mode.OFF, "revision": 1},
@@ -360,7 +403,6 @@ class MaintenanceRevisionConcurrencyTests(TransactionTestCase):
         )
 
     def tearDown(self):
-        clear_maintenance_cache()
         super().tearDown()
 
     def test_two_concurrent_updates_from_same_revision_have_one_winner(self):

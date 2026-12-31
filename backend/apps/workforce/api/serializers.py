@@ -10,12 +10,21 @@ class WorkerAvailabilityQuerySerializer(serializers.Serializer):
     starts_at = StrictOffsetDateTimeField()
     ends_at = StrictOffsetDateTimeField()
     q = serializers.CharField(required=False, allow_blank=True, max_length=120, trim_whitespace=True)
+    nationality = serializers.CharField(required=False, allow_blank=True, max_length=80, trim_whitespace=True)
+    occupation = serializers.CharField(required=False, allow_blank=True, max_length=80, trim_whitespace=True)
+    skill = serializers.CharField(required=False, allow_blank=True, max_length=80, trim_whitespace=True)
+    min_experience = serializers.IntegerField(required=False, min_value=0, max_value=60)
+    max_experience = serializers.IntegerField(required=False, min_value=0, max_value=60)
 
     def validate(self, attrs):
         if attrs["ends_at"] <= attrs["starts_at"]:
             raise serializers.ValidationError({"ends_at": "The end of the requested interval must be after its start."})
         if attrs["starts_at"] <= timezone.now():
             raise serializers.ValidationError({"starts_at": "Choose a future interval."})
+        minimum = attrs.get("min_experience")
+        maximum = attrs.get("max_experience")
+        if minimum is not None and maximum is not None and maximum < minimum:
+            raise serializers.ValidationError({"max_experience": "Maximum experience must not be below the minimum."})
         return attrs
 
 
@@ -30,6 +39,7 @@ class PublicWorkerSerializer(serializers.ModelSerializer):
             "public_reference",
             "public_name",
             "nationality",
+            "occupation",
             "languages",
             "experience_years",
             "biography",
@@ -59,3 +69,20 @@ class PublicWorkerAvailabilityDetailSerializer(PublicWorkerSerializer):
 
     class Meta(PublicWorkerSerializer.Meta):
         fields = PublicWorkerSerializer.Meta.fields + ("service_id", "period", "advisory_only")
+
+
+class WorkerFilterOptionsSerializer(serializers.Serializer):
+    nationalities = serializers.ListField(child=serializers.CharField())
+    occupations = serializers.ListField(child=serializers.CharField())
+    skills = serializers.ListField(child=serializers.CharField())
+
+
+class WorkerAvailabilityPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = PublicWorkerSerializer(many=True)
+    service_id = serializers.UUIDField()
+    period = serializers.DictField(child=serializers.DateTimeField())
+    advisory_only = serializers.BooleanField()
+    filter_options = WorkerFilterOptionsSerializer()

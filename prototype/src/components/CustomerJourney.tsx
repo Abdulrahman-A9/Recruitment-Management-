@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui";
 import { PlatformApiError, platformApi } from "@/lib/platform-api";
-import type { ApiPage, CustomerProfile, PlatformUser, PublicService, PublicWorker } from "@/lib/platform-api";
+import type { ApiPage, CustomerProfile, PlatformUser, PublicService, PublicWorker, WorkerSearchPage } from "@/lib/platform-api";
 
 type JourneyAccount = CustomerProfile | PlatformUser | null;
 type PaymentPreference = "" | "cash_at_office" | "electronic";
@@ -94,7 +94,8 @@ export function CustomerWorkerSearchPage() {
   const [endsAt, setEndsAt] = useState("");
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
-  const [page, setPage] = useState<ApiPage<PublicWorker> | null>(null);
+  const [filters, setFilters] = useState({ nationality: "", occupation: "", skill: "", min_experience: "", max_experience: "" });
+  const [page, setPage] = useState<WorkerSearchPage | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -117,10 +118,18 @@ export function CustomerWorkerSearchPage() {
         setStartsAt(requestedStart);
         setEndsAt(requestedEnd);
         const searchValue = params.get("q") || "";
+        const initialFilters = {
+          nationality: params.get("nationality") || "",
+          occupation: params.get("occupation") || "",
+          skill: params.get("skill") || "",
+          min_experience: params.get("min_experience") || "",
+          max_experience: params.get("max_experience") || "",
+        };
         setSearch(searchValue);
         setAppliedSearch(searchValue);
+        setFilters(initialFilters);
         if (requestedService && requestedStart && requestedEnd) {
-          const result = await platformApi.workers({ ...periodQuery(requestedService, requestedStart, requestedEnd), q: searchValue });
+          const result = await platformApi.workers({ ...periodQuery(requestedService, requestedStart, requestedEnd), q: searchValue, ...initialFilters });
           if (active) setPage(result);
         }
       } catch (reason) {
@@ -132,7 +141,7 @@ export function CustomerWorkerSearchPage() {
     return () => { active = false; };
   }, []);
 
-  const searchWorkers = async (event?: React.FormEvent, targetPage = 1, term = search) => {
+  const searchWorkers = async (event?: React.FormEvent, targetPage = 1, term = search, selectedFilters = filters) => {
     event?.preventDefault();
     setError("");
     if (!serviceId || !startsAt || !endsAt) {
@@ -145,7 +154,7 @@ export function CustomerWorkerSearchPage() {
     }
     setBusy(true);
     try {
-      const result = await platformApi.workers({ ...periodQuery(serviceId, startsAt, endsAt), page: targetPage, q: term });
+      const result = await platformApi.workers({ ...periodQuery(serviceId, startsAt, endsAt), page: targetPage, q: term, ...selectedFilters });
       setPage(result);
       setPageNumber(targetPage);
       setAppliedSearch(term.trim());
@@ -159,6 +168,13 @@ export function CustomerWorkerSearchPage() {
 
   const query = useMemo(() => serviceId && startsAt && endsAt ? periodQuery(serviceId, startsAt, endsAt) : null, [serviceId, startsAt, endsAt]);
   const workers = page?.results || [];
+  const clearFilters = () => {
+    const empty = { nationality: "", occupation: "", skill: "", min_experience: "", max_experience: "" };
+    setFilters(empty);
+    setSearch("");
+    void searchWorkers(undefined, 1, "", empty);
+  };
+  const filtersApplied = Boolean(appliedSearch || Object.values(filters).some(Boolean));
   return <main className="page-container page-content customer-worker-search-page">
     <JourneyHeading title="اختاري العاملة المناسبة" description="حددي الخدمة وفترة الطلب لعرض الملفات المرتبطة. نتيجة البحث إرشادية وتحتاج إلى مراجعة الشركة."/>
     <section className="customer-journey-panel customer-worker-search-panel" id="worker-search">
@@ -167,13 +183,20 @@ export function CustomerWorkerSearchPage() {
         <label className="field"><span>خدمة التأجير</span><select value={serviceId} onChange={(event) => setServiceId(event.target.value)} required><option value="">اختاري خدمة</option>{services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
         <label className="field"><span>بداية الفترة</span><input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} required/></label>
         <label className="field"><span>نهاية الفترة</span><input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} required/></label>
-        <label className="field customer-worker-query"><span>بحث بالاسم أو الجنسية أو المهارة</span><input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={120} placeholder="اكتبي اسمًا أو مهارة"/></label>
+        <label className="field customer-worker-query"><span>بحث عام بالاسم أو البيانات</span><input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={120} placeholder="اكتبي اسمًا أو كلمة مفتاحية"/></label>
+        <div className="customer-worker-filters" aria-label="مرشحات العاملات">
+          <label className="field"><span>الجنسية</span><select value={filters.nationality} onChange={(event) => setFilters({ ...filters, nationality: event.target.value })}><option value="">كل الجنسيات</option>{(page?.filter_options.nationalities || []).map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+          <label className="field"><span>المهنة</span><select value={filters.occupation} onChange={(event) => setFilters({ ...filters, occupation: event.target.value })}><option value="">كل المهن</option>{(page?.filter_options.occupations || []).map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+          <label className="field"><span>المهارة</span><select value={filters.skill} onChange={(event) => setFilters({ ...filters, skill: event.target.value })}><option value="">كل المهارات</option>{(page?.filter_options.skills || []).map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+          <label className="field"><span>خبرة من (سنوات)</span><input type="number" min="0" max="60" value={filters.min_experience} onChange={(event) => setFilters({ ...filters, min_experience: event.target.value })}/></label>
+          <label className="field"><span>إلى (سنوات)</span><input type="number" min="0" max="60" value={filters.max_experience} onChange={(event) => setFilters({ ...filters, max_experience: event.target.value })}/></label>
+        </div>
         <button className="button button-primary" disabled={loading || busy || !services.length}>{busy ? "جار البحث…" : "عرض العاملات"}<Icon name="search" size={16}/></button>
       </form>
       <p className="customer-journey-boundary">لا تمثل النتائج توافرًا مؤكدًا. لا يتم تخصيص عاملة قبل التحقق التشغيلي ومراجعة التعارضات.</p>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
     </section>
-    {page && query ? <section className="customer-worker-results" aria-live="polite"><header><div><span className="eyebrow">نتائج الفترة</span><h2>{page.count.toLocaleString("ar-SA-u-nu-latn")} ملف</h2></div>{appliedSearch ? <button type="button" className="button button-outline button-compact" onClick={() => { setSearch(""); void searchWorkers(undefined, 1, ""); }}>مسح البحث</button> : null}</header>
+    {page && query ? <section className="customer-worker-results" aria-live="polite"><header><div><span className="eyebrow">نتائج الفترة</span><h2>{page.count.toLocaleString("ar-SA-u-nu-latn")} ملف</h2><p>المرشحات تتبع الخدمة والفترة المحددتين، والنتائج لا تثبت التوفر.</p></div>{filtersApplied ? <button type="button" className="button button-outline button-compact" onClick={clearFilters}>إعادة ضبط البحث والمرشحات</button> : null}</header>
       {workers.length ? <div className="customer-worker-grid">{workers.map((worker) => <WorkerCard key={worker.id} worker={worker} query={query}/>)}</div> : <div className="live-empty-state"><span className="live-empty-illustration"><Icon name="users" size={28}/></span><div><h3>لم تظهر ملفات مطابقة</h3><p>عدّلي الفترة أو البحث، أو تابعي الطلب دون تفضيل عاملة.</p><Link className="button button-primary" href={bookingHref(query)}>متابعة الطلب</Link></div></div>}
       {page.count > 24 ? <nav className="customer-journey-pagination" aria-label="صفحات العاملات"><button className="button button-outline button-compact" type="button" disabled={!page.previous || busy} onClick={() => void searchWorkers(undefined, Math.max(1, pageNumber - 1), appliedSearch)}>السابق</button><span>صفحة {pageNumber.toLocaleString("ar-SA-u-nu-latn")}</span><button className="button button-outline button-compact" type="button" disabled={!page.next || busy} onClick={() => void searchWorkers(undefined, pageNumber + 1, appliedSearch)}>التالي</button></nav> : null}
     </section> : null}

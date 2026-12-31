@@ -20,6 +20,7 @@ class WorkerManagementSerializer(serializers.ModelSerializer):
             "public_reference",
             "public_name",
             "nationality",
+            "occupation",
             "languages",
             "experience_years",
             "biography",

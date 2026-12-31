@@ -21,6 +21,7 @@ class WorkerProfile(models.Model):
     public_reference = models.SlugField(max_length=40, unique=True)
     public_name = models.CharField(max_length=120)
     nationality = models.CharField(max_length=80)
+    occupation = models.CharField(max_length=80, blank=True)
     languages = models.JSONField(default=list, blank=True)
     experience_years = models.PositiveSmallIntegerField(default=0)
     biography = models.CharField(max_length=800, blank=True)

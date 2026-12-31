@@ -39,6 +39,7 @@ export interface PublicWorker {
   public_reference: string;
   public_name: string;
   nationality: string;
+  occupation: string;
   languages: string[];
   experience_years: number;
   biography: string;
@@ -56,6 +57,7 @@ export interface WorkerManagementProfile {
   public_reference: string;
   public_name: string;
   nationality: string;
+  occupation: string;
   languages: string[];
   experience_years: number;
   biography: string;
@@ -70,6 +72,21 @@ export interface ApiPage<T> {
   next: string | null;
   previous: string | null;
   results: T[];
+}
+
+export interface WorkerSearchFilters {
+  nationality?: string;
+  occupation?: string;
+  skill?: string;
+  min_experience?: string;
+  max_experience?: string;
+}
+
+export interface WorkerSearchPage extends ApiPage<PublicWorker> {
+  service_id: string;
+  period: { starts_at: string; ends_at: string };
+  advisory_only: true;
+  filter_options: { nationalities: string[]; occupations: string[]; skills: string[] };
 }
 
 export interface RequestUpdate {
@@ -138,6 +155,37 @@ export type WebsiteBranding = {
     website_colors: WebsiteColors;
 };
 
+export type WebsiteInformationSection = "about" | "contact" | "faq" | "terms" | "privacy";
+
+export interface FAQEntry {
+  question: string;
+  answer: string;
+}
+
+export interface WebsiteInformation {
+  about_title: string;
+  about_body: string;
+  about_published: boolean;
+  contact_phone: string;
+  contact_email: string;
+  contact_address: string;
+  contact_hours: string;
+  contact_published: boolean;
+  faq_entries: FAQEntry[];
+  faq_published: boolean;
+  terms_body: string;
+  terms_published: boolean;
+  privacy_body: string;
+  privacy_published: boolean;
+  updated_at: string;
+}
+
+export type PublicWebsiteInformation =
+  | { section: "about"; title: string; body: string }
+  | { section: "contact"; contact_phone: string; contact_email: string; contact_address: string; contact_hours: string }
+  | { section: "faq"; entries: FAQEntry[] }
+  | { section: "terms" | "privacy"; body: string };
+
 export type OwnerBranding = DashboardBranding & { website_colors: WebsiteColors };
 
 export interface StaffPermissionAuditEvent {
@@ -192,6 +240,15 @@ export interface IntegrationManagementSummary {
   total_activities: number;
   integration_api_enabled: false;
   notice: string;
+}
+
+export interface PaymentSandboxCredentialState {
+  mode: "sandbox";
+  configured: boolean;
+  provider_label: string;
+  external_calls_enabled: false;
+  encryption_ready: boolean;
+  updated_at: string | null;
 }
 
 export type MaintenanceMode = "off" | "customers_only" | "full";
@@ -401,7 +458,7 @@ function readCurrentAccount(): Promise<CurrentAccount | null> {
   return currentAccountPromise;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, timeoutMs?: number): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const cacheable = method === "GET" && (
     path === "/catalog/services" ||
@@ -415,13 +472,21 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (typeof init.body === "string") headers.set("Content-Type", "application/json");
   if (!(["GET", "HEAD", "OPTIONS"].includes(method))) headers.set("X-CSRFToken", await csrfToken());
-  const value = await parseResponse<T>(await fetch(`/backend-api${path}`, {
-    ...init,
-    method,
-    headers,
-    credentials: "same-origin",
-    cache: "no-store",
-  }));
+  const controller = timeoutMs ? new AbortController() : null;
+  const timeout = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+  let value: T;
+  try {
+    value = await parseResponse<T>(await fetch(`/backend-api${path}`, {
+      ...init,
+      method,
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: init.signal ?? controller?.signal,
+    }));
+  } finally {
+    if (timeout !== null) window.clearTimeout(timeout);
+  }
   if (cacheable) readCache.set(path, { expiresAt: Date.now() + readCacheLifetimeMs, value });
   return value;
 }
@@ -455,15 +520,18 @@ export const platformApi = {
   updateStaffService: (id: string, input: Partial<{ slug: string; name: string; summary: string; description: string; kind: PublicService["kind"]; image_url: string; is_published: boolean; display_order: number }>) =>
     request<ManagedService>(`/catalog/staff/services/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   staffWorkers: () => request<WorkerManagementProfile[]>("/workforce/staff/workers"),
-  createStaffWorker: (input: { public_reference: string; public_name: string; nationality: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; skill_names: string[]; is_published: boolean }) =>
+  createStaffWorker: (input: { public_reference: string; public_name: string; nationality: string; occupation: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; skill_names: string[]; is_published: boolean }) =>
     request<WorkerManagementProfile>("/workforce/staff/workers", { method: "POST", body: JSON.stringify(input) }),
-  updateStaffWorker: (id: string, input: Partial<{ public_reference: string; public_name: string; nationality: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; skill_names: string[]; is_published: boolean }>) =>
+  updateStaffWorker: (id: string, input: Partial<{ public_reference: string; public_name: string; nationality: string; occupation: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; skill_names: string[]; is_published: boolean }>) =>
     request<WorkerManagementProfile>(`/workforce/staff/workers/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
-  workers: (query: { service_id: string; starts_at: string; ends_at: string; page?: number; q?: string }) => {
+  workers: (query: { service_id: string; starts_at: string; ends_at: string; page?: number; q?: string } & WorkerSearchFilters) => {
     const params = new URLSearchParams({ service_id: query.service_id, starts_at: query.starts_at, ends_at: query.ends_at });
     if (query.page && query.page > 1) params.set("page", String(query.page));
     if (query.q?.trim()) params.set("q", query.q.trim());
-    return request<ApiPage<PublicWorker>>(`/workforce/workers?${params.toString()}`);
+    for (const key of ["nationality", "occupation", "skill", "min_experience", "max_experience"] as const) {
+      if (query[key]?.trim()) params.set(key, query[key]!.trim());
+    }
+    return request<WorkerSearchPage>(`/workforce/workers?${params.toString()}`);
   },
   workerProfile: (workerId: string, query: { service_id: string; starts_at: string; ends_at: string }) => {
     const params = new URLSearchParams(query);
@@ -508,7 +576,15 @@ export const platformApi = {
   ownerDashboard: () => request<OwnerDashboardSummary>("/reporting/owner-dashboard"),
   staffDashboard: () => request<StaffDashboardSummary>("/reporting/staff-dashboard"),
   integrationManagement: () => request<IntegrationManagementSummary>("/integrations/management"),
-  maintenanceStatus: () => request<PublicMaintenanceStatus>("/systems/maintenance"),
+  ownerPaymentSandboxCredentials: () => request<PaymentSandboxCredentialState>("/integrations/owner/payment-sandbox-credentials"),
+  replaceOwnerPaymentSandboxCredentials: (input: { provider_label: string; credential_values: Record<string, string> }) =>
+    request<PaymentSandboxCredentialState>("/integrations/owner/payment-sandbox-credentials", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    }),
+  clearOwnerPaymentSandboxCredentials: () =>
+    request<PaymentSandboxCredentialState>("/integrations/owner/payment-sandbox-credentials", { method: "DELETE" }),
+  maintenanceStatus: () => request<PublicMaintenanceStatus>("/systems/maintenance", {}, 5_000),
   systemOverview: () => request<SystemOverview>("/systems/owner/overview"),
   updateMaintenance: (input: { mode: MaintenanceMode; expected_return_at: string | null; revision: number }) =>
     request<SystemMaintenanceState>("/systems/owner/maintenance", { method: "PUT", body: JSON.stringify(input) }),
@@ -525,6 +601,9 @@ export const platformApi = {
   updateAdvertisement: (id: string, input: Partial<AdvertisementInput>) =>
     request<ManagedAdvertisement>(`/cms/staff/advertisements/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   branding: () => request<WebsiteBranding>("/cms/branding"),
+  publicWebsiteInformation: (section: WebsiteInformationSection) => request<PublicWebsiteInformation>(`/cms/information/${section}`),
+  ownerWebsiteInformation: () => request<WebsiteInformation>("/cms/owner/information"),
+  updateOwnerWebsiteInformation: (input: Partial<WebsiteInformation>) => request<WebsiteInformation>("/cms/owner/information", { method: "PATCH", body: JSON.stringify(input) }),
   dashboardBranding: () => request<DashboardBranding>("/cms/dashboard-branding"),
   ownerBranding: () => request<OwnerBranding>("/cms/owner/branding"),
   updateOwnerBranding: (input: Partial<Pick<OwnerBranding, "company_name" | "brand_mark" | "colors" | "website_colors">>) =>

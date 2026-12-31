@@ -6,6 +6,7 @@ import type {
   IntegrationActivityAction,
   IntegrationManagementSummary,
   IntegrationProviderKey,
+  PaymentSandboxCredentialState,
   PlatformUser,
 } from "@/lib/platform-api";
 
@@ -54,6 +55,16 @@ export function IntegrationManagementPage({ account }: { account: PlatformUser }
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [paymentState, setPaymentState] = useState<PaymentSandboxCredentialState | null>(null);
+  const [paymentLoading, setPaymentLoading] = useState(() => account.role === "owner");
+  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
+  const [paymentSaving, setPaymentSaving] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
+  const [paymentSuccess, setPaymentSuccess] = useState("");
+  const [paymentProviderLabel, setPaymentProviderLabel] = useState("");
+  const [paymentFields, setPaymentFields] = useState<Array<{ name: string; value: string }>>([{ name: "api_key", value: "" }]);
+  const paymentDialogRef = useRef<HTMLDialogElement>(null);
+  const isOwner = account.role === "owner";
   const canRecord = account.role === "owner" || account.permissions.includes("integrations.add_integrationactivity");
 
   const refresh = useCallback(async () => {
@@ -80,11 +91,81 @@ export function IntegrationManagementPage({ account }: { account: PlatformUser }
     return () => { active = false; };
   }, []);
   useEffect(() => {
+    if (!isOwner) return;
+    let active = true;
+    platformApi.ownerPaymentSandboxCredentials().then((state) => {
+      if (active) setPaymentState(state);
+    }).catch((error) => {
+      if (active) setPaymentError(requestError(error));
+    }).finally(() => {
+      if (active) setPaymentLoading(false);
+    });
+    return () => { active = false; };
+  }, [isOwner]);
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (dialogOpen && !dialog.open) dialog.showModal();
     if (!dialogOpen && dialog.open) dialog.close();
   }, [dialogOpen]);
+  useEffect(() => {
+    const dialog = paymentDialogRef.current;
+    if (!dialog) return;
+    if (paymentDialogOpen && !dialog.open) dialog.showModal();
+    if (!paymentDialogOpen && dialog.open) dialog.close();
+  }, [paymentDialogOpen]);
+
+  const submitPaymentSandbox = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPaymentError("");
+    setPaymentSuccess("");
+    const credentialValues: Record<string, string> = {};
+    for (const field of paymentFields) {
+      const name = field.name.trim();
+      if (!name || !field.value.trim()) continue;
+      if (Object.hasOwn(credentialValues, name)) {
+        setPaymentError("أسماء الحقول يجب أن تكون فريدة.");
+        return;
+      }
+      credentialValues[name] = field.value;
+    }
+    if (!Object.keys(credentialValues).length) {
+      setPaymentError("أدخل قيمة تجريبية واحدة على الأقل.");
+      return;
+    }
+    setPaymentSaving(true);
+    try {
+      const nextState = await platformApi.replaceOwnerPaymentSandboxCredentials({
+        provider_label: paymentProviderLabel.trim(),
+        credential_values: credentialValues,
+      });
+      setPaymentState(nextState);
+      setPaymentFields([{ name: "api_key", value: "" }]);
+      setPaymentProviderLabel("");
+      setPaymentDialogOpen(false);
+      setPaymentSuccess("حُفظت بيانات sandbox مشفّرة. لم يحدث اتصال بالمزود أو تحصيل أي مبلغ.");
+    } catch (error) {
+      setPaymentError(requestError(error));
+    } finally {
+      setPaymentSaving(false);
+    }
+  };
+
+  const clearPaymentSandbox = async () => {
+    if (!window.confirm("سيؤدي هذا إلى حذف بيانات sandbox المحفوظة. هل تريد المتابعة؟")) return;
+    setPaymentSaving(true);
+    setPaymentError("");
+    setPaymentSuccess("");
+    try {
+      const nextState = await platformApi.clearOwnerPaymentSandboxCredentials();
+      setPaymentState(nextState);
+      setPaymentSuccess("حُذفت بيانات sandbox المحفوظة.");
+    } catch (error) {
+      setPaymentError(requestError(error));
+    } finally {
+      setPaymentSaving(false);
+    }
+  };
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -132,6 +213,26 @@ export function IntegrationManagementPage({ account }: { account: PlatformUser }
       <article className="integration-summary-card"><span>سجلات متابعة داخلية</span><strong>{loading ? "—" : data?.total_activities ?? 0}</strong><small>لا تتضمن أرقام معاملات أو بيانات عملاء</small></article>
     </section>
 
+    {isOwner ? <section className="payment-sandbox-panel" aria-labelledby="payment-sandbox-title">
+      <header className="payment-sandbox-heading">
+        <div><span className="eyebrow">إعداد خاص بالمالك</span><h2 id="payment-sandbox-title">بيانات بوابة الدفع التجريبية</h2><p>حفظ مشفّر داخل قاعدة البيانات للتحضير فقط. لا يوجد اتصال بالمزود أو تحصيل مالي.</p></div>
+        <span className="payment-sandbox-mode">Sandbox فقط</span>
+      </header>
+      {paymentLoading ? <p className="payment-sandbox-status" role="status">جارٍ تحميل حالة الإعداد...</p> : null}
+      {paymentState ? <div className="payment-sandbox-state">
+        <div><span>الحالة</span><strong>{paymentState.configured ? "بيانات تجريبية محفوظة" : "لم تُحفظ بيانات بعد"}</strong></div>
+        <div><span>معرّف المزود</span><strong>{paymentState.provider_label || "غير محدد"}</strong></div>
+        <div><span>تشفير الخادم</span><strong className={paymentState.encryption_ready ? "is-ready" : "is-unavailable"}>{paymentState.encryption_ready ? "مهيأ" : "يحتاج مفتاحًا في إعدادات الخادم"}</strong></div>
+      </div> : null}
+      <p className="payment-sandbox-boundary">حتى بعد الحفظ، لا توجد مكالمات شبكة أو webhooks أو دفعات أو وضع live. بيانات الاعتماد لا تُعرض مرة أخرى بعد الحفظ.</p>
+      {paymentError ? <p className="integration-load-error" role="alert">{paymentError}</p> : null}
+      {paymentSuccess ? <p className="integration-success" role="status">{paymentSuccess}</p> : null}
+      <div className="payment-sandbox-actions">
+        <button type="button" className="button button-primary" disabled={paymentLoading || !paymentState?.encryption_ready} onClick={() => { setPaymentError(""); setPaymentDialogOpen(true); }}>إضافة أو استبدال بيانات sandbox</button>
+        {paymentState?.configured ? <button type="button" className="button button-outline" disabled={paymentSaving} onClick={() => void clearPaymentSandbox()}>حذف البيانات المحفوظة</button> : null}
+      </div>
+    </section> : null}
+
     {loadError ? <section className="integration-load-error" role="alert"><p>{loadError}</p><button type="button" className="button button-outline" onClick={() => void refresh()}>إعادة المحاولة</button></section> : null}
     {loading && !data ? <div className="integration-loading" role="status">جارٍ تحميل سجل المتابعة…</div> : null}
 
@@ -172,5 +273,21 @@ export function IntegrationManagementPage({ account }: { account: PlatformUser }
         <div className="integration-dialog-actions"><button type="submit" className="button button-primary" disabled={saving}>{saving ? "جارٍ التسجيل…" : "حفظ المتابعة"}</button><button type="button" className="button button-outline" disabled={saving} onClick={() => setDialogOpen(false)}>إلغاء</button></div>
       </form>
     </dialog>
+    {isOwner ? <dialog ref={paymentDialogRef} className="integration-activity-dialog payment-sandbox-dialog" aria-labelledby="payment-sandbox-dialog-title" onCancel={(event) => { event.preventDefault(); setPaymentDialogOpen(false); }} onClick={(event) => { if (event.target === event.currentTarget) setPaymentDialogOpen(false); }}>
+      <header><div><span className="eyebrow">تخزين تجريبي مشفّر</span><h2 id="payment-sandbox-dialog-title">إعداد بيانات المزود</h2></div><button type="button" className="integration-dialog-close" aria-label="إغلاق" onClick={() => setPaymentDialogOpen(false)}>×</button></header>
+      <p>أدخل اسمًا تعريفيًا وقيم sandbox التي زودك بها المزود. ستُرسل إلى الخادم عبر HTTPS وتُحفظ مشفّرة. لن تُستخدم للاتصال أو الدفع.</p>
+      <form onSubmit={submitPaymentSandbox}>
+        <label className="field"><span>اسم المزود أو بيئة sandbox</span><input value={paymentProviderLabel} onChange={(event) => setPaymentProviderLabel(event.target.value)} maxLength={64} autoComplete="off" required /></label>
+        <div className="payment-sandbox-fields-heading"><strong>قيم الاعتماد التجريبية</strong><button type="button" className="button button-outline" disabled={paymentSaving || paymentFields.length >= 12} onClick={() => setPaymentFields((current) => [...current, { name: "", value: "" }])}>إضافة حقل</button></div>
+        {paymentFields.map((field, index) => <div className="payment-sandbox-field-row" key={`sandbox-field-${index}`}>
+          <label className="field"><span>اسم الحقل</span><input value={field.name} onChange={(event) => setPaymentFields((current) => current.map((entry, row) => row === index ? { ...entry, name: event.target.value } : entry))} maxLength={64} autoComplete="off" placeholder="api_key" /></label>
+          <label className="field"><span>القيمة</span><input type="password" value={field.value} onChange={(event) => setPaymentFields((current) => current.map((entry, row) => row === index ? { ...entry, value: event.target.value } : entry))} maxLength={4096} autoComplete="new-password" /></label>
+          <button type="button" className="button button-outline payment-sandbox-remove" aria-label="حذف هذا الحقل" disabled={paymentSaving || paymentFields.length === 1} onClick={() => setPaymentFields((current) => current.filter((_, row) => row !== index))}>حذف</button>
+        </div>)}
+        <p className="payment-sandbox-replace-note">الاستبدال يحفظ الحقول الظاهرة فقط؛ أعد إدخال كل القيم التي تريد الاحتفاظ بها. لا يمكن استرجاع القيم السابقة من الواجهة.</p>
+        {paymentError ? <p className="form-error" role="alert">{paymentError}</p> : null}
+        <div className="integration-dialog-actions"><button type="submit" className="button button-primary" disabled={paymentSaving || !paymentState?.encryption_ready}>{paymentSaving ? "جارٍ الحفظ..." : "حفظ مشفّر"}</button><button type="button" className="button button-outline" disabled={paymentSaving} onClick={() => setPaymentDialogOpen(false)}>إلغاء</button></div>
+      </form>
+    </dialog> : null}
   </main>;
 }

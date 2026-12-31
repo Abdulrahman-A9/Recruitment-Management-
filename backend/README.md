@@ -33,13 +33,24 @@ python manage.py runserver
 - Rental requests may save a customer's `cash_at_office` or `electronic` payment-method preference. It is not a payment attempt or payment status; no amount is collected by the current request flow.
 - Staff request lists accept server-side `status`, `page`, and `q` filters (`q`: service name, exact request UUID, or numeric customer ID); customer detail reads remain scoped to the authenticated customer's own request.
 - `/api/v1/support/staff/*` — active-employee ticket list/create/detail/reply/status actions and colleague names. Ticket detail is limited to the requester, current assignee and owner; only the owner can reassign. Private attachment downloads re-check participant scope; removal clears stored contents and records an event.
-- `GET /api/v1/integrations/management` and `POST /api/v1/integrations/activities` — fixed manual-only coordination register for Musaned, Qiwa and Mudad. Owner or staff with `integrations.view_integrationactivity` can read; append additionally requires `integrations.add_integrationactivity`. Entries are fixed-category, idempotent and append-only. No provider calls, external references, free text, credentials, government transactions, contract creation, payroll upload or payment handling are performed.
+- `GET /api/v1/integrations/management` and `POST /api/v1/integrations/activities` — fixed manual-only coordination register for Musaned, Qiwa and Mudad. Owner or staff with `integrations.view_integrationactivity` can read; append additionally requires `integrations.add_integrationactivity`. Entries are fixed-category, idempotent and append-only. This register stores no credentials or business references and makes no provider calls.
+- `GET/PUT/DELETE /api/v1/integrations/owner/payment-sandbox-credentials` — active owner only. Stores a bounded provider label and complete set of sandbox credential values encrypted using the dedicated backend-only `PAYMENT_SANDBOX_CREDENTIAL_ENCRYPTION_KEY`. Responses expose metadata only and are `no-store`. There are no provider calls, webhooks, charges, payment records or live-mode support. Missing/invalid encryption key fails closed.
 - `/api/v1/docs` — generated OpenAPI documentation for implemented routes.
 - `/admin/` — Django administration for explicitly created superusers.
 
 Request endpoints store **requests for review**, not confirmed bookings, contracts, payments, worker assignments, handovers or returns. The public worker response is advisory because authoritative assignment/readiness records are not implemented.
 
 Internal employee tickets are not customer support cases and do not grant access to the customer, worker, contract or finance record mentioned in a ticket. `STAFF_TICKET_ATTACHMENTS_ENABLED` defaults to `false`; the approved development/demo mode permits only signature-checked PDF/PNG/JPEG uploads up to 5 MiB, stores bytes in PostgreSQL, excludes bytes from JSON, and serves them through private authenticated downloads. Use synthetic content only. There is no malware scanning, retention schedule or production-file policy; do not enable these uploads for real sensitive data until OPEN-07 is resolved.
+
+## Owner-only payment sandbox credential setup
+
+The setup page is available only to the active company owner. Before saving synthetic sandbox values, generate a Fernet key in a trusted local terminal with the backend virtual environment:
+
+```powershell
+.\.venv\Scripts\python.exe -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Add the generated value as `PAYMENT_SANDBOX_CREDENTIAL_ENCRYPTION_KEY` to the private environment settings of the **Render backend service only**. Never place it in Vercel settings, source control, a ticket, or a shared document. Keep a protected recovery copy: losing the key makes existing ciphertext unreadable, so the owner must clear the stored sandbox values and enter them again with a new key. Until the key is configured and valid, the page disables writes and the API returns a fail-closed error. This setting does not call a provider or create a payment; use synthetic sandbox values only.
 
 ## First owner account
 
@@ -62,3 +73,5 @@ For the Vercel `prototype/` project, set `NEXT_PUBLIC_BACKEND_ENABLED=true` and 
 As of 2026-12-28, the API is deployed as a Render Free web service at `https://recruitment-management-y8d7.onrender.com`. It uses the existing Neon Free project `recruitment-management-dev`, branch `backend-development`, database `neondb`, and the restricted `recruitment_app` runtime role. The API live/readiness checks and service catalog endpoint returned HTTP 200. The branch is development-only and contains synthetic data; it is not approved for customer or worker personal data.
 
 The Render service is in Oregon while Neon is in Frankfurt. This cross-region setup works, but adds latency and uses the Neon project's included network-transfer quota. Render and Neon are currently on Free plans; quotas apply and free services may suspend or become unavailable when limits are reached. No additional paid Render or Neon resources were created for the staff-ticket slice. Vercel is connected through its same-origin `/backend-api/` rewrite; health, readiness, catalog and a synthetic owner login smoke test have previously passed. Verify staff-ticket routes and the portal after their migration and deployment before claiming this slice is live.
+
+**Current deployment status (2026-12-31):** Render reports this development API service as suspended by billing. Prior HTTP-200 observations above are historical and do not establish current availability. The `PAYMENT_SANDBOX_CREDENTIAL_ENCRYPTION_KEY` name is saved in the Render service environment without triggering a deployment; it becomes active only after a later backend deploy. Do not resume or upgrade the service without confirming that the action will not incur charges.

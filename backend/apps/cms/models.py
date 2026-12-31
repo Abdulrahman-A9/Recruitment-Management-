@@ -112,3 +112,40 @@ class WebsiteAdvertisement(models.Model):
 
     def __str__(self) -> str:
         return self.title or f"Website advertisement {self.pk}"
+
+
+class WebsiteInformation(models.Model):
+    """Owner-authored public company information and policy text."""
+
+    singleton_key = models.CharField(primary_key=True, max_length=16, default="company", editable=False)
+    about_title = models.CharField(max_length=120, default="عن الشركة")
+    about_body = models.TextField(blank=True)
+    about_published = models.BooleanField(default=False, db_index=True)
+    contact_phone = models.CharField(max_length=40, blank=True)
+    contact_email = models.EmailField(max_length=254, blank=True)
+    contact_address = models.CharField(max_length=250, blank=True)
+    contact_hours = models.CharField(max_length=250, blank=True)
+    contact_published = models.BooleanField(default=False, db_index=True)
+    faq_entries = models.JSONField(default=list, blank=True)
+    faq_published = models.BooleanField(default=False, db_index=True)
+    terms_body = models.TextField(blank=True)
+    terms_published = models.BooleanField(default=False, db_index=True)
+    privacy_body = models.TextField(blank=True)
+    privacy_published = models.BooleanField(default=False, db_index=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="website_information_changes",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "cms_website_information"
+        constraints = [
+            models.CheckConstraint(condition=Q(singleton_key="company"), name="cms_info_is_company_singleton"),
+        ]
+
+    def __str__(self) -> str:
+        return self.about_title

@@ -14,6 +14,7 @@ env = environ.Env(
     CORS_ALLOWED_ORIGINS=(list, []),
     CSRF_TRUSTED_ORIGINS=(list, []),
     STAFF_TICKET_ATTACHMENTS_ENABLED=(bool, False),
+    PAYMENT_SANDBOX_CREDENTIAL_ENCRYPTION_KEY=(str, ""),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -133,7 +134,9 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "anon": "120/minute",
         "auth": "10/minute",
+        "maintenance_status": "600/minute",
         "integration_activity": "30/hour",
+        "payment_sandbox_credentials": "10/hour",
     },
 }
 
@@ -157,6 +160,7 @@ SPECTACULAR_SETTINGS = {
 STAFF_TICKET_ATTACHMENTS_ENABLED = env("STAFF_TICKET_ATTACHMENTS_ENABLED")
 STAFF_TICKET_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024
 STAFF_TICKET_ATTACHMENT_ALLOWED_TYPES = ("application/pdf", "image/png", "image/jpeg")
+PAYMENT_SANDBOX_CREDENTIAL_ENCRYPTION_KEY = env("PAYMENT_SANDBOX_CREDENTIAL_ENCRYPTION_KEY")
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"

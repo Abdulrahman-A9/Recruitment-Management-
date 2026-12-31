@@ -32,7 +32,7 @@ The seven documents have been reconciled with this decision. The long-term mobil
 | Document | Governing responsibility |
 |---|---|
 | `00-PROJECT-OVERVIEW.md` | Product vision, independent-sale model and original scope |
-| `01-PRODUCT-REQUIREMENTS.md` | FR-01–70, NFR-01–12, AC-01–29, OPEN-01–10 |
+| `01-PRODUCT-REQUIREMENTS.md` | FR-01–76, NFR-01–12, AC-01–38, OPEN-01–10 |
 | `02-DOMAIN-MODELING.md` | Domain terminology, ownership, lifecycles and INV-01–09 |
 | `03-SYSTEM-ARCHITECTURE.md` | Module boundaries, allowed dependencies and architecture decisions |
 | `04-DATABASE-AND-API.md` | Logical schema, persistence guards, transactions, locking and API contracts |
@@ -115,9 +115,9 @@ There are **eleven active phases**. Mobile development is not an active phase. N
 
 **Deliverables:**
 - Create or record approved contract snapshots, official references, amendments and protected documents. Preserve historical terms when source profiles or prices change.
-- Implement authorized actual handover, actual assignment activation, worker movement history, return claims, six-digit customer-held verification challenges, staff rejection and explicit receipt confirmation, independent readiness clearance and overdue-return tracking.
+- Implement authorized actual handover, actual assignment activation, worker movement history, a customer-presented six-digit delivery-receipt code matched by the employee, separate return claims and return verification challenges, staff rejection and explicit actual-return receipt confirmation, independent readiness clearance and overdue-return tracking.
 - Link return/handovers to their relevant customer, employee, worker, request and contract; preserve evidence and provide authorized dispute review/correction paths.
-- Ensure the staff workflow validates actual receipt in addition to the code, with bounded attempts, expiry, single use and controlled reissue. The customer cannot release custody from the website.
+- Use the approved delivery-code limits exactly: six digits, 10-minute expiry, 5 failed attempts, 60-second cooldown before reissue and at most 3 reissues. Keep return-code policy separate and unresolved. Both workflows need binding, single-use challenges, controlled reissue and concurrency protection before activation. A customer code cannot release custody.
 - Integrate operations-center handover/return tasks and relevant notifications. No live contract approval or service handover without required verified official/financial prerequisites.
 
 **Traceability:** FR-20–35, FR-46–47, FR-58; AC-05–12, AC-14, AC-20; INV-01–09.
@@ -128,13 +128,13 @@ There are **eleven active phases**. Mobile development is not an active phase. N
 
 **Dependencies:** Phase 04/05 data and contract interfaces; OPEN-04 and OPEN-08 approval for collection routes, pricing, taxes/invoicing, refunds and official procedures; company/provider sandbox access as applicable.
 
-**Deliverables:** operational financial obligations, price snapshots, payment attempts, verified provider callbacks, refunds, official payment references, recorded expenses and finance staff screens. Integrate guarded financial prerequisites into allocation and contract/handover workflows. Keep payment, contractual approval and actual service states independent.
+**Deliverables:** operational financial obligations, price snapshots, payment attempts, verified provider callbacks, refunds, official payment references, recorded expenses and finance staff screens. Include the bounded owner-only sandbox setup: store a provider label and encrypted credential values using a dedicated backend key, return no secrets, and make no provider calls or charges. Integrate guarded financial prerequisites into allocation and contract/handover workflows only after required policy approval. Keep payment, contractual approval and actual service states independent.
 
-Use approved provider adapters and sandbox/fakes during development. Verify provider event authenticity, expected amount/currency/reference, deduplication, idempotency and reconciliation. Do not hold database locks during external calls or collect twice when an official channel is required. Do not store card data or developer merchant credentials.
+Use approved provider adapters and sandbox/fakes during development. The owner-only credential store is configuration storage only; credentials are not consumed by an adapter until provider, contract, route and regulatory approvals are in place. Verify provider event authenticity, expected amount/currency/reference, deduplication, idempotency and reconciliation. Do not hold database locks during external calls or collect twice when an official channel is required. Do not store card data or production merchant credentials.
 
 **Traceability:** FR-36–43; AC-12–14, AC-19–20; INV-01, INV-08–09; NFR-03, NFR-05–06, NFR-12.
 
-**Acceptance gate:** a browser redirect cannot settle payment; duplicate/late events and mismatches do not cause duplicate financial effects; ambiguous refund/payment outcomes are reconciled; unauthorized refunds fail; unapproved direct collection is blocked. Real sandbox tests and company approval are mandatory before enabling a live direct-payment integration. Verify integrated rental and recruitment prerequisites without simulating regulatory approval.
+**Acceptance gate:** the owner-only sandbox credential state is separately tested for deny-by-default access, encryption at rest, no secret readback/logging, key-missing fail-closed behavior, safe replacement/clear, no-store responses and audit without values. The route performs no network I/O or payment operation. A browser redirect cannot settle payment; duplicate/late events and mismatches do not cause duplicate financial effects; ambiguous refund/payment outcomes are reconciled; unauthorized refunds fail; unapproved direct collection is blocked. Real provider tests require company/provider approval. Verify prerequisites without simulating regulatory approval.
 
 ### Phase 07 — Customer Website
 
@@ -171,7 +171,7 @@ Use approved provider adapters and sandbox/fakes during development. Verify prov
 **Dependencies:** Phases 01–09 implemented to their applicable gates; affected operational and regulatory decisions resolved before release validation. This phase consolidates tests already run throughout implementation.
 
 **Deliverables:**
-- Full requirements/invariants traceability and regression suite: all applicable FR-01–70, NFR-01–12, AC-01–29 and INV-01–09. Explicitly record native mobile verification as deferred, not passed.
+- Full requirements/invariants traceability and regression suite: all applicable FR-01–76, NFR-01–12, AC-01–38 and INV-01–09. Explicitly record native mobile verification as deferred, not passed.
 - Independent architecture review of allowed dependencies, module ownership, migration compatibility, duplicated rules and alternate mutation paths.
 - Security/privacy verification: protected files, object/field permissions, input validation, abuse controls, administrative access, secret leakage, callback validation and dependency findings.
 - Real PostgreSQL concurrency and failure testing; browser-based customer/staff UAT in staging; synthetic representative performance tests and query analysis. Agree measurable latency, error rate, workload, resource and recovery targets under OPEN-09 before judging results; do not invent numerical targets or load-test production without authorization.
@@ -200,11 +200,11 @@ The OPEN identifiers in document 01 remain authoritative. Close each affected de
 
 | Decision | Required gate |
 |---|---|
-| OPEN-01 — Physical handover/return method | Phases 04–05: operational workflow and acceptance |
+| OPEN-01 — Physical handover/return method | Phases 04–05: delivery channel, authorized representatives and any required physical evidence beyond the approved customer-presented code and its limits |
 | OPEN-02 — Service/duration/pricing/readiness policies | Phases 03–06: eligibility, scheduling, extensions and financial rules |
 | OPEN-03 — Recruitment milestones | Phase 04: final recruitment lifecycle |
 | OPEN-04 — Official procedures and payment routes | Phases 04–06: contract/payment/activation; mandatory before production |
-| OPEN-05 — Holds, capacity and code policy | Initial no-new-commitment rule is approved; phases 04–05 must finalize only the remaining hold/capacity/code and exception-resolution details |
+| OPEN-05 — Holds, capacity and code policy | Initial no-new-commitment rule and delivery-code policy (10-minute expiry, 5 failed attempts, 60-second cooldown, 3 reissues maximum) are approved. Phases 04–05 must resolve remaining hold/capacity and return-code policy plus exception resolution |
 | OPEN-06 — Excel mapping and data migration | Phase 03 import and Phase 11 reconciliation |
 | OPEN-07 — Authentication, permissions, private fields, retention | Phases 02–05 and all protected workflows |
 | OPEN-08 — Finance, taxes, invoicing, refunds and metrics | Phases 04–06, 08: applicable commercial/reporting rules |
@@ -276,6 +276,7 @@ The detailed expected outcomes are defined by document 01 §7 and documents 02�
 | AC-27 | 08 | Role-scoped dashboard navigation/search and responsive Riyadh-local header verified in a browser |
 | AC-31–32 | 08, 10 | Participant-only ticket/file access, owner-only actions, idempotent retry, file limits/removal and real PostgreSQL stale/concurrent status outcomes |
 | AC-33–34 | 02, 08, 10 | Owner/delegated view and append permissions, customer/unassigned denial, fixed manual/unverified provider state, strict field allowlist, append-only behavior, idempotent retries and PostgreSQL race outcome |
+| AC-37–38 | 05, 06, 10 | Approved delivery OTP limits, no false handover on invalid/replayed code, owner-only encrypted sandbox credential store, no-store/no-secret leakage, fail-closed key handling and no external payment side effect |
 
 All nine invariants must pass the relevant tests. In particular, no elapsed timer, claim, rejected claim, code alone, admin edit, import, or payment event can release physical custody or make a worker available in contradiction to the authoritative return/readiness/commitment facts. The document 04 lock order and local transaction boundaries apply to every competing writer. Run concurrency tests with real PostgreSQL, not SQLite. Enforce both planned-overlap and open-actual-assignment protections; neither substitutes for the other.
 
@@ -310,6 +311,7 @@ All seven planning documents have defined roles, and root `AGENTS.md` governs co
 2. Owner/staff route and API separation, responsive dashboard shell, independent palettes, owner reporting, permission-scoped staff reporting and record-first management screens are implemented as narrow slices.
 3. The latest owner-authorized increment adds current website-channel advertisements with bounded content, publication/scheduling filters, Arabic ad permissions, an owner/content-staff management page, a public homepage carousel and synthetic development showcase records. It retains web-only publication, no media upload or mobile publication, and no contracts, payment or allocation facts. See `IMPLEMENTATION-STATUS.md` for exact migrations and checks.
 4. The current staff-ticket increment adds only a staff-to-staff conversation and synthetic-only demo attachments. It does not implement customer support, private worker identity/document workflows, company finance, real payment, contracts, handover, physical return, readiness, external notifications or resolved legal/government processes. Production file handling, release and real customer/worker data remain gated.
+5. The approved delivery-receipt code limits are recorded for Phase 05, but the actual handover and assignment lifecycle is still unimplemented and gated by OPEN-01/04/05/07. The owner-only encrypted sandbox credential setup is a configuration-only increment; its server key must be configured separately before writes are available. It does not enable a provider, external calls or a payment workflow.
 
 This document records the approved current web-only scope and release sequence plus a proposed implementation plan. It is not completed implementation, tests, repository setup, production deployment, regulatory approval or client acceptance. No calendar timetable, fixed duration, or mobile development phase is included.
 

@@ -5,6 +5,7 @@ from django.views.decorators.cache import never_cache
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -60,10 +61,15 @@ def _change_data(change: MaintenanceChange):
     }
 
 
+class PublicMaintenanceStatusThrottle(AnonRateThrottle):
+    scope = "maintenance_status"
+
+
 @method_decorator(never_cache, name="dispatch")
 class PublicMaintenanceStatusView(APIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
+    throttle_classes = (PublicMaintenanceStatusThrottle,)
 
     @extend_schema(responses={200: MaintenanceStateSerializer}, operation_id="systems_public_maintenance_status")
     def get(self, request):
@@ -72,6 +78,13 @@ class PublicMaintenanceStatusView(APIView):
             return _no_store(
                 Response(
                     {"code": "system_state_unavailable", "detail": "The service is temporarily unavailable."},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            )
+        if snapshot.mode not in MaintenanceControl.Mode.values or snapshot.revision < 1:
+            return _no_store(
+                Response(
+                    {"code": "system_state_invalid", "detail": "The service is temporarily unavailable."},
                     status=status.HTTP_503_SERVICE_UNAVAILABLE,
                 )
             )

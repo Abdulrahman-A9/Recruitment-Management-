@@ -43,7 +43,7 @@ This roadmap groups the eleven detailed phases in document 06 into seven practic
 
 ### Phase 2 — Identity and workforce foundations
 
-**Work:** Implement approved authentication and permissions, customer/staff records, workforce profiles, protected documents, readiness/restriction facts and a safe Excel import path. Reconcile the real import format and outstanding assignments before any production import.
+**Work:** Implement approved authentication and permissions, customer/staff records, workforce profiles and public filters (nationality, occupation, public skills and experience), protected documents, readiness/restriction facts and a safe Excel import path. Reconcile the real import format and outstanding assignments before any production import.
 
 **Depends on:** Phase 1; OPEN-06 and OPEN-07 decisions for affected data and access.
 
@@ -67,13 +67,13 @@ This roadmap groups the eleven detailed phases in document 06 into seven practic
 
 **Depends on:** Phase 3; OPEN-01, OPEN-04, remaining OPEN-05 and relevant OPEN-07 decisions. Do not activate procedures whose physical, contractual or official basis is unresolved.
 
-**Complete and verify:** Expiry, claim, rejection or code alone never releases custody; only authorized verification of physical receipt closes the prior assignment, and readiness remains a separate gate. Duplicate/replayed attempts create one effective receipt; races and injected transaction failures preserve consistent facts. Existing confirmed future reservations remain recorded and risk-flagged when an earlier assignment is overdue, with conflicting physical handover blocked. Unauthorized edits/imports cannot bypass these controls.
+**Complete and verify:** Expiry, claim, rejection or a code alone never releases custody; only authorized verification of actual receipt closes the prior assignment, and readiness remains a separate gate. The delivery-receipt code uses the approved six-digit, 10-minute, 5-failure, 60-second cooldown and 3-reissue maximum; reissue/verification races produce one effective receipt. Return-code limits remain open. Existing confirmed future reservations stay recorded and risk-flagged when an earlier assignment is overdue, and conflicting handover is blocked.
 
 **Traceability:** AC-05–12, AC-14, AC-20, AC-22–23; INV-01–09.
 
 ### Phase 5 — Finance and approved integrations
 
-**Work:** Implement obligations, price snapshots, verified payment events, refunds, expenses and finance views. Add only the notification channels and external adapters that have been approved; keep provider effects idempotent and reconcilable.
+**Work:** Implement obligations, price snapshots, verified payment events, refunds, expenses and finance views. Include the owner-only encrypted sandbox credential setup; keep it configuration-only, with no provider calls, webhooks, charges or payment facts. Add only approved notification channels and external adapters; make provider effects idempotent and reconcilable.
 
 **Depends on:** Phases 3–4; OPEN-04/08 approvals for contracts, collection, taxes, invoices, refunds and official procedures; OPEN-10 decisions for notification channels/providers.
 
@@ -81,11 +81,11 @@ This roadmap groups the eleven detailed phases in document 06 into seven practic
 
 **Traceability:** AC-12–14, AC-19–20; INV-01, INV-08–09; NFR-05–06, NFR-12.
 
-The currently authorized integration-management slice is internal coordination only: the owner and explicitly delegated employees may view and append fixed-category technical-access follow-up for Musaned, Qiwa and Mudad. It does not satisfy the future adapter work above, and no direct or automated provider workflow can be enabled until OPEN-04/08 is resolved with official access and approval.
+The currently authorized integration-management slice is internal coordination only: the owner and explicitly delegated employees may view and append fixed-category technical-access follow-up for Musaned, Qiwa and Mudad. A separate owner-only setup stores sandbox credentials encrypted at rest and returns metadata only; no provider workflow is enabled. Neither slice establishes official access or business approval. Any direct or automated provider action remains gated by OPEN-04/08.
 
 ### Phase 6 — Customer and management web experiences
 
-**Work:** Complete the Arabic-first responsive RTL customer website and staff/owner portal: discovery, recruitment and rental journeys, order history, operations, workforce, support, reports, approved settings and bounded CMS/branding. Include the owner/delegated staff manual-only integration-follow-up page, with separate read and append permissions and no provider calls or transaction references. Deliver web flows progressively with the owning API capabilities. Do not build the mobile application.
+**Work:** Complete the Arabic-first responsive RTL customer website and staff/owner portal: discovery, recruitment and rental journeys, order history, operations, workforce, support, reports, approved settings and bounded CMS/branding. Include the owner-only sandbox payment configuration surface without exposing it to employees or customers. Publish owner-reviewed about, contact, FAQ, terms and privacy content only; legal text and real-data policy remain owner decisions. Include the manual-only integration follow-up page with separate read and append permissions. Deliver web flows with owning APIs; do not build mobile.
 
 **Depends on:** Relevant APIs from Phases 2–5, approved public data and policies, and OPEN-07/08 decisions for protected and financial views. CMS release behavior depends on the approved website requirements.
 
@@ -99,7 +99,7 @@ The currently authorized integration-management slice is internal coordination o
 
 **Depends on:** Phases 1–6; all release-blocking OPEN decisions resolved or affected routes disabled; OPEN-09 targets and compliant hosting/data handling confirmed; explicit production-release authorization.
 
-**Complete and verify:** AC-01–24 and all applicable INV-01–09 pass with reproducible evidence; there are no unresolved release-blocking security, integrity, privacy or compliance defects. A clean company-owned deployment uses fresh credentials and no prior-customer data; backup restoration and rollback are demonstrated; authorized company representatives accept UAT and operating ownership. Record release contents, limitations, commands, results and responsibility handover.
+**Complete and verify:** AC-01–38 and all applicable INV-01–09 pass with reproducible evidence; there are no unresolved release-blocking security, integrity, privacy or compliance defects. A clean company-owned deployment uses fresh credentials and no prior-customer data; backup restoration and rollback are demonstrated; authorized company representatives accept UAT and operating ownership. Record release contents, limitations, commands, results and responsibility handover.
 
 **Traceability:** All applicable acceptance criteria, invariants and NFR-01–12; especially AC-21 and NFR-09–12.
 
@@ -111,10 +111,10 @@ The product is complete when every agreed web, staff and owner capability is del
 
 | Decision | Remaining uncertainty or approval |
 |---|---|
-| OPEN-01 | Company pickup/location versus delivery, location count/operations, authorized recipients and evidence. |
+| OPEN-01 | Company pickup/location, delivery or both, locations, authorized recipients and physical evidence. Delivery-code limits are approved; channel and authorized representatives remain open. |
 | OPEN-02–03 | Permitted services, durations, readiness/rest/pricing/change policies; actual recruitment stages and records. |
 | OPEN-04 | Lawful contracting, identity, official references and payment routes/access. |
-| OPEN-05 | Approved no-new-commitment rule stands; holds, detailed capacity, verification-code expiry/attempts/reissue and exception resolution remain open. |
+| OPEN-05 | Approved no-new-commitment rule and delivery-code limits stand. Return-code policy, holds, detailed capacity and exception resolution remain open. |
 | OPEN-06–07 | Actual Excel format, matching/update/migration policy; authentication, roles, private fields and retention. |
 | OPEN-08–09 | Financial definitions, tax/invoice/refund rules; hosting/region, workload, performance, recovery targets and operating ownership. |
 | OPEN-10 | Web-first release is resolved; notification channels/providers remain open. Mobile needs separate scope approval. |
@@ -123,7 +123,7 @@ The main technical risk is implementing a design that is still proposed: host co
 
 The clarified return rule is synchronized in `AGENTS.md` and PRD FR-21: the verified-return prerequisite applies to previously assigned workers, while all workers must pass ordinary service, readiness, period-availability and conflict checks. Never-assigned workers do not need a nonexistent return record.
 
-Phase 01 implementation is explicitly authorized and in progress, but its completion gate has not passed. This roadmap does not authorize production deployment, real customer data, live payment or later phases.
+Phase 01 implementation is explicitly authorized
 
 
 ## Roadmap update: Systems page and customer account entry (2026-12-30)

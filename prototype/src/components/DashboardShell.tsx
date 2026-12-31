@@ -66,6 +66,7 @@ function navigationFor(account: PlatformUser, base: string, maintenanceMode: "of
   if (account.role === "owner") {
     all.push({ href: `${base}/team`, title: "حسابات الموظفين", icon: "team" });
     all.push({ href: `${base}/branding`, title: "هوية لوحة التحكم", icon: "branding" });
+    all.push({ href: `${base}/content`, title: "معلومات الموقع والسياسات", icon: "branding" });
     return all;
   }
   return all.filter((item) => !item.permission || account.permissions.includes(item.permission));
@@ -145,7 +146,7 @@ export function DashboardShell({ account, path, onLogout, maintenanceMode, child
     <div className="dashboard-shell" style={style} dir="rtl">
       <header className="dashboard-header">
         <button className="dashboard-menu-button" type="button" aria-label={menuOpen ? "إغلاق القائمة" : "فتح القائمة"} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><Icon name={menuOpen ? "close" : "menu"}/></button>
-        <Link className="dashboard-header-brand" href={base} aria-label={branding.company_name}>
+        <Link className="dashboard-header-brand" href={maintenanceMode === "full" && account.role === "owner" ? "/manager/systems" : base} aria-label={branding.company_name}>
           <span className="dashboard-brand-mark">{branding.brand_mark}</span>
           <span className="dashboard-brand-copy"><strong>{branding.company_name}</strong><small>{account.role === "owner" ? "بوابة الإدارة" : "مساحة الموظفين"}</small></span>
         </Link>

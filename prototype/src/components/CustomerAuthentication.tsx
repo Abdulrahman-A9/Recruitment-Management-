@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PlatformApiError, platformApi } from "@/lib/platform-api";
-import type { CustomerProfile, MaintenanceMode, PlatformUser } from "@/lib/platform-api";
+import type { CustomerProfile, MaintenanceMode, PlatformUser, WebsiteBranding } from "@/lib/platform-api";
 
 function safeReturnTarget(fallback: string) {
   if (typeof window === "undefined") return fallback;
@@ -26,7 +26,7 @@ function messageFor(error: unknown) {
   return "تعذر إكمال الطلب الآن. تحققي من الاتصال ثم حاولي مرة أخرى.";
 }
 
-function AuthLayout({ mode, children }: { mode: "login" | "register"; children: React.ReactNode }) {
+function AuthLayout({ mode, branding, children }: { mode: "login" | "register"; branding: WebsiteBranding; children: React.ReactNode }) {
   const registering = mode === "register";
   return <main className="page-container page-content customer-auth-page" dir="rtl">
     <section className="customer-auth-layout">
@@ -40,7 +40,7 @@ function AuthLayout({ mode, children }: { mode: "login" | "register"; children: 
         <div className="customer-auth-privacy"><span aria-hidden="true">✓</span><p>بيانات الحساب محمية، ولا تظهر طلباتك إلا بعد تسجيل الدخول إلى حسابك.</p></div>
       </div>
       <aside className="customer-auth-story" aria-label="عن حساب العميل">
-        <div className="customer-auth-story-mark" aria-hidden="true"><span>AN</span><i /><i /></div>
+        <div className="customer-auth-story-mark" aria-hidden="true"><span>{branding.brand_mark}</span><i /><i /></div>
         <div className="customer-auth-story-copy"><span className="customer-auth-story-label">خدمات الاستقدام والتأجير</span><h2>كل تفاصيل طلبك، في حساب واحد.</h2><p>تابعي ما أرسلته للشركة، واطلعي على التحديثات التي تنشرها لك.</p>
           <ol><li><span>01</span><strong>استعراض الخدمات</strong></li><li><span>02</span><strong>إرسال الطلب</strong></li><li><span>03</span><strong>متابعة المستجدات</strong></li></ol>
         </div>
@@ -60,9 +60,10 @@ function PasswordField({ value, onChange, autoComplete, minLength }: {
   return <label className="field customer-auth-field"><span>كلمة المرور</span><span className="customer-auth-password-control"><input type={visible ? "text" : "password"} autoComplete={autoComplete} minLength={minLength} maxLength={128} value={value} onChange={(event) => onChange(event.target.value)} required/><button type="button" aria-label={visible ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"} aria-pressed={visible} onClick={() => setVisible((current) => !current)}>{visible ? "إخفاء" : "إظهار"}</button></span>{minLength ? <small>استخدمي كلمة مرور لا تقل عن {minLength} أحرف.</small> : null}</label>;
 }
 
-export function CustomerAuthentication({ mode, maintenanceMode = "off", onSignedIn, onRegistered }: {
+export function CustomerAuthentication({ mode, maintenanceMode = "off", branding, onSignedIn, onRegistered }: {
   mode: "login" | "register";
   maintenanceMode?: MaintenanceMode;
+  branding: WebsiteBranding;
   onSignedIn: (user: PlatformUser) => void;
   onRegistered: (profile: CustomerProfile) => void;
 }) {
@@ -99,7 +100,7 @@ export function CustomerAuthentication({ mode, maintenanceMode = "off", onSigned
   const loginTarget = `/login?next=${encodeURIComponent(nextTarget)}`;
   const registerTarget = `/register?next=${encodeURIComponent(nextTarget)}`;
 
-  return <AuthLayout mode={mode}>
+  return <AuthLayout mode={mode} branding={branding}>
     <form className="customer-auth-form" onSubmit={submit} aria-busy={busy}>
       {mode === "register" ? <label className="field customer-auth-field"><span>الاسم الكامل</span><input autoComplete="name" maxLength={150} value={fullName} onChange={(event) => setFullName(event.target.value)} required/></label> : null}
       {mode === "register" ? <label className="field customer-auth-field"><span>رقم الجوال</span><input type="tel" autoComplete="tel" maxLength={32} dir="ltr" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} required/></label> : null}
