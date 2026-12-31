@@ -193,3 +193,39 @@ The latest whole-suite run does not test delivery codes or allocation/return/rea
 - Vercel's commit check reports `success`, and `https://recruitment-management-six.vercel.app/` returned HTTP 200 after the push. This verifies the public web deployment response, not authenticated application flows or backend reachability.
 - Render still reports service `Recruitment-Management-` suspended by billing. Its latest deployment remains on the previous commit `a4b5cf1a4b1b2887bc97ecb6a02da5f702084b4e`; no deploy of `a1c83f14debec8699ed6f3a21640b0c92a176aaf` occurred. The backend key environment value was saved with deployment disabled and is not active in a running service. No resume, plan change or paid resource creation was attempted.
 - The public web build is therefore deployed independently of the current backend state. Customer operations that need the backend cannot be claimed live until the service is available and the new backend commit is deployed and smoke-tested.
+
+## Owner, employee and customer workflow audit (2027-01-01)
+
+This later read-only check supersedes the earlier Render suspension note: the backend is currently not suspended, and commit `26f5f7e07a5179dd5bf99d4b37d8ee8758404892` is reported live. This does not establish that every deployed API operation is healthy.
+
+This audit adds an authorized-staff customer registry with name/email/phone search and exact `#ID` lookup, role-scoped dashboard links, request deep links, and request details that separate customer preferences from payment and worker preferences from assignment or availability. Customer login now preserves the role confirmed by the login response and accepts only a customer profile from the follow-up profile endpoint, preventing a stale staff-shaped account response from replacing a successful customer login. Staff can start an existing-customer request only when the corresponding backend add permission is present. Customer records remain read-only in this slice. No contract, payment, assignment, handover, return, or readiness lifecycle was added. No migration was introduced.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Frontend `npm.cmd run typecheck`, `npm.cmd run lint`, and `npm.cmd run test:invariants` | PASS on the audited source tree. |
+| Frontend production build with `NEXT_PUBLIC_BACKEND_ENABLED=true` and the supplied `BACKEND_API_ORIGIN` | PASS. |
+| Frontend production build with backend mode disabled | PASS. |
+| Backend `manage.py test apps.identity apps.customers apps.workforce` on in-memory SQLite | PASS — 19 tests, including customer authentication/account reads, staff permission denial, exact `#ID` search, worker directory filtering and public worker detail. SQLite did not exercise PostgreSQL races. |
+| Local Playwright with intercepted synthetic API responses | PASS — owner and employee dashboard/customer navigation, customer exact-ID search, existing-customer request entry, request deep link, and 375 px mobile overflow check. A login simulation returned a customer login response followed by a conflicting staff account response; the customer still opened the booking journey. The login path now makes no follow-up `/identity/me` request, removing one request from that flow. No page exceptions. The booking session check used a synthetic customer profile; the owner's reported authenticated session was not available. |
+| Public Render health and readiness | PASS — both returned HTTP 200; readiness reported the database ready. |
+| Public Render catalog services | PASS — HTTP 200. |
+| Public Render worker directory and period-scoped workers | FAIL — both returned HTTP 500 (generic 145-byte Django error page); no worker list could be verified in the deployed service. |
+| Read-only Neon schema check | The Render-used `backend-development` branch has 12 published worker profiles, but `workforce_workerprofile.occupation` is absent and `workforce.0002_workerprofile_occupation` is not recorded in `django_migrations`. The migration already exists in source and adds only this blankable text field; this schema mismatch explains the worker endpoint failure. |
+| Public response timing sample (curl, three requests per endpoint) | Render: live health 17.75 s cold, then 0.59/0.52 s; services 3.62/2.52/2.49 s; worker directory 2.00/2.61/2.01 s with HTTP 500. Vercel proxy: health 1.56/1.19/0.50 s; services 2.67/2.02/2.02 s; worker directory 2.26/1.97/2.08 s with HTTP 500. These are current observations, not before/after evidence or a speedup claim. |
+
+The local tree does not contain Git metadata, so no commit or publication was made. The existing additive workforce migration was not applied during this audit, and no Render deployment was triggered. Apply the migration to the confirmed development branch and repeat the public worker endpoint smoke test before claiming worker discovery is operational. The requested real-account reproduction of the customer's “use a customer account” message remains unverified because no customer credentials/session were provided; the synthetic browser check accepts a customer profile and blocks staff as intended. No phase or production-readiness gate is marked complete.
+## Worker discovery schema mismatch resolution (2027-01-01)
+
+The existing `workforce.0002_workerprofile_occupation` migration was applied transactionally to the Neon `backend-development` branch after verifying the column and migration record were absent. It adds the public occupation field only; the migration is now recorded by Django. Post-migration verification found 12 worker profiles and zero null occupation values. No production database was modified.
+
+| Check | Result |
+|---|---|
+| Render public worker directory | PASS — HTTP 200; 12 published profiles returned. |
+| Vercel worker-directory proxy | PASS — HTTP 200; 12 published profiles returned. |
+| Service- and future-interval-scoped worker query through Render | PASS — HTTP 200; 12 profiles returned and `advisory_only` is true. |
+| Same scoped worker query through Vercel | PASS — HTTP 200; 12 profiles returned and `advisory_only` is true. |
+| Migration record and schema | PASS — `workforce_workerprofile.occupation` exists and `workforce.0002_workerprofile_occupation` is recorded on the development branch. |
+
+These smoke checks use published synthetic development profiles. They do not establish real worker availability, readiness, assignment, customer authentication, or a confirmed booking. The request and payment boundaries remain unchanged.

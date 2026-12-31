@@ -20,11 +20,17 @@ class StaffCustomerListView(APIView):
     permission_classes = (HasDjangoPermission,)
     required_permission = "customers.view_customerprofile"
 
-    @extend_schema(responses=StaffCustomerSerializer(many=True), operation_id="staff_customers_list")
+    @extend_schema(
+        description="Lists customer profiles for authorized staff. Search names, email, and phone with text; use #<id> for an exact profile lookup.",
+        responses=StaffCustomerSerializer(many=True),
+        operation_id="staff_customers_list",
+    )
     def get(self, request):
         records = CustomerProfile.objects.select_related("user").order_by("full_name", "id")
         search = request.query_params.get("q", "").strip()[:100]
-        if search:
+        if search.startswith("#") and search[1:].isdecimal():
+            records = records.filter(pk=int(search[1:]))
+        elif search:
             records = records.filter(
                 Q(full_name__icontains=search)
                 | Q(user__email__icontains=search)

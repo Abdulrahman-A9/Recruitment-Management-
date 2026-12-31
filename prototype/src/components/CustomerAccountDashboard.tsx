@@ -44,14 +44,12 @@ export function CustomerAccountDashboard({ account, onLogout }: { account: Accou
 
   useEffect(() => {
     let active = true;
-    Promise.all([platformApi.currentAccount(), platformApi.recruitmentRequests(), platformApi.rentalRequests()])
+    Promise.all([platformApi.customerProfile(), platformApi.recruitmentRequests(), platformApi.rentalRequests()])
       .then(([current, recruitment, rentals]) => {
         if (!active) return;
-        if (current && !("role" in current)) {
-          setProfile(current);
-          setEditName(current.full_name);
-          setEditPhone(current.phone);
-        }
+        setProfile(current);
+        setEditName(current.full_name);
+        setEditPhone(current.phone);
         setRequests([
           ...recruitment.map((value) => ({ kind: "recruitment" as const, value })),
           ...rentals.map((value) => ({ kind: "rental" as const, value })),

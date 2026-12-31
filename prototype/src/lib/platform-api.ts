@@ -509,9 +509,13 @@ export const platformApi = {
   },
   login: async (input: { email: string; password: string }) => {
     const result = await request<{ user: PlatformUser }>("/identity/login", { method: "POST", body: JSON.stringify(input) });
-    if (result.user.role === "customer") currentAccountPromise = null;
-    else rememberCurrentAccount(result.user);
+    rememberCurrentAccount(result.user);
     return result;
+  },
+  customerProfile: async () => {
+    const current = await request<CurrentAccount>("/identity/me");
+    if ("role" in current) throw new PlatformApiError(403, { code: "customer_profile_required" }, "تعذر تحميل ملف العميل لهذا الحساب.");
+    return current;
   },
   logout: async () => {
     try { await request<void>("/identity/logout", { method: "POST" }); }
@@ -590,7 +594,13 @@ export const platformApi = {
     const suffix = params.size ? `?${params.toString()}` : "";
     return request<ApiPage<RentalRequest>>(`/rentals/staff/requests${suffix}`);
   },
-  staffCustomers: (search = "") => request<ApiPage<StaffCustomer>>(`/staff/customers?q=${encodeURIComponent(search)}`),
+  staffCustomers: (search = "", page = 1) => {
+    const params = new URLSearchParams();
+    if (search.trim()) params.set("q", search.trim());
+    if (page > 1) params.set("page", String(page));
+    const suffix = params.size ? `?${params.toString()}` : "";
+    return request<ApiPage<StaffCustomer>>(`/staff/customers${suffix}`);
+  },
   staffAccounts: () => request<StaffAccount[]>("/staff/accounts"),
   permissionChoices: () => request<PermissionChoice[]>("/staff/accounts/permissions"),
   staffAccountAudit: () => request<StaffPermissionAuditEvent[]>("/staff/accounts/audit"),

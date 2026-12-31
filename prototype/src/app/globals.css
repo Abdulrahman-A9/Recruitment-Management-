@@ -5435,3 +5435,123 @@ h2, h3 { letter-spacing: -.02em; }
   .payment-sandbox-field-row { grid-template-columns: minmax(0, 1fr); }
   .payment-sandbox-dialog .payment-sandbox-remove { justify-self: start; }
 }
+
+/* Readable operational portal scale. Keep data hierarchy while avoiding sub-12px text. */
+.dashboard-shell .dashboard-sidebar-label { font-size: 12px; }
+.dashboard-shell .dashboard-sidebar nav a > span { font-size: 14px; }
+.dashboard-shell .dashboard-sidebar-foot { font-size: 12px; }
+.dashboard-shell .dashboard-brand-copy strong { font-size: 14px; }
+.dashboard-shell .dashboard-brand-copy small { font-size: 11px; }
+.dashboard-shell .dashboard-header-search input { font-size: 14px; }
+.dashboard-shell .dashboard-header-date strong { font-size: 12px; }
+.dashboard-shell .dashboard-header-date span { font-size: 11px; }
+.dashboard-shell .dashboard-account-copy strong { font-size: 13px; }
+.dashboard-shell .dashboard-account-copy small { font-size: 11px; }
+.dashboard-shell .owner-dashboard-heading p { font-size: 15px; line-height: 1.75; }
+.dashboard-shell .owner-dashboard-actions .button { font-size: 13px; }
+.dashboard-shell .owner-metric-label { font-size: 14px; }
+.dashboard-shell .owner-metric-card > small { font-size: 13px; line-height: 1.55; }
+.dashboard-shell .owner-metric-link { font-size: 12px; }
+.dashboard-shell .owner-section-heading .eyebrow,
+.dashboard-shell .owner-data-source,
+.dashboard-shell .owner-chart-caption,
+.dashboard-shell .owner-dashboard-refresh { font-size: 12px; }
+.dashboard-shell .owner-chart-legend { font-size: 13px; }
+.dashboard-shell .owner-volume-day strong { font-size: 12px; }
+.dashboard-shell .owner-volume-day > span { font-size: 11px; }
+.dashboard-shell .owner-status-card > header .eyebrow,
+.dashboard-shell .owner-status-row > div:first-child { font-size: 12px; }
+.dashboard-shell .owner-empty-activity p,
+.dashboard-shell .admin-resource-empty p,
+.dashboard-shell .owner-shortcut-list > a small,
+.dashboard-shell .owner-dashboard-footnote { font-size: 12px; }
+.dashboard-shell .admin-resource-heading > .button { font-size: 13px; }
+.dashboard-shell .admin-resource-metrics > article > span { font-size: 13px; }
+.dashboard-shell .admin-resource-metrics > article > small { font-size: 12px; }
+.dashboard-shell .admin-resource-toolbar p { font-size: 13px; }
+.dashboard-shell .admin-resource-search input,
+.dashboard-shell .admin-resource-controls select { font-size: 14px; }
+.dashboard-shell .admin-state-pill { font-size: 11px; }
+.dashboard-shell .admin-card-overline { font-size: 11px; }
+.dashboard-shell .admin-resource-card-content > p { font-size: 13px; line-height: 1.65; }
+.dashboard-shell .admin-resource-card-actions .button { font-size: 12px; }
+.dashboard-shell .admin-worker-skills > span { font-size: 11px; }
+.dashboard-shell .admin-request-copy strong { font-size: 15px; }
+.dashboard-shell .admin-request-copy small,
+.dashboard-shell .admin-request-row time { font-size: 12px; }
+.dashboard-shell .admin-request-detail > header .eyebrow,
+.dashboard-shell .admin-request-detail > header small,
+.dashboard-shell .admin-request-facts span,
+.dashboard-shell .admin-request-note > span { font-size: 12px; }
+.dashboard-shell .admin-request-facts strong,
+.dashboard-shell .admin-request-note p { font-size: 14px; line-height: 1.65; }
+.dashboard-shell .admin-request-boundary { font-size: 12px; line-height: 1.7; }
+.dashboard-shell .admin-request-pagination { font-size: 12px; }
+.dashboard-shell .admin-team-copy h3 { font-size: 15px; }
+.dashboard-shell .admin-team-copy p,
+.dashboard-shell .admin-team-copy small { font-size: 12px; }
+.dashboard-shell .admin-team-actions .button { font-size: 12px; }
+.dashboard-shell .dashboard-form-dialog { width: min(760px, calc(100vw - 40px)); max-height: min(92vh, 920px); margin: auto; }
+.dashboard-shell .dashboard-dialog-card { gap: 16px; }
+.dashboard-shell .dashboard-dialog-header .eyebrow { font-size: 12px; }
+.dashboard-shell .dashboard-dialog-header h2 { font-size: 22px; }
+.dashboard-shell .platform-form .field > span,
+.dashboard-shell .platform-form .field > small { font-size: 13px; }
+.dashboard-shell .platform-form input,
+.dashboard-shell .platform-form select,
+.dashboard-shell .platform-form textarea { font-size: 14px; }
+.dashboard-shell .platform-form .button { font-size: 13px; }
+.admin-request-customer-link { display: inline-flex; width: fit-content; margin-top: 2px; color: var(--dash-primary); font-size: 12px; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
+
+.customer-directory-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.customer-directory-surface { padding: clamp(16px, 2vw, 24px); }
+.customer-directory-surface > .admin-resource-toolbar { align-items: end; }
+.customer-directory-surface > .admin-resource-toolbar .admin-resource-search { min-width: min(420px, 44vw); min-height: 46px; }
+.customer-directory-list { display: grid; }
+.customer-directory-row { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 18px 2px; border-bottom: 1px solid var(--dash-border); }
+.customer-directory-row:last-child { border-bottom: 0; }
+.customer-directory-avatar { display: grid; width: 54px; height: 54px; place-items: center; border: 1px solid var(--dash-border); border-radius: 16px; background: color-mix(in srgb, var(--dash-primary) 10%, var(--dash-surface)); color: var(--dash-primary); font-size: 18px; font-weight: 800; }
+.customer-directory-identity { display: grid; gap: 10px; min-width: 0; }
+.customer-directory-identity > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.customer-directory-identity h3 { margin: 0; color: var(--dash-text); font-size: 17px; }
+.customer-directory-identity > div > span { color: var(--dash-muted); font-size: 12px; }
+.customer-directory-identity dl { display: flex; flex-wrap: wrap; gap: 16px 28px; margin: 0; }
+.customer-directory-identity dl > div { display: grid; gap: 3px; min-width: 0; }
+.customer-directory-identity dt { color: var(--dash-muted); font-size: 12px; }
+.customer-directory-identity dd { overflow-wrap: anywhere; margin: 0; color: var(--dash-text); font-size: 14px; }
+.customer-directory-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+.customer-directory-actions .button { min-height: 40px; font-size: 13px; }
+.customer-directory-readonly { color: var(--dash-muted); font-size: 12px; }
+.customer-directory-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid color-mix(in srgb, #b24c31 35%, var(--dash-border)); border-radius: 12px; background: color-mix(in srgb, #b24c31 7%, var(--dash-surface)); color: var(--dash-text); font-size: 14px; }
+
+@media (max-width: 760px) {
+  .dashboard-shell .dashboard-brand-copy strong { font-size: 12px; }
+  .dashboard-shell .dashboard-brand-copy small { font-size: 10px; }
+  .dashboard-shell .dashboard-header-date strong { font-size: 10px; }
+  .dashboard-shell .dashboard-header-date span { font-size: 10px; }
+  .dashboard-shell .owner-dashboard-heading p { font-size: 14px; }
+  .dashboard-shell .owner-dashboard-actions .button { font-size: 12px; }
+  .dashboard-shell .owner-metric-label { font-size: 12px; }
+  .dashboard-shell .owner-metric-card > small { font-size: 11px; }
+  .dashboard-shell .owner-metric-link { font-size: 11px; }
+  .dashboard-shell .owner-volume-day > span { font-size: 10px; }
+  .dashboard-shell .admin-request-copy strong { font-size: 14px; }
+  .dashboard-shell .admin-request-copy small,
+  .dashboard-shell .admin-request-row time { font-size: 11px; }
+  .dashboard-shell .admin-request-row .admin-state-pill { font-size: 10px; }
+  .customer-directory-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .customer-directory-metrics > article:last-child { grid-column: 1 / -1; }
+  .customer-directory-surface > .admin-resource-toolbar { align-items: stretch; }
+  .customer-directory-surface > .admin-resource-toolbar .admin-resource-search { width: 100%; min-width: 0; }
+  .customer-directory-row { grid-template-columns: 44px minmax(0, 1fr); align-items: start; gap: 10px; padding: 15px 0; }
+  .customer-directory-avatar { width: 44px; height: 44px; border-radius: 13px; font-size: 15px; }
+  .customer-directory-identity { gap: 8px; }
+  .customer-directory-identity h3 { font-size: 15px; }
+  .customer-directory-identity dl { display: grid; gap: 8px; }
+  .customer-directory-identity dd { font-size: 13px; }
+  .customer-directory-actions { grid-column: 2; justify-content: start; }
+  .customer-directory-actions .button { flex: 1 1 auto; }
+  .customer-directory-readonly { grid-column: 2; }
+  .customer-directory-error { align-items: stretch; flex-direction: column; font-size: 13px; }
+  .dashboard-shell .dashboard-form-dialog { width: calc(100vw - 20px); max-height: 92dvh; }
+}

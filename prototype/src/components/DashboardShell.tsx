@@ -58,6 +58,7 @@ function navigationFor(account: PlatformUser, base: string, maintenanceMode: "of
     { href: `${base}/rentals`, title: "طلبات التأجير", icon: "rentals", permission: "rentals.view_rentalrequest" },
     { href: `${base}/services`, title: "الخدمات", icon: "services", permission: "catalog.view_serviceoffering" },
     { href: `${base}/workforce`, title: "ملفات العاملات", icon: "workers", permission: "workforce.view_workerprofile" },
+    { href: `${base}/customers`, title: "العملاء", icon: "workers", permission: "customers.view_customerprofile" },
     { href: `${base}/advertisements`, title: "إعلانات الموقع", icon: "ads", permission: "cms.view_websiteadvertisement" },
     { href: `${base}/support`, title: "تذاكر الموظفين", icon: "support" },
     { href: `${base}/integrations`, title: "متابعة التكاملات", icon: "integrations", permission: "integrations.view_integrationactivity" },
