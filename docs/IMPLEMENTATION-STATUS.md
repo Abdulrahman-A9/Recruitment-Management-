@@ -229,3 +229,11 @@ The existing `workforce.0002_workerprofile_occupation` migration was applied tra
 | Migration record and schema | PASS — `workforce_workerprofile.occupation` exists and `workforce.0002_workerprofile_occupation` is recorded on the development branch. |
 
 These smoke checks use published synthetic development profiles. They do not establish real worker availability, readiness, assignment, customer authentication, or a confirmed booking. The request and payment boundaries remain unchanged.
+## Main publication and deployment follow-up (2027-01-01)
+
+- GitHub `main` was updated to commit `292586ab35fd8b9ab22c2e4dfa000d7ada1ee19f` after the source checks and development schema repair.
+- Render service `Recruitment-Management-` reports that commit live. The worker directory and service/date-scoped worker query return HTTP 200 from both Render and the Vercel backend proxy.
+- A fresh local Next.js production build with backend mode enabled and the supplied Render API origin passed after publication.
+- Vercel's GitHub check for the commit reports `failure`; its deployment did not publish this commit. The public Vercel root and `/workers` URLs return HTTP 200, but those responses alone do not prove they serve the new commit. No Vercel deployment logs were available to this session, so the remote build failure cause remains unverified.
+
+The GitHub source publication and Render backend deployment are complete. Do not describe the new frontend as deployed until Vercel reports a successful deployment for the current `main` commit.
