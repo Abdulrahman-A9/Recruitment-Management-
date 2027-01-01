@@ -337,3 +337,7 @@ The OpenAPI schema had a duplicate period-unit enum name. An explicit enum-name 
 | Frontend optimized production build | PASS with the configured backend mode and API origin. |
 
 The full suite passed with `--keepdb`; a prior default teardown attempt returned nonzero after Neon retained pooled sessions. The preserved test database was explicitly removed after the successful run. These checks do not establish production readiness, delivery/return/readiness concurrency, live authenticated employee submission, or completion of the open business and regulatory decisions. Phase 10 and all implementation phase gates remain unaccepted.
+
+### Deployment verification (2027-01-01)
+
+Commit `ea04c9e9ee1bed9c1f59cb877c65fe50db80fc9e` is live on Render, and Vercel reports a successful deployment for the same main commit. The API health/live and health/ready endpoints, public web root, and `/workers` returned HTTP 200 after deployment. These are public availability checks; they do not verify an authenticated employee write or every protected route.
