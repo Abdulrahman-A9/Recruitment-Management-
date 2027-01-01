@@ -272,3 +272,24 @@ Worker-specific hourly, daily, monthly and yearly period allowlists and request-
 | Public worker directory via Render and the Vercel proxy | PASS — both returned HTTP 200 and 12 synthetic worker records after the migration. This verifies directory reads, not authenticated booking submission. |
 
 Open pricing and rental policy decisions remain open. Price text therefore says the company sets the price after reviewing the request, and payment choices remain nonbinding preferences. The migration is verified on the development branch and the public worker directory responds through Render and Vercel. No production database was modified. The focused Django test run used SQLite and does not establish PostgreSQL lock or concurrency acceptance.
+
+
+## Customer worker-directory performance pass (2027-01-01)
+
+Commit `739d7ab2431434713c86cd03071599202361a503` reduces worker-directory query fan-out and the number of first-load requests. Public skill and rental-service relations are prefetched once per page, and the directory/period response includes the published rental-service options needed by the customer filter. The frontend now gets workers and service choices in one request, with a fallback to the catalog endpoint for rolling deployments that still return the previous response shape.
+
+The Render service is still on its existing Free plan with one instance. Its default `gunicorn.conf.py` was loaded after deployment; Render startup logs report `Using worker: gthread`. The configuration uses one process and four request threads. No instance, plan, database or paid resource was added.
+
+| Check | Result |
+|---|---|
+| Django `apps.workforce apps.rentals` on isolated in-memory SQLite | PASS — 19 tests. The query-budget case verifies public skill and service prefetches remain fixed as the worker list grows. SQLite does not establish PostgreSQL concurrency behavior. |
+| Django `check` and Gunicorn config parse | PASS — no Django system findings; one gthread worker with four threads. |
+| OpenAPI `spectacular --validate` | PASS — zero schema errors; one duplicate `RequestedPeriodUnitEnum` naming warning remains. |
+| Frontend `typecheck`, `lint`, `test:invariants`, and production `build` | PASS with backend mode enabled and the existing Render API origin. |
+| Local Playwright API-contract check with synthetic responses | PASS — new response shape renders two worker cards and service choices with one directory request and no catalog request; previous response shape falls back to one catalog request. No browser exceptions. |
+| Render and Vercel directory endpoints | PASS — HTTP 200, 12 published synthetic workers, one published rental-service option, and `advisory_only=true`. |
+| Render startup | PASS — logs for this deployment report `Using worker: gthread`. |
+| Public routes in Playwright | PASS — `/`, `/services`, `/workers` and `/account` returned HTTP 200 with expected page content and no page exceptions. |
+| Same Playwright worker-page measurement before/after, 1440×900 | Before: 40,210, 11,678 and 11,854 ms to first worker card (median 11,854 ms). After: 6,960, 5,812 and 5,587 ms (median 5,812 ms), a 51% reduction in this three-run sample. Worker-directory API duration median decreased from 4,446 ms to 2,668 ms. Each after-run rendered all 12 workers. |
+
+These measurements cover the public worker-directory route on a synthetic development deployment. They do not prove that every page is 2× faster, that JavaScript transfer size decreased, or that the platform meets a production performance target. The before sample included a 40-second outlier during which 15-second maintenance polls were also visible; the exact cause of that outlier is not established. OPEN-09 targets remain unresolved, and no implementation phase or production-readiness gate is marked complete.
