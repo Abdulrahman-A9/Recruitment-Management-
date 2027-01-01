@@ -341,3 +341,7 @@ The full suite passed with `--keepdb`; a prior default teardown attempt returned
 ### Deployment verification (2027-01-01)
 
 Commit `ea04c9e9ee1bed9c1f59cb877c65fe50db80fc9e` is live on Render, and Vercel reports a successful deployment for the same main commit. The API health/live and health/ready endpoints, public web root, and `/workers` returned HTTP 200 after deployment. These are public availability checks; they do not verify an authenticated employee write or every protected route.
+
+### Staff rental candidate browser verification (2027-01-01)
+
+Playwright tested the deployed staff rental page with intercepted synthetic API responses and no live account or write. After selecting a service, a supported period unit, and a valid future interval, the page automatically requested workers with the selected service and period and rendered the matching synthetic worker. A delayed daily-search response was then raced against a newer monthly search; the monthly worker remained visible and the stale daily result stayed hidden. Both browser runs had no uncaught page errors. This verifies the deployed frontend interaction and stale-response guard, not authenticated backend writes or operational availability.
