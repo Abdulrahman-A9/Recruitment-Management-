@@ -66,6 +66,8 @@ The owner creates the Render web service. Use `backend` as its root directory, i
 gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
 ```
 
+Gunicorn loads `gunicorn.conf.py` from this service root. The checked-in configuration keeps one process and handles up to four requests concurrently while database I/O is waiting; it does not add a Render instance or change the service plan.
+
 Set `APP_ENV=production`, `DJANGO_DEBUG=false`, a private random `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS` to the Render host, `DATABASE_ROLE=runtime`, and `DATABASE_URL` to the restricted Neon runtime connection. Set exact `CSRF_TRUSTED_ORIGINS` to the Vercel production and approved preview origins. Do not expose database URLs to the browser or put the Neon owner URL in the web service environment. Apply reviewed migrations from a separate trusted environment with the migration URL before deploying code that requires them.
 
 For the Vercel `prototype/` project, set `NEXT_PUBLIC_BACKEND_ENABLED=true` and server-side `BACKEND_API_ORIGIN=https://<render-service-host>`. The Next.js rewrite keeps browser API calls same-origin. Validate CSRF cookies and origins against the actual deployment before enabling customer traffic. The Neon development branch in Frankfurt is synthetic-data only, not production.

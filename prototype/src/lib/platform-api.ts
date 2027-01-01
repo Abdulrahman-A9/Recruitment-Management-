@@ -102,6 +102,7 @@ export interface WorkerSearchFilters {
 }
 
 export interface WorkerSearchPage extends ApiPage<PublicWorker> {
+  rental_services: PublicRentalService[];
   service_id: string;
   period: { starts_at: string; ends_at: string };
   advisory_only: true;
@@ -109,6 +110,7 @@ export interface WorkerSearchPage extends ApiPage<PublicWorker> {
 }
 
 export interface WorkerDirectoryPage extends ApiPage<PublicWorker> {
+  rental_services: PublicRentalService[];
   advisory_only: true;
   availability_scope: "not_assessed";
   filter_options: { nationalities: string[]; occupations: string[]; skills: string[] };

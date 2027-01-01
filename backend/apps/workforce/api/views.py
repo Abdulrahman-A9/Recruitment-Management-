@@ -1,4 +1,4 @@
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.generics import ListAPIView
@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
 
 from apps.catalog.models import ServiceOffering
-from apps.workforce.models import WorkerProfile
+from apps.workforce.models import WorkerProfile, WorkerSkill
 
 from .serializers import (
     PublicWorkerAvailabilityDetailSerializer,
@@ -18,6 +18,7 @@ from .serializers import (
     WorkerAvailabilityPageSerializer,
     WorkerAvailabilityQuerySerializer,
     WorkerDirectoryQuerySerializer,
+    WorkerDirectoryPageSerializer,
 )
 
 
@@ -25,6 +26,34 @@ class WorkerPagePagination(PageNumberPagination):
     page_size = 24
     page_size_query_param = "page_size"
     max_page_size = 48
+
+
+def public_worker_relations(queryset):
+    return queryset.prefetch_related(
+        Prefetch(
+            "skills",
+            queryset=WorkerSkill.objects.filter(is_public=True).only("id", "name", "is_public").order_by("name", "id"),
+            to_attr="public_skills",
+        ),
+        Prefetch(
+            "services",
+            queryset=ServiceOffering.objects.filter(
+                kind=ServiceOffering.Kind.RENTAL,
+                is_published=True,
+            ).only("id", "slug", "name", "summary", "kind", "is_published", "display_order").order_by("display_order", "name", "id"),
+            to_attr="public_rental_services",
+        ),
+    )
+
+
+def public_rental_service_options():
+    return [
+        {**service, "id": str(service["id"])}
+        for service in ServiceOffering.objects.filter(
+            kind=ServiceOffering.Kind.RENTAL,
+            is_published=True,
+        ).order_by("display_order", "name", "id").values("id", "slug", "name", "summary")
+    ]
 
 
 class WorkerAvailabilityView(ListAPIView):
@@ -41,7 +70,7 @@ class WorkerAvailabilityView(ListAPIView):
         if service.kind != ServiceOffering.Kind.RENTAL:
             return Response({"code": "service_not_rentable", "detail": "Worker rental profiles require a rental service."}, status=status.HTTP_400_BAD_REQUEST)
         self.query_period = {"starts_at": values["starts_at"], "ends_at": values["ends_at"]}
-        queryset = WorkerProfile.objects.filter(is_published=True, services=service).prefetch_related("skills", "services").distinct()
+        queryset = public_worker_relations(WorkerProfile.objects.filter(is_published=True, services=service).distinct())
         filter_options = {
             "nationalities": list(queryset.order_by().values_list("nationality", flat=True).distinct().order_by("nationality")),
             "occupations": list(queryset.exclude(occupation="").order_by().values_list("occupation", flat=True).distinct().order_by("occupation")),
@@ -74,6 +103,7 @@ class WorkerAvailabilityView(ListAPIView):
         response = self.get_paginated_response(serializer.data)
         response.data["service_id"] = str(service.id)
         response.data["period"] = {key: value.isoformat() for key, value in self.query_period.items()}
+        response.data["rental_services"] = public_rental_service_options()
         response.data["advisory_only"] = True
         response.data["filter_options"] = filter_options
         return response
@@ -84,16 +114,16 @@ class WorkerDirectoryView(ListAPIView):
     permission_classes = (AllowAny,)
     pagination_class = WorkerPagePagination
 
-    @extend_schema(parameters=[WorkerDirectoryQuerySerializer], responses=WorkerAvailabilityPageSerializer, operation_id="workforce_public_worker_directory")
+    @extend_schema(parameters=[WorkerDirectoryQuerySerializer], responses=WorkerDirectoryPageSerializer, operation_id="workforce_public_worker_directory")
     def list(self, request, *args, **kwargs):
         query = WorkerDirectoryQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         values = query.validated_data
-        queryset = WorkerProfile.objects.filter(
+        queryset = public_worker_relations(WorkerProfile.objects.filter(
             is_published=True,
             services__kind=ServiceOffering.Kind.RENTAL,
             services__is_published=True,
-        ).prefetch_related("skills", "services").distinct()
+        ).distinct())
         filter_options = {
             "nationalities": list(queryset.order_by().values_list("nationality", flat=True).distinct().order_by("nationality")),
             "occupations": list(queryset.exclude(occupation="").order_by().values_list("occupation", flat=True).distinct().order_by("occupation")),
@@ -123,6 +153,7 @@ class WorkerDirectoryView(ListAPIView):
             queryset = queryset.filter(experience_years__lte=values["max_experience"])
         page = self.paginate_queryset(queryset)
         response = self.get_paginated_response(self.get_serializer(page, many=True).data)
+        response.data["rental_services"] = public_rental_service_options()
         response.data["advisory_only"] = True
         response.data["availability_scope"] = "not_assessed"
         response.data["filter_options"] = filter_options
@@ -148,7 +179,7 @@ class WorkerAvailabilityDetailView(APIView):
             kind=ServiceOffering.Kind.RENTAL,
         )
         worker = get_object_or_404(
-            WorkerProfile.objects.filter(is_published=True, services=service).prefetch_related("skills", "services"),
+            public_worker_relations(WorkerProfile.objects.filter(is_published=True, services=service)),
             pk=worker_id,
         )
         result = PublicWorkerSerializer(worker).data
@@ -167,11 +198,11 @@ class WorkerDirectoryDetailView(APIView):
     @extend_schema(responses=PublicWorkerDirectorySerializer, operation_id="workforce_public_worker_directory_detail")
     def get(self, request, worker_id):
         worker = get_object_or_404(
-            WorkerProfile.objects.filter(
+            public_worker_relations(WorkerProfile.objects.filter(
                 is_published=True,
                 services__kind=ServiceOffering.Kind.RENTAL,
                 services__is_published=True,
-            ).prefetch_related("skills", "services"),
+            )),
             pk=worker_id,
         )
         return Response(PublicWorkerDirectorySerializer(worker).data)

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui";
 import { PlatformApiError, platformApi } from "@/lib/platform-api";
 import { RENTAL_PERIOD_OPTIONS } from "@/lib/platform-api";
-import type { ApiPage, CustomerProfile, PlatformUser, PublicService, PublicWorker, RentalPeriodUnit, WorkerDirectoryPage, WorkerSearchPage } from "@/lib/platform-api";
+import type { ApiPage, CustomerProfile, PlatformUser, PublicRentalService, PublicService, PublicWorker, RentalPeriodUnit, WorkerDirectoryPage, WorkerSearchPage } from "@/lib/platform-api";
 import { PublicWorkerCard } from "@/components/PublicWorkerCard";
 import { isFutureInterval } from "@/lib/period-validation";
 
@@ -80,7 +80,7 @@ function JourneySteps({ current, recruitment = false }: { current: number; recru
 }
 
 export function CustomerWorkerSearchPage() {
-  const [services, setServices] = useState<PublicService[]>([]);
+  const [services, setServices] = useState<PublicRentalService[]>([]);
   const [serviceId, setServiceId] = useState("");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
@@ -97,18 +97,10 @@ export function CustomerWorkerSearchPage() {
     let active = true;
     (async () => {
       try {
-        const [catalog, params] = await Promise.all([
-          platformApi.services(),
-          Promise.resolve(new URLSearchParams(window.location.search)),
-        ]);
-        if (!active) return;
-        setServices(catalog.results.filter((service) => service.kind === "rental"));
+        const params = new URLSearchParams(window.location.search);
         const requestedService = params.get("service") || "";
         const requestedStart = asLocalDateTime(params.get("starts_at"));
         const requestedEnd = asLocalDateTime(params.get("ends_at"));
-        setServiceId(requestedService);
-        setStartsAt(requestedStart);
-        setEndsAt(requestedEnd);
         const searchValue = params.get("q") || "";
         const initialFilters = {
           nationality: params.get("nationality") || "",
@@ -117,15 +109,24 @@ export function CustomerWorkerSearchPage() {
           min_experience: params.get("min_experience") || "",
           max_experience: params.get("max_experience") || "",
         };
+        const workerRequest = requestedService && requestedStart && requestedEnd
+          ? platformApi.workers({ ...periodQuery(requestedService, requestedStart, requestedEnd), q: searchValue, ...initialFilters })
+          : platformApi.workerDirectory({ q: searchValue, ...initialFilters });
+        const pageResult = await workerRequest;
+        if (!active) return;
+        setServiceId(requestedService);
+        setStartsAt(requestedStart);
+        setEndsAt(requestedEnd);
         setSearch(searchValue);
         setAppliedSearch(searchValue);
         setFilters(initialFilters);
-        if (requestedService && requestedStart && requestedEnd) {
-          const result = await platformApi.workers({ ...periodQuery(requestedService, requestedStart, requestedEnd), q: searchValue, ...initialFilters });
-          if (active) setPage(result);
+        setPage(pageResult);
+        if (Array.isArray(pageResult.rental_services)) {
+          setServices(pageResult.rental_services);
         } else {
-          const result = await platformApi.workerDirectory({ q: searchValue, ...initialFilters });
-          if (active) setPage(result);
+          // Keep the page usable while a rolling deploy still serves the older API shape.
+          const catalog = await platformApi.services();
+          if (active) setServices(catalog.results.filter((service) => service.kind === "rental"));
         }
       } catch (reason) {
         if (active) setError(apiError(reason));

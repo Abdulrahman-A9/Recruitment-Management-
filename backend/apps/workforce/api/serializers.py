@@ -71,14 +71,22 @@ class PublicWorkerSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_skills(self, obj):
-        return list(obj.skills.filter(is_public=True).values_list("name", flat=True))
+        skills = getattr(obj, "public_skills", None)
+        if skills is None:
+            skills = obj.skills.filter(is_public=True).only("name").order_by("name")
+        return [skill.name for skill in skills]
 
     @extend_schema_field(serializers.ListField(child=serializers.DictField()))
     def get_rental_services(self, obj):
+        services = getattr(obj, "public_rental_services", None)
+        if services is None:
+            services = obj.services.filter(
+                kind="rental",
+                is_published=True,
+            ).only("id", "slug", "name", "summary").order_by("display_order", "name", "id")
         return [
             {"id": str(service.id), "slug": service.slug, "name": service.name, "summary": service.summary}
-            for service in obj.services.all()
-            if service.kind == "rental" and service.is_published
+            for service in services
         ]
 
     @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(choices=WorkerProfile.RentalPeriodUnit.choices)))
@@ -122,12 +130,31 @@ class WorkerFilterOptionsSerializer(serializers.Serializer):
     skills = serializers.ListField(child=serializers.CharField())
 
 
+class PublicRentalServiceSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    slug = serializers.CharField()
+    name = serializers.CharField()
+    summary = serializers.CharField(allow_blank=True)
+
+
 class WorkerAvailabilityPageSerializer(serializers.Serializer):
     count = serializers.IntegerField()
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)
     results = PublicWorkerSerializer(many=True)
+    rental_services = PublicRentalServiceSerializer(many=True)
     service_id = serializers.UUIDField()
     period = serializers.DictField(child=serializers.DateTimeField())
     advisory_only = serializers.BooleanField()
+    filter_options = WorkerFilterOptionsSerializer()
+
+
+class WorkerDirectoryPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = PublicWorkerDirectorySerializer(many=True)
+    rental_services = PublicRentalServiceSerializer(many=True)
+    advisory_only = serializers.BooleanField()
+    availability_scope = serializers.ChoiceField(choices=("not_assessed",))
     filter_options = WorkerFilterOptionsSerializer()

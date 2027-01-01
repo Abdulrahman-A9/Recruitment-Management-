@@ -2,7 +2,9 @@ import json
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.db import connection
 from django.test import Client, TestCase
+from django.test.utils import CaptureQueriesContext
 from datetime import datetime, timedelta, timezone
 
 from apps.catalog.models import ServiceOffering
@@ -175,6 +177,10 @@ class PublicWorkerSearchTests(TestCase):
         self.assertEqual(data["results"][0]["availability"]["status"], "requires_operational_review")
         self.assertEqual(data["results"][0]["rental_period_units"], ["hourly", "daily", "monthly"])
         self.assertEqual(data["results"][0]["rental_services"][0]["id"], str(self.service.id))
+        self.assertEqual(
+            {service["id"] for service in data["rental_services"]},
+            {str(self.service.id), str(self.other_service.id)},
+        )
         self.assertEqual(data["filter_options"]["nationalities"], ["Synthetic Country A", "Synthetic Country B"])
         self.assertEqual(data["filter_options"]["occupations"], ["Home support"])
         self.assertNotIn("Synthetic Country C", data["filter_options"]["nationalities"])
@@ -246,6 +252,12 @@ class PublicWorkerDirectoryTests(TestCase):
             kind=ServiceOffering.Kind.RENTAL,
             is_published=False,
         )
+        self.recruitment_service = ServiceOffering.objects.create(
+            slug="directory-published-recruitment",
+            name="Directory published recruitment",
+            kind=ServiceOffering.Kind.RECRUITMENT,
+            is_published=True,
+        )
 
     def create_worker(self, reference, *, published=True, service=None, skills=()):
         worker = WorkerProfile.objects.create(
@@ -280,6 +292,12 @@ class PublicWorkerDirectoryTests(TestCase):
         self.assertEqual(data["results"][0]["availability"]["status"], "not_assessed")
         self.assertEqual(data["results"][0]["availability"]["reason_codes"], ["service_and_period_not_selected"])
         self.assertEqual(data["results"][0]["skills"], ["Synthetic cooking"])
+        self.assertEqual(data["rental_services"], [{
+            "id": str(self.rental_service.id),
+            "slug": "directory-published-rental",
+            "name": "Directory published rental",
+            "summary": "",
+        }])
         self.assertNotIn("service_id", data)
         self.assertNotIn("period", data)
         self.assertNotIn("assignment", data["results"][0])
@@ -313,3 +331,35 @@ class PublicWorkerDirectoryTests(TestCase):
         self.assertEqual(response.json()["availability"]["status"], "not_assessed")
         self.assertNotIn("service_id", response.json())
         self.assertEqual(self.client.get(f"/api/v1/workforce/directory/{hidden.pk}", HTTP_HOST="testserver").status_code, 404)
+
+    def test_directory_prefetches_public_relations_without_per_worker_queries(self):
+        for index in range(12):
+            worker = self.create_worker(f"directory-query-budget-{index}", service=self.rental_service)
+            worker.skills.add(
+                WorkerSkill.objects.create(name=f"Public synthetic skill {index}"),
+                WorkerSkill.objects.create(name=f"Private synthetic skill {index}", is_public=False),
+            )
+
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get("/api/v1/workforce/directory", HTTP_HOST="testserver")
+
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        self.assertEqual(data["count"], 12)
+        self.assertTrue(all(len(item["skills"]) == 1 for item in data["results"]))
+        self.assertTrue(all("Private synthetic skill" not in str(item["skills"]) for item in data["results"]))
+        skill_queries = [
+            query["sql"].lower()
+            for query in queries.captured_queries
+            if "workforce_workerprofile_skills" in query["sql"].lower()
+            and "workforce_workerskill" in query["sql"].lower()
+        ]
+        self.assertLessEqual(len(skill_queries), 2, f"Expected a fixed number of public-skill queries, got {len(skill_queries)}.")
+        service_queries = [
+            query["sql"].lower()
+            for query in queries.captured_queries
+            if "workforce_workerprofile_services" in query["sql"].lower()
+            and "catalog_serviceoffering" in query["sql"].lower()
+            and "_prefetch_related_val_workerprofile_id" in query["sql"].lower()
+        ]
+        self.assertLessEqual(len(service_queries), 1, f"Expected one public-service prefetch, got {len(service_queries)}.")
