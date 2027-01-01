@@ -315,3 +315,9 @@ Neon project `recruitment-management-dev`, branch `backend-development` was conf
 | Development database verification | PASS — all 12 worker rows have demo rates, five include a weekly rate, both new migration records exist, and the old biography text is absent. |
 
 This is an incremental demo workflow, not production readiness or a completed implementation phase. No browser interaction was run in this session because the local browser host was unavailable. Deployment status must be verified separately after the main-branch update.
+
+### Staff rental candidate search follow-up (2027-01-01)
+
+The existing-customer rental form now starts a debounced candidate search automatically once a published service, period unit, and valid future interval are selected. Changing any of those inputs clears the previous selection and invalidates in-flight results. Staff can still refresh the candidate list manually. Results remain advisory and the selected profile is rechecked before request creation.
+
+Frontend lint, typecheck, demo invariants, and production build passed after the change. Live smoke checks returned HTTP 200 for the worker directory, worker profile, staff booking route, backend readiness, service catalogue, directory, and period-scoped availability queries for all five period units. The availability API returned `advisory_only: true`. Vercel and Render both deployed commit `dde6a4a2b45783bd6d45eb9fe11967d75a9ec76d` successfully. No authenticated employee submission was performed in the live smoke check.

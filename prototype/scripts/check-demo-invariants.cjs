@@ -502,6 +502,7 @@ assert.match(workforceOperationsSource, /أسعار اختبار للعميلة/
 assert.match(workforceOperationsSource, /catalog\.view_serviceoffering/, "worker service assignments respect catalog visibility permissions");
 assert.match(workforceOperationsSource, /لا تمثل حجوزات مؤكدة أو إشغالًا فعليًا/, "staff schedule separates customer request windows from confirmed allocations");
 assert.match(platformAppSource, /period_unit: periodUnit/, "staff availability search is scoped to the chosen unit");
+assert.match(platformAppSource, /const timer = window\.setTimeout\(\(\) => \{ void findMatchingWorkers\(\); \}, 300\)/, "staff worker candidates load automatically after the service, unit, and interval are complete");
 assert.match(platformAppSource, /workerProfile\(requestedWorkerId/, "staff rechecks the selected worker before creating the request");
 assert.match(platformAppSource, /availabilityRequestKey/, "late worker-search responses cannot replace the current interval results");
 assert.match(customerAccountDashboardSource, /تنقل حساب العميل/, "customer account has a dedicated navigation sidebar");

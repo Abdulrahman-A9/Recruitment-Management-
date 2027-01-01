@@ -655,16 +655,17 @@ function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; acc
     }, customerSearch ? 250 : 0);
     return () => { active = false; window.clearTimeout(timer); };
   }, [addAllowed, createOpen, customerSearch]);
-  const resetWorkerSearch = () => { availabilityRequestKey.current = ""; setAvailabilityLoading(false); setAvailableWorkers([]); setAvailabilityLoaded(false); setRequestedWorkerId(""); };
+  const resetWorkerSearch = useCallback(() => { availabilityRequestKey.current = ""; setAvailabilityLoading(false); setAvailableWorkers([]); setAvailabilityLoaded(false); setRequestedWorkerId(""); }, []);
   const openCreate = () => { setError(""); setMessage(""); setCustomerId(""); setCustomerSearch(""); setServiceId(""); setPeriodUnit(""); setNote(""); setNationality(""); setStartsAt(""); setEndsAt(""); setPaymentPreference(""); resetWorkerSearch(); createRequestKey.current = null; setCreateOpen(true); };
   const closeCreate = (clearCustomer = false) => {
     setCreateOpen(false);
+    resetWorkerSearch();
     const url = new URL(window.location.href);
     url.searchParams.delete("create");
     if (clearCustomer) url.searchParams.delete("customer");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   };
-  const findMatchingWorkers = async () => {
+  const findMatchingWorkers = useCallback(async () => {
     setError("");
     if (!serviceId || !periodUnit || !isFutureInterval(startsAt, endsAt)) {
       setError("اختاري خدمة ومدة وبداية مستقبلية ونهاية بعدها أولًا.");
@@ -693,7 +694,23 @@ function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; acc
     } finally {
       if (availabilityRequestKey.current === requestKey) setAvailabilityLoading(false);
     }
-  };
+  }, [serviceId, periodUnit, startsAt, endsAt]);
+  useEffect(() => {
+    if (!createOpen || !addAllowed || kind !== "rentals") return;
+    if (!serviceId || !periodUnit || !isFutureInterval(startsAt, endsAt)) {
+      availabilityRequestKey.current = "";
+      return;
+    }
+    const requestKey = JSON.stringify([serviceId, periodUnit, startsAt, endsAt]);
+    availabilityRequestKey.current = requestKey;
+    const timer = window.setTimeout(() => { void findMatchingWorkers(); }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      if (availabilityRequestKey.current === requestKey) {
+        availabilityRequestKey.current = "";
+      }
+    };
+  }, [addAllowed, createOpen, endsAt, findMatchingWorkers, kind, periodUnit, serviceId, startsAt]);
   const create = async (event: React.FormEvent) => {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
     try {
@@ -745,7 +762,7 @@ function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; acc
           <fieldset className={staffRequestStyles.periodFieldset}><legend>نوع المدة</legend><div className={staffRequestStyles.periodChoices}>{RENTAL_PERIOD_OPTIONS.map((option) => <label key={option.value} className={periodUnit === option.value ? staffRequestStyles.selected : ""}><input type="radio" name="staff-rental-period" checked={periodUnit === option.value} onChange={() => { setPeriodUnit(option.value); resetWorkerSearch(); createRequestKey.current = null; }}/><span>{option.label}</span></label>)}</div></fieldset>
           <div className="platform-form-grid"><label className="field"><span>تاريخ ووقت البداية</span><input type="datetime-local" value={startsAt} onChange={(event) => { setStartsAt(event.target.value); resetWorkerSearch(); createRequestKey.current = null; }} required/></label><label className="field"><span>تاريخ ووقت النهاية</span><input type="datetime-local" value={endsAt} onChange={(event) => { setEndsAt(event.target.value); resetWorkerSearch(); createRequestKey.current = null; }} required/></label></div>
           <div className={staffRequestStyles.availabilityPanel}>
-            <div className={staffRequestStyles.availabilityHeading}><div><strong>العاملات المطابقات للخدمة والفترة</strong><p>النتائج أولية واستشارية؛ لا تثبت التوفر التشغيلي أو الجاهزية.</p></div><button type="button" className="button button-outline button-compact" disabled={availabilityLoading} onClick={() => void findMatchingWorkers()}>{availabilityLoading ? "جارٍ البحث…" : "عرض العاملات"}</button></div>
+            <div className={staffRequestStyles.availabilityHeading}><div><strong>العاملات المطابقات للخدمة والفترة</strong><p>تتحدث النتائج تلقائيًا بعد تحديد البيانات، ويمكن تحديثها يدويًا. النتائج أولية ولا تثبت التوفر التشغيلي أو الجاهزية.</p></div><button type="button" className="button button-outline button-compact" disabled={availabilityLoading} onClick={() => void findMatchingWorkers()}>{availabilityLoading ? "جارٍ البحث…" : availabilityLoaded ? "تحديث النتائج" : "بحث عن العاملات"}</button></div>
             {availabilityLoaded ? availableWorkers.length ? <div className={staffRequestStyles.workerOptions}>{availableWorkers.map((worker) => {
               const workerService = worker.rental_services.find((item) => item.id === serviceId);
               const quote = periodUnit ? calculateDemoRentalQuote(startsAt, endsAt, periodUnit, workerService?.rates?.[periodUnit]) : null;
@@ -754,7 +771,7 @@ function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; acc
                 <span className={staffRequestStyles.workerIdentity}><strong>{worker.public_name}</strong><small>{worker.nationality} · {worker.experience_years.toLocaleString("ar-SA-u-nu-latn")} سنوات خبرة</small><em>تحتاج مراجعة التوفر والجاهزية</em></span>
                 <span className={staffRequestStyles.workerRate}><small>سعر اختبار</small><strong>{quote ? `${formatDemoAmount(quote.total)} ر.س` : "غير محدد"}</strong></span>
               </button>;
-            })}</div> : <p className={staffRequestStyles.availabilityEmpty}>لا توجد ملفات منشورة مطابقة لهذه الخدمة والمدة. جرّبي فترة أو خدمة أخرى.</p> : <p className={staffRequestStyles.availabilityEmpty}>حددي المدة والتواريخ ثم اضغطي «عرض العاملات».</p>}
+            })}</div> : <p className={staffRequestStyles.availabilityEmpty}>لا توجد ملفات منشورة مطابقة لهذه الخدمة والمدة. جرّبي فترة أو خدمة أخرى.</p> : availabilityLoading ? <p className={staffRequestStyles.availabilityEmpty} role="status">جارٍ البحث عن العاملات المطابقات للخدمة والفترة…</p> : <p className={staffRequestStyles.availabilityEmpty}>اختاري الخدمة والمدة والتواريخ، وستظهر العاملات المطابقات تلقائيًا.</p>}
             <small className={staffRequestStyles.demoPriceNotice}>أي سعر ظاهر تجريبي وغير معتمد، ولا يدخل في الطلب كدفعة أو عقد.</small>
           </div>
           <label className="field"><span>تفضيل السداد الذي أكده العميل</span><select value={paymentPreference} onChange={(event) => { setPaymentPreference(event.target.value as RentalRequest["payment_method_preference"]); createRequestKey.current = null; }}><option value="">لم يحدده بعد</option><option value="cash_at_office">نقدًا في مكتب الشركة</option><option value="electronic">الدفع الإلكتروني (تفضيل فقط)</option></select></label>
