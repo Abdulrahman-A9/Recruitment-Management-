@@ -148,6 +148,7 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "ServiceKindEnum": "apps.catalog.models.ServiceOffering.Kind",
         "RequestStatusEnum": "apps.recruitment.models.RecruitmentRequest.Status",
+        "PeriodUnitEnum": "apps.workforce.models.WorkerProfile.RentalPeriodUnit",
         "StaffTicketStatusEnum": "apps.support.models.StaffTicket.Status",
         "IntegrationActivityActionEnum": "apps.integrations.models.IntegrationActivity.Action",
         "IntegrationProviderEnum": "apps.integrations.models.IntegrationActivity.Provider",
