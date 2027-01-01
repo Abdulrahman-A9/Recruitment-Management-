@@ -1,0 +1,80 @@
+.identityCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid #e7ddd4;
+  border-radius: 15px;
+  background: #fffdfa;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  border: 1px solid #e0cfc0;
+  border-radius: 14px;
+  background: #f0e6dc;
+  color: #5c3e29;
+  font-size: 18px;
+  font-weight: 750;
+}
+
+.identityCard > div { display: grid; min-width: 0; gap: 4px; }
+.identityCard strong, .identityCard small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.identityCard strong { color: #3d2c21; font-size: 14px; }
+.identityCard small { color: #75675d; font-size: 11px; direction: ltr; text-align: right; }
+
+.navigation {
+  display: grid;
+  gap: 5px;
+  padding: 13px;
+  border: 1px solid #e8dfd7;
+  border-radius: 15px;
+  background: #fffdfa;
+}
+
+.navigationLabel {
+  padding: 3px 9px 8px;
+  color: #81746a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.navigationItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 43px;
+  padding: 9px 11px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #5c4c40;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: right;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.navigationItem svg { flex: 0 0 auto; color: #79583f; }
+.navigationItem span { flex: 1; min-width: 0; }
+.navigationItem b { display: grid; place-items: center; min-width: 24px; height: 23px; padding-inline: 5px; border-radius: 99px; background: #f1ebe4; color: #684a32; font-size: 11px; font-variant-numeric: tabular-nums; }
+.navigationItem:hover { border-color: #e6d8ca; background: #faf6f1; }
+.navigationItem[aria-current="page"] { border-color: #e6d6c8; background: #f3ebe3; color: #4e3422; }
+.navigationItem:focus-visible { outline: 3px solid rgb(173 127 94 / 36%); outline-offset: 2px; }
+.logout { justify-content: flex-start; border-color: #e8dfd7; background: #fffdfa; color: #6a4c37; }
+
+@media (max-width: 780px) {
+  .navigation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .navigationLabel { grid-column: 1 / -1; }
+  .navigationItem { gap: 7px; padding-inline: 8px; font-size: 12px; }
+  .logout { grid-column: 1 / -1; }
+}

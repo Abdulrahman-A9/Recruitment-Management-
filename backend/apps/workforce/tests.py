@@ -1,4 +1,5 @@
 import json
+import uuid
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -81,6 +82,62 @@ class WorkerProfileManagementApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(WorkerProfile.objects.count(), 0)
 
+    def test_demo_rates_are_editable_scoped_to_enabled_rental_units_and_publicly_visible(self):
+        self.grant("add_workerprofile")
+        rates = {str(self.service.id): {"daily": "190.50", "weekly": "995.00"}}
+        payload = {
+            "public_reference": "synthetic-worker-priced",
+            "public_name": "Synthetic Worker Priced",
+            "nationality": "Synthetic nationality",
+            "services": [str(self.service.id)],
+            "rental_period_units": ["daily", "weekly"],
+            "rental_rates": rates,
+            "is_published": True,
+        }
+        created = self.client.post("/api/v1/workforce/staff/workers", data=json.dumps(payload), content_type="application/json")
+        self.assertEqual(created.status_code, 201, created.content)
+        self.assertEqual(created.json()["rental_rates"], rates)
+
+        self.grant("change_workerprofile")
+        updated_rates = {str(self.service.id): {"daily": "205.00"}}
+        updated = self.client.patch(
+            f"/api/v1/workforce/staff/workers/{created.json()['id']}",
+            data=json.dumps({"rental_rates": updated_rates}),
+            content_type="application/json",
+        )
+        self.assertEqual(updated.status_code, 200, updated.content)
+        self.assertEqual(updated.json()["rental_rates"], updated_rates)
+        self.service.is_published = True
+        self.service.save(update_fields=["is_published"])
+
+        public = self.client.get(
+            "/api/v1/workforce/workers",
+            {
+                "service_id": str(self.service.id),
+                "starts_at": "2030-01-12T09:00:00+03:00",
+                "ends_at": "2030-01-14T09:00:00+03:00",
+                "period_unit": "daily",
+            },
+            HTTP_HOST="testserver",
+        )
+        self.assertEqual(public.status_code, 200, public.content)
+        self.assertTrue(public.json()["advisory_only"])
+        self.assertEqual(public.json()["results"][0]["rental_services"][0]["rates"], updated_rates[str(self.service.id)])
+
+        invalid_cases = (
+            {str(self.service.id): {"hourly": "40.00"}},
+            {str(uuid.uuid4()): {"daily": "190.00"}},
+            {str(self.service.id): {"weekly": "12.345"}},
+            {str(self.service.id): {"daily": "-10.00"}},
+        )
+        for invalid in invalid_cases:
+            rejected = self.client.patch(
+                f"/api/v1/workforce/staff/workers/{created.json()['id']}",
+                data=json.dumps({"rental_rates": invalid}),
+                content_type="application/json",
+            )
+            self.assertEqual(rejected.status_code, 400, rejected.content)
+
 
 class PublicWorkerSearchTests(TestCase):
     def setUp(self):
@@ -99,14 +156,14 @@ class PublicWorkerSearchTests(TestCase):
         self.starts_at = (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()
         self.ends_at = (datetime.now(timezone.utc) + timedelta(days=8)).isoformat()
 
-    def create_worker(self, *, reference, nationality, occupation, experience, service=None, published=True, skills=()):
+    def create_worker(self, *, reference, nationality, occupation, experience, service=None, published=True, skills=(), periods=None):
         worker = WorkerProfile.objects.create(
             public_reference=reference,
             public_name=f"Synthetic {reference}",
             nationality=nationality,
             occupation=occupation,
             experience_years=experience,
-            rental_period_units=["hourly", "daily", "monthly"],
+            rental_period_units=periods or ["hourly", "daily", "monthly"],
             is_published=published,
         )
         worker.services.add(service or self.service)
@@ -198,6 +255,38 @@ class PublicWorkerSearchTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_availability_filters_by_worker_period_unit_and_returns_advisory_scope(self):
+        self.create_worker(
+            reference="filter-hourly-only",
+            nationality="Synthetic Country A",
+            occupation="Home support",
+            experience=2,
+            periods=["hourly"],
+        )
+        weekly = self.create_worker(
+            reference="filter-weekly-only",
+            nationality="Synthetic Country B",
+            occupation="Home support",
+            experience=4,
+            periods=["weekly", "monthly"],
+        )
+
+        response = self.query(period_unit="weekly")
+
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        self.assertEqual(data["period_unit"], "weekly")
+        self.assertTrue(data["advisory_only"])
+        self.assertEqual([item["id"] for item in data["results"]], [str(weekly.id)])
+
+        unsupported_detail = self.client.get(
+            f"/api/v1/workforce/workers/{weekly.id}",
+            {"service_id": str(self.service.id), "starts_at": self.starts_at, "ends_at": self.ends_at, "period_unit": "hourly"},
+            HTTP_HOST="testserver",
+        )
+        self.assertEqual(unsupported_detail.status_code, 404)
+        self.assertEqual(unsupported_detail.json()["code"], "rental_period_unit_not_offered")
+
     def test_public_profile_contains_only_approved_profile_fields_and_advisory_period(self):
         worker = self.create_worker(
             reference="filter-public-field",
@@ -215,6 +304,7 @@ class PublicWorkerSearchTests(TestCase):
         self.assertEqual(data["occupation"], "Home support")
         self.assertTrue(data["advisory_only"])
         self.assertEqual(data["service_id"], str(self.service.id))
+        self.assertEqual(data["period_unit"], "")
         self.assertNotIn("passport", data)
         self.assertNotIn("assignment", data)
 

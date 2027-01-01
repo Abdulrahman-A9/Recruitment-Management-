@@ -15,8 +15,12 @@ import { PublicWorkerCard } from "@/components/PublicWorkerCard";
 import {
   backendEnabled,
   PlatformApiError,
+  RENTAL_PERIOD_OPTIONS,
   platformApi,
 } from "@/lib/platform-api";
+import { isFutureInterval } from "@/lib/period-validation";
+import { calculateDemoRentalQuote, formatDemoAmount } from "@/lib/rental-pricing";
+import staffRequestStyles from "./StaffRequestCreate.module.css";
 import type {
   CustomerProfile,
   MaintenanceMode,
@@ -31,6 +35,7 @@ import type {
   PlatformUser,
   PublicService,
   PublicWorker,
+  RentalPeriodUnit,
   RecruitmentRequest,
   RentalRequest,
   StaffAccount,
@@ -569,8 +574,14 @@ function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; acc
   const [customerSearch, setCustomerSearch] = useState(validCustomerRef ? `#${validCustomerRef}` : "");
   const [customerId, setCustomerId] = useState(validCustomerRef);
   const [serviceId, setServiceId] = useState("");
+  const [periodUnit, setPeriodUnit] = useState<RentalPeriodUnit | "">("");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
+  const [availableWorkers, setAvailableWorkers] = useState<PublicWorker[]>([]);
+  const [availabilityLoaded, setAvailabilityLoaded] = useState(false);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [requestedWorkerId, setRequestedWorkerId] = useState("");
+  const [paymentPreference, setPaymentPreference] = useState<RentalRequest["payment_method_preference"]>("");
   const [nationality, setNationality] = useState("");
   const [note, setNote] = useState("");
   const [selected, setSelected] = useState("");
@@ -590,6 +601,8 @@ function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; acc
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const initialRequestId = useRef<string | null>(requestedId);
+  const createRequestKey = useRef<string | null>(null);
+  const availabilityRequestKey = useRef("");
   const changeAllowed = account.role === "owner" || account.permissions.includes(`${kind}.change_${kind === "rentals" ? "rentalrequest" : "recruitmentrequest"}`);
   const canViewCustomers = account.role === "owner" || account.permissions.includes("customers.view_customerprofile");
   const serviceKind = kind === "recruitment" ? "recruitment" : "rental";
@@ -642,7 +655,8 @@ function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; acc
     }, customerSearch ? 250 : 0);
     return () => { active = false; window.clearTimeout(timer); };
   }, [addAllowed, createOpen, customerSearch]);
-  const openCreate = () => { setError(""); setMessage(""); setCustomerId(""); setCustomerSearch(""); setServiceId(""); setNote(""); setNationality(""); setStartsAt(""); setEndsAt(""); setCreateOpen(true); };
+  const resetWorkerSearch = () => { availabilityRequestKey.current = ""; setAvailabilityLoading(false); setAvailableWorkers([]); setAvailabilityLoaded(false); setRequestedWorkerId(""); };
+  const openCreate = () => { setError(""); setMessage(""); setCustomerId(""); setCustomerSearch(""); setServiceId(""); setPeriodUnit(""); setNote(""); setNationality(""); setStartsAt(""); setEndsAt(""); setPaymentPreference(""); resetWorkerSearch(); createRequestKey.current = null; setCreateOpen(true); };
   const closeCreate = (clearCustomer = false) => {
     setCreateOpen(false);
     const url = new URL(window.location.href);
@@ -650,7 +664,68 @@ function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; acc
     if (clearCustomer) url.searchParams.delete("customer");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   };
-  const create = async (event: React.FormEvent) => { event.preventDefault(); setBusy(true); setError(""); setMessage(""); try { const created = kind === "recruitment" ? await platformApi.createStaffRecruitmentRequest(Number(customerId), { service_id: serviceId, nationality_preference: nationality, customer_note: note }) : await platformApi.createStaffRentalRequest(Number(customerId), { service_id: serviceId, starts_at: new Date(startsAt).toISOString(), ends_at: new Date(endsAt).toISOString(), customer_note: note }); closeCreate(true); setSelected(created.id); setFilter("all"); setQuery(""); setPage(1); await refresh(1, "all", ""); setMessage("تم إنشاء الطلب في حالة المراجعة الأولية. لا يعني ذلك عقدًا أو دفعًا أو تخصيصًا."); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } };
+  const findMatchingWorkers = async () => {
+    setError("");
+    if (!serviceId || !periodUnit || !isFutureInterval(startsAt, endsAt)) {
+      setError("اختاري خدمة ومدة وبداية مستقبلية ونهاية بعدها أولًا.");
+      return;
+    }
+    const requestKey = JSON.stringify([serviceId, periodUnit, startsAt, endsAt]);
+    availabilityRequestKey.current = requestKey;
+    setAvailabilityLoading(true);
+    setAvailabilityLoaded(false);
+    setAvailableWorkers([]);
+    setRequestedWorkerId("");
+    try {
+      const result = await platformApi.workers({
+        service_id: serviceId,
+        period_unit: periodUnit,
+        starts_at: new Date(startsAt).toISOString(),
+        ends_at: new Date(endsAt).toISOString(),
+        page_size: 48,
+      });
+      if (availabilityRequestKey.current === requestKey) {
+        setAvailableWorkers(result.results);
+        setAvailabilityLoaded(true);
+      }
+    } catch (reason) {
+      if (availabilityRequestKey.current === requestKey) setError(errorMessage(reason));
+    } finally {
+      if (availabilityRequestKey.current === requestKey) setAvailabilityLoading(false);
+    }
+  };
+  const create = async (event: React.FormEvent) => {
+    event.preventDefault(); setBusy(true); setError(""); setMessage("");
+    try {
+      let created: AnyRequest;
+      if (kind === "recruitment") {
+        created = await platformApi.createStaffRecruitmentRequest(Number(customerId), { service_id: serviceId, nationality_preference: nationality, customer_note: note });
+      } else {
+        if (!customerId || !serviceId || !periodUnit || !requestedWorkerId || !availabilityLoaded || !isFutureInterval(startsAt, endsAt)) {
+          throw new Error("اختاري عميلًا وخدمة وعاملة من نتائج الفترة المحددة، ثم تحققي من التواريخ.");
+        }
+        if (!availableWorkers.some((worker) => worker.id === requestedWorkerId)) {
+          throw new Error("أعيدي البحث عن العاملات لهذه الفترة قبل إنشاء الطلب.");
+        }
+        await platformApi.workerProfile(requestedWorkerId, {
+          service_id: serviceId,
+          period_unit: periodUnit,
+          starts_at: new Date(startsAt).toISOString(),
+          ends_at: new Date(endsAt).toISOString(),
+        });
+        created = await platformApi.createStaffRentalRequest(Number(customerId), {
+          service_id: serviceId,
+          requested_worker_id: requestedWorkerId,
+          requested_period_unit: periodUnit,
+          starts_at: new Date(startsAt).toISOString(),
+          ends_at: new Date(endsAt).toISOString(),
+          customer_note: note,
+          payment_method_preference: paymentPreference,
+        }, createRequestKey.current ||= crypto.randomUUID());
+      }
+      closeCreate(true); setSelected(created.id); setFilter("all"); setQuery(""); setPage(1); await refresh(1, "all", ""); setMessage("تم إنشاء طلب العميل للمراجعة، مع حفظ تفضيل العاملة والفترة. لا يمثل حجزًا مؤكدًا أو عقدًا أو دفعًا.");
+    } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); }
+  };
   const update = async (event: React.FormEvent) => { event.preventDefault(); if (!selected) return; setBusy(true); setError(""); setMessage(""); try { if (kind === "recruitment") await platformApi.updateRecruitmentRequest(selected, { status_after: status, message: updateMessage, customer_visible: visible }); else await platformApi.updateRentalRequest(selected, { status_after: status, message: updateMessage, customer_visible: visible }); setUpdateMessage(""); setUpdateOpen(false); await refresh(); setMessage("تم تسجيل تحديث الطلب."); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } };
   const filtered = items;
   const counts = { submitted: items.filter((item) => item.status === "submitted").length, under_review: items.filter((item) => item.status === "under_review").length, closed: items.filter((item) => item.status === "closed").length };
@@ -661,7 +736,35 @@ function StaffRequests({ kind, account }: { kind: "recruitment" | "rentals"; acc
       {loading ? <div className="admin-resource-empty" role="status">جارٍ تحميل سجل الطلبات…</div> : filtered.length ? <div className="admin-request-list">{filtered.map((item) => <button className={`admin-request-row ${selected === item.id ? "is-selected" : ""}`} key={item.id} type="button" onClick={() => { setSelected(item.id); setStatus(item.status); }}><span className={`admin-request-kind is-${kind}`}><Icon name={kind === "recruitment" ? "file" : "calendar"}/></span><span className="admin-request-copy"><strong>{item.service_name}</strong><small>طلب #{item.id.slice(0, 8).toUpperCase()} · العميل #{item.customer_id ?? "—"}</small></span><span className={`admin-state-pill is-${item.status}`}>{statusLabel(item.status)}</span><time>{formatDate(item.created_at)}</time></button>)}</div> : <div className="admin-resource-empty"><span className="admin-empty-mark"><Icon name="file" size={24}/></span><h3>{total ? "لا توجد نتائج مطابقة" : "لا توجد طلبات في هذا القسم"}</h3><p>{total ? "عدّلي البحث أو حالة العرض." : "ستظهر الطلبات هنا بعد إرسالها أو إضافتها لعميل مسجل."}</p></div>}
       <nav className="admin-request-pagination" aria-label="صفحات الطلبات"><span>صفحة {page.toLocaleString("ar-SA-u-nu-latn")}</span><div><button type="button" className="button button-outline button-compact" disabled={!hasPrevious || loading} onClick={() => { setLoading(true); setPage((current) => Math.max(1, current - 1)); }}>السابق</button><button type="button" className="button button-outline button-compact" disabled={!hasNext || loading} onClick={() => { setLoading(true); setPage((current) => current + 1); }}>التالي</button></div></nav></div>
       <aside className="admin-request-detail">{selectedItem ? <><header><div><span className="eyebrow">تفاصيل الطلب</span><h2>{selectedItem.service_name}</h2><small>#{selectedItem.id}</small></div><span className={`admin-state-pill is-${selectedItem.status}`}>{statusLabel(selectedItem.status)}</span></header><div className="admin-request-facts"><div><span>العميل</span><strong>#{selectedItem.customer_id ?? "—"}</strong>{canViewCustomers && selectedItem.customer_id ? <Link className="admin-request-customer-link" href={`${base}/customers?q=%23${selectedItem.customer_id}`}>فتح ملف العميل</Link> : null}</div><div><span>تاريخ الإنشاء</span><strong>{formatDate(selectedItem.created_at)}</strong></div>{"starts_at" in selectedItem ? <><div><span>بداية الفترة المطلوبة</span><strong>{formatDate(selectedItem.starts_at)}</strong></div><div><span>نهاية الفترة المطلوبة</span><strong>{formatDate(selectedItem.ends_at)}</strong></div><div><span>العاملة المطلوبة</span><strong>{selectedItem.requested_worker_name || "لم يحدد العميل تفضيلًا"}</strong></div><div><span>طريقة السداد المفضلة</span><strong>{selectedItem.payment_method_preference === "cash_at_office" ? "نقدًا في المكتب" : selectedItem.payment_method_preference === "electronic" ? "إلكترونيًا" : "لم يحددها العميل"}</strong></div></> : selectedItem.nationality_preference ? <div><span>الجنسية المفضلة</span><strong>{selectedItem.nationality_preference}</strong></div> : null}</div>{selectedItem.customer_note ? <div className="admin-request-note"><span>ملاحظة العميل</span><p>{selectedItem.customer_note}</p></div> : null}<div className="admin-request-update-preview"><h3>تحديثات محفوظة</h3>{selectedItem.updates.length ? <ol className="platform-updates">{selectedItem.updates.map((item) => <li key={item.id}><strong>{item.status_after ? statusLabel(item.status_after) : "تحديث"}</strong><span>{item.message}</span><time>{formatDate(item.created_at)}</time></li>)}</ol> : <p className="platform-muted">لا توجد تحديثات بعد.</p>}</div>{changeAllowed ? <button className="button button-primary button-wide" type="button" onClick={() => { setStatus(selectedItem.status); setUpdateOpen(true); }}>إضافة تحديث للطلب</button> : <p className="platform-muted">صلاحيتك تتيح الاطلاع فقط.</p>}<p className="admin-request-boundary">حالة الطلب منفصلة عن العقد والدفع والتسليم والتخصيص. تفضيل العاملة وطريقة السداد لا يثبتان تخصيصًا أو تحصيلًا.</p></> : <div className="admin-resource-empty"><span className="admin-empty-mark"><Icon name="file" size={24}/></span><h3>اختاري طلبًا لعرض تفاصيله</h3><p>ستظهر هنا بيانات الخدمة والفترة والتحديثات المحفوظة.</p></div>}</aside></section>
-    <FormModal open={createOpen} title="إضافة طلب لعميل مسجل" description="هذا ينشئ طلبًا للمراجعة فقط؛ لا يسجل عقدًا أو دفعًا أو حجزًا مؤكدًا." onClose={() => closeCreate()}><form className="platform-form admin-modal-form" onSubmit={create}><label className="field"><span>ابحثي عن العميل</span><input value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} placeholder="الاسم أو البريد أو الجوال أو #رقم العميل" aria-label="البحث عن عميل مسجل"/></label><label className="field"><span>العميل</span><select value={customerId} onChange={(event) => setCustomerId(event.target.value)} required><option value="">اختاري عميلًا مسجلًا</option>{customers.map((customer) => <option value={customer.id} key={customer.id}>{customer.full_name} · {customer.email}</option>)}</select></label><label className="field"><span>الخدمة المنشورة</span><select value={serviceId} onChange={(event) => setServiceId(event.target.value)} required><option value="">اختاري خدمة</option>{services.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label>{kind === "recruitment" ? <label className="field"><span>الجنسية المفضلة، اختياري</span><input maxLength={80} value={nationality} onChange={(event) => setNationality(event.target.value)}/></label> : <div className="platform-form-grid"><label className="field"><span>بداية الفترة المطلوبة</span><input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} required/></label><label className="field"><span>نهاية الفترة المطلوبة</span><input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} required/></label></div>}<label className="field"><span>ملاحظة الطلب</span><textarea maxLength={1200} value={note} onChange={(event) => setNote(event.target.value)}/></label>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button className="button button-primary" disabled={busy || !services.length}>{busy ? "جارٍ إنشاء الطلب…" : "إنشاء للمراجعة"}</button><button type="button" className="button button-outline" disabled={busy} onClick={() => closeCreate()}>إلغاء</button></div></form></FormModal>
+    <FormModal open={createOpen} title={kind === "rentals" ? "طلب تأجير لعميل مسجل" : "طلب استقدام لعميل مسجل"} description={kind === "rentals" ? "اختاري الخدمة والفترة أولًا، ثم استعرضي ملفات العاملات المطابقة مبدئيًا قبل تسجيل الطلب للعميل." : "أنشئي طلبًا للمراجعة باستخدام حساب العميل المسجل."} onClose={() => closeCreate()}>
+      <form className="platform-form admin-modal-form" onSubmit={create}>
+        <label className="field"><span>ابحثي عن العميل</span><input value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} placeholder="الاسم أو البريد أو الجوال أو #رقم العميل" aria-label="البحث عن عميل مسجل"/></label>
+        <label className="field"><span>العميل</span><select value={customerId} onChange={(event) => { setCustomerId(event.target.value); createRequestKey.current = null; }} required><option value="">اختاري عميلًا مسجلًا</option>{customers.map((customer) => <option value={customer.id} key={customer.id}>{customer.full_name} · {customer.email}</option>)}</select></label>
+        <label className="field"><span>الخدمة المنشورة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); resetWorkerSearch(); createRequestKey.current = null; }} required><option value="">اختاري خدمة</option>{services.map((service) => <option value={service.id} key={service.id}>{service.name}</option>)}</select></label>
+        {kind === "recruitment" ? <label className="field"><span>الجنسية المفضلة، اختياري</span><input maxLength={80} value={nationality} onChange={(event) => setNationality(event.target.value)}/></label> : <>
+          <fieldset className={staffRequestStyles.periodFieldset}><legend>نوع المدة</legend><div className={staffRequestStyles.periodChoices}>{RENTAL_PERIOD_OPTIONS.map((option) => <label key={option.value} className={periodUnit === option.value ? staffRequestStyles.selected : ""}><input type="radio" name="staff-rental-period" checked={periodUnit === option.value} onChange={() => { setPeriodUnit(option.value); resetWorkerSearch(); createRequestKey.current = null; }}/><span>{option.label}</span></label>)}</div></fieldset>
+          <div className="platform-form-grid"><label className="field"><span>تاريخ ووقت البداية</span><input type="datetime-local" value={startsAt} onChange={(event) => { setStartsAt(event.target.value); resetWorkerSearch(); createRequestKey.current = null; }} required/></label><label className="field"><span>تاريخ ووقت النهاية</span><input type="datetime-local" value={endsAt} onChange={(event) => { setEndsAt(event.target.value); resetWorkerSearch(); createRequestKey.current = null; }} required/></label></div>
+          <div className={staffRequestStyles.availabilityPanel}>
+            <div className={staffRequestStyles.availabilityHeading}><div><strong>العاملات المطابقات للخدمة والفترة</strong><p>النتائج أولية واستشارية؛ لا تثبت التوفر التشغيلي أو الجاهزية.</p></div><button type="button" className="button button-outline button-compact" disabled={availabilityLoading} onClick={() => void findMatchingWorkers()}>{availabilityLoading ? "جارٍ البحث…" : "عرض العاملات"}</button></div>
+            {availabilityLoaded ? availableWorkers.length ? <div className={staffRequestStyles.workerOptions}>{availableWorkers.map((worker) => {
+              const workerService = worker.rental_services.find((item) => item.id === serviceId);
+              const quote = periodUnit ? calculateDemoRentalQuote(startsAt, endsAt, periodUnit, workerService?.rates?.[periodUnit]) : null;
+              return <button type="button" key={worker.id} className={`${staffRequestStyles.workerOption} ${requestedWorkerId === worker.id ? staffRequestStyles.workerSelected : ""}`} aria-pressed={requestedWorkerId === worker.id} onClick={() => { setRequestedWorkerId(worker.id); createRequestKey.current = null; }}>
+                {worker.portrait_url ? <Image className={staffRequestStyles.workerPortrait} src={worker.portrait_url} alt="" width={58} height={58} unoptimized/> : <span className={staffRequestStyles.workerInitial}>{worker.public_name.slice(0, 1)}</span>}
+                <span className={staffRequestStyles.workerIdentity}><strong>{worker.public_name}</strong><small>{worker.nationality} · {worker.experience_years.toLocaleString("ar-SA-u-nu-latn")} سنوات خبرة</small><em>تحتاج مراجعة التوفر والجاهزية</em></span>
+                <span className={staffRequestStyles.workerRate}><small>سعر اختبار</small><strong>{quote ? `${formatDemoAmount(quote.total)} ر.س` : "غير محدد"}</strong></span>
+              </button>;
+            })}</div> : <p className={staffRequestStyles.availabilityEmpty}>لا توجد ملفات منشورة مطابقة لهذه الخدمة والمدة. جرّبي فترة أو خدمة أخرى.</p> : <p className={staffRequestStyles.availabilityEmpty}>حددي المدة والتواريخ ثم اضغطي «عرض العاملات».</p>}
+            <small className={staffRequestStyles.demoPriceNotice}>أي سعر ظاهر تجريبي وغير معتمد، ولا يدخل في الطلب كدفعة أو عقد.</small>
+          </div>
+          <label className="field"><span>تفضيل السداد الذي أكده العميل</span><select value={paymentPreference} onChange={(event) => { setPaymentPreference(event.target.value as RentalRequest["payment_method_preference"]); createRequestKey.current = null; }}><option value="">لم يحدده بعد</option><option value="cash_at_office">نقدًا في مكتب الشركة</option><option value="electronic">الدفع الإلكتروني (تفضيل فقط)</option></select></label>
+        </>}
+        <label className="field"><span>ملاحظة الطلب</span><textarea maxLength={1200} value={note} onChange={(event) => { setNote(event.target.value); createRequestKey.current = null; }}/></label>
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <p className={staffRequestStyles.requestBoundary}>سيُحفظ طلب العميل للمتابعة فقط. لا ينشئ هذا الإجراء حجزًا مؤكدًا أو عقدًا أو دفعة، ونتيجة البحث لا تعني توفر العاملة فعليًا.</p>
+        <div className="button-row"><button className="button button-primary" disabled={busy || !services.length || (kind === "rentals" && (!availabilityLoaded || !requestedWorkerId || !periodUnit))}>{busy ? "جارٍ إنشاء الطلب…" : kind === "rentals" ? "إنشاء طلب التأجير للعميل" : "إنشاء طلب الاستقدام"}</button><button type="button" className="button button-outline" disabled={busy} onClick={() => closeCreate()}>إلغاء</button></div>
+      </form>
+    </FormModal>
     <FormModal open={updateOpen} title="تسجيل تحديث للطلب" description="التحديث يحفظ حالة الطلب والرسالة، ولا يمثل تحققًا من أي مرحلة أخرى." onClose={() => setUpdateOpen(false)}><form className="platform-form admin-modal-form" onSubmit={update}><label className="field"><span>الحالة</span><select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}><option value="submitted">وصل للمراجعة</option><option value="under_review">قيد المراجعة</option><option value="closed">مغلق</option></select></label><label className="field"><span>رسالة التحديث</span><textarea maxLength={1500} value={updateMessage} onChange={(event) => setUpdateMessage(event.target.value)} required/></label><label className="platform-check"><input type="checkbox" checked={visible} onChange={(event) => setVisible(event.target.checked)}/> إظهار الرسالة للعميل</label>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button className="button button-primary" disabled={busy}>{busy ? "جارٍ الحفظ…" : "حفظ التحديث"}</button><button type="button" className="button button-outline" disabled={busy} onClick={() => setUpdateOpen(false)}>إلغاء</button></div></form></FormModal>
   </main>;
 }

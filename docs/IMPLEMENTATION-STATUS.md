@@ -293,3 +293,25 @@ The Render service is still on its existing Free plan with one instance. Its def
 | Same Playwright worker-page measurement before/after, 1440×900 | Before: 40,210, 11,678 and 11,854 ms to first worker card (median 11,854 ms). After: 6,960, 5,812 and 5,587 ms (median 5,812 ms), a 51% reduction in this three-run sample. Worker-directory API duration median decreased from 4,446 ms to 2,668 ms. Each after-run rendered all 12 workers. |
 
 These measurements cover the public worker-directory route on a synthetic development deployment. They do not prove that every page is 2× faster, that JavaScript transfer size decreased, or that the platform meets a production performance target. The before sample included a 40-second outlier during which 15-second maintenance polls were also visible; the exact cause of that outlier is not established. OPEN-09 targets remain unresolved, and no implementation phase or production-readiness gate is marked complete.
+
+## Worker rental pricing and customer/staff request completion slice (2027-01-01)
+
+The public worker profile's period action now opens the worker-specific request route. The request view offers only the selected worker's linked rental services and configured period units, reuses signed-in customer contact details, validates the future interval, and provides a review step. Editable worker/service/unit rates are labeled as test estimates and explicitly unapproved. Quote display is presentation-only and never writes a payment or approved price.
+
+Authorized staff can create a nonbinding rental request for an existing customer. The form scopes its candidate search to the published rental service and selected period unit, requests a future interval, discards stale search results and rechecks the selected worker before submission. Candidate results remain advisory; they do not establish physical availability, readiness, allocation or commitment. The customer dashboard now has a responsive sidebar linking to requests, workers, services and account details.
+
+Neon project `recruitment-management-dev`, branch `backend-development` was confirmed as the development target. Additive migration `workforce.0004_workerprofile_rental_rates` and weekly-choice migration `rentals.0005_alter_rentalrequest_requested_period_unit` are recorded there. No production branch was changed. The idempotent worker seed operation updated only synthetic worker records: all 12 synthetic profiles now have editable demo estimates, five include a weekly option, and zero retain the old confusing biography sentence. Commercial rate, duration, cancellation, extension and payment decisions remain open.
+
+| Check | Result |
+|---|---|
+| Worker and rental Django tests on isolated SQLite | PASS — 21 tests. |
+| Broader isolated SQLite suite, excluding the PostgreSQL-only recruitment race test | PASS — 93 tests, 5 skipped. |
+| Full SQLite suite attempt | SQLite table-lock error in the existing concurrent duplicate recruitment submission test. SQLite is not valid evidence for the PostgreSQL race gate; no PostgreSQL race result is claimed by this slice. |
+| Django system check | PASS — no findings. |
+| `makemigrations --check --dry-run` | PASS — no model/migration drift. |
+| OpenAPI validation | PASS — zero errors, one existing duplicate enum-name warning. |
+| Frontend lint, typecheck and demo invariants | PASS. |
+| Frontend production build with backend mode and configured API origin | PASS. |
+| Development database verification | PASS — all 12 worker rows have demo rates, five include a weekly rate, both new migration records exist, and the old biography text is absent. |
+
+This is an incremental demo workflow, not production readiness or a completed implementation phase. No browser interaction was run in this session because the local browser host was unavailable. Deployment status must be verified separately after the main-branch update.

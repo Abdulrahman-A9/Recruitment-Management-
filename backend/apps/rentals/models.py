@@ -21,6 +21,7 @@ class RentalRequest(models.Model):
     class PeriodUnit(models.TextChoices):
         HOURLY = "hourly", "Hourly"
         DAILY = "daily", "Daily"
+        WEEKLY = "weekly", "Weekly"
         MONTHLY = "monthly", "Monthly"
         YEARLY = "yearly", "Yearly"
 

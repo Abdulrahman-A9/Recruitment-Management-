@@ -1,3 +1,4 @@
+from django.db import connection
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -56,6 +57,16 @@ def public_rental_service_options():
     ]
 
 
+def filter_period_unit(queryset, period_unit):
+    if not period_unit:
+        return queryset
+    if connection.features.supports_json_field_contains:
+        return queryset.filter(rental_period_units__contains=[period_unit])
+    # SQLite is used for isolated API validation only; production PostgreSQL
+    # performs the bounded JSONB containment filter in the database.
+    return [worker for worker in queryset if period_unit in worker.rental_period_units]
+
+
 class WorkerAvailabilityView(ListAPIView):
     serializer_class = PublicWorkerSerializer
     permission_classes = (AllowAny,)
@@ -98,11 +109,13 @@ class WorkerAvailabilityView(ListAPIView):
             queryset = queryset.filter(experience_years__gte=values["min_experience"])
         if values.get("max_experience") is not None:
             queryset = queryset.filter(experience_years__lte=values["max_experience"])
+        queryset = filter_period_unit(queryset, values.get("period_unit"))
         page = self.paginate_queryset(queryset)
         serializer = self.get_serializer(page, many=True)
         response = self.get_paginated_response(serializer.data)
         response.data["service_id"] = str(service.id)
         response.data["period"] = {key: value.isoformat() for key, value in self.query_period.items()}
+        response.data["period_unit"] = values.get("period_unit", "")
         response.data["rental_services"] = public_rental_service_options()
         response.data["advisory_only"] = True
         response.data["filter_options"] = filter_options
@@ -182,12 +195,15 @@ class WorkerAvailabilityDetailView(APIView):
             public_worker_relations(WorkerProfile.objects.filter(is_published=True, services=service)),
             pk=worker_id,
         )
+        if values.get("period_unit") and values["period_unit"] not in worker.rental_period_units:
+            return Response({"code": "rental_period_unit_not_offered", "detail": "This worker does not offer the selected period."}, status=status.HTTP_404_NOT_FOUND)
         result = PublicWorkerSerializer(worker).data
         result["service_id"] = str(service.id)
         result["period"] = {
             "starts_at": values["starts_at"].isoformat(),
             "ends_at": values["ends_at"].isoformat(),
         }
+        result["period_unit"] = values.get("period_unit", "")
         result["advisory_only"] = True
         return Response(result)
 

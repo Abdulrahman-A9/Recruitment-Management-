@@ -1,3 +1,5 @@
+from decimal import Decimal, InvalidOperation
+
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -9,6 +11,7 @@ class WorkerAvailabilityQuerySerializer(serializers.Serializer):
     service_id = serializers.UUIDField()
     starts_at = StrictOffsetDateTimeField()
     ends_at = StrictOffsetDateTimeField()
+    period_unit = serializers.ChoiceField(choices=WorkerProfile.RentalPeriodUnit.choices, required=False)
     q = serializers.CharField(required=False, allow_blank=True, max_length=120, trim_whitespace=True)
     nationality = serializers.CharField(required=False, allow_blank=True, max_length=80, trim_whitespace=True)
     occupation = serializers.CharField(required=False, allow_blank=True, max_length=80, trim_whitespace=True)
@@ -84,10 +87,30 @@ class PublicWorkerSerializer(serializers.ModelSerializer):
                 kind="rental",
                 is_published=True,
             ).only("id", "slug", "name", "summary").order_by("display_order", "name", "id")
-        return [
-            {"id": str(service.id), "slug": service.slug, "name": service.name, "summary": service.summary}
-            for service in services
-        ]
+        units = set(self.get_rental_period_units(obj))
+        configured = obj.rental_rates if isinstance(obj.rental_rates, dict) else {}
+        result = []
+        for service in services:
+            rates = configured.get(str(service.id), {})
+            safe_rates = {}
+            if isinstance(rates, dict):
+                for unit, amount in rates.items():
+                    if unit not in units or isinstance(amount, bool) or not isinstance(amount, (str, int, float)):
+                        continue
+                    try:
+                        price = Decimal(str(amount))
+                    except (InvalidOperation, ValueError):
+                        continue
+                    if price.is_finite() and Decimal("0") < price <= Decimal("999999.99") and price.as_tuple().exponent >= -2:
+                        safe_rates[unit] = format(price.quantize(Decimal("0.01")), "f")
+            result.append({
+                "id": str(service.id),
+                "slug": service.slug,
+                "name": service.name,
+                "summary": service.summary,
+                "rates": safe_rates,
+            })
+        return result
 
     @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(choices=WorkerProfile.RentalPeriodUnit.choices)))
     def get_rental_period_units(self, obj):
@@ -118,10 +141,11 @@ class PublicWorkerDirectorySerializer(PublicWorkerSerializer):
 class PublicWorkerAvailabilityDetailSerializer(PublicWorkerSerializer):
     service_id = serializers.UUIDField(read_only=True)
     period = serializers.DictField(child=serializers.DateTimeField(), read_only=True)
+    period_unit = serializers.ChoiceField(choices=WorkerProfile.RentalPeriodUnit.choices, allow_blank=True, read_only=True)
     advisory_only = serializers.BooleanField(read_only=True)
 
     class Meta(PublicWorkerSerializer.Meta):
-        fields = PublicWorkerSerializer.Meta.fields + ("service_id", "period", "advisory_only")
+        fields = PublicWorkerSerializer.Meta.fields + ("service_id", "period", "period_unit", "advisory_only")
 
 
 class WorkerFilterOptionsSerializer(serializers.Serializer):
@@ -135,6 +159,7 @@ class PublicRentalServiceSerializer(serializers.Serializer):
     slug = serializers.CharField()
     name = serializers.CharField()
     summary = serializers.CharField(allow_blank=True)
+    rates = serializers.DictField(child=serializers.CharField(), required=False)
 
 
 class WorkerAvailabilityPageSerializer(serializers.Serializer):
@@ -145,6 +170,7 @@ class WorkerAvailabilityPageSerializer(serializers.Serializer):
     rental_services = PublicRentalServiceSerializer(many=True)
     service_id = serializers.UUIDField()
     period = serializers.DictField(child=serializers.DateTimeField())
+    period_unit = serializers.ChoiceField(choices=WorkerProfile.RentalPeriodUnit.choices, required=False)
     advisory_only = serializers.BooleanField()
     filter_options = WorkerFilterOptionsSerializer()
 

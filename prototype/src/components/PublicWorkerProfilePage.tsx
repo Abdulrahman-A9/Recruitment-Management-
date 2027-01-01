@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/ui";
 import { PlatformApiError, RENTAL_PERIOD_OPTIONS, platformApi } from "@/lib/platform-api";
+import { formatDemoAmount } from "@/lib/rental-pricing";
 import type { PublicWorker, RentalPeriodUnit } from "@/lib/platform-api";
 
 type PeriodContext = { service_id: string; starts_at: string; ends_at: string };
@@ -50,6 +51,7 @@ export function PublicWorkerProfilePage({ workerId }: { workerId: string }) {
         if (active) {
           setWorker(result);
           setServiceId(service && result.rental_services.some((item) => item.id === service) ? service : result.rental_services[0]?.id || "");
+          if (window.location.hash === "#worker-periods") setTab("services");
         }
       } catch (reason) {
         if (active) setError(errorMessage(reason));
@@ -60,6 +62,11 @@ export function PublicWorkerProfilePage({ workerId }: { workerId: string }) {
     void load();
     return () => { active = false; };
   }, [workerId]);
+
+  useEffect(() => {
+    if (tab !== "services" || window.location.hash !== "#worker-periods") return;
+    document.getElementById("worker-periods")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [tab]);
 
   const selectedService = useMemo(() => worker?.rental_services.find((item) => item.id === serviceId) ?? null, [worker, serviceId]);
   const modes = worker?.rental_period_units ?? [];
@@ -100,10 +107,10 @@ export function PublicWorkerProfilePage({ workerId }: { workerId: string }) {
 
       <aside className="worker-profile-booking-card">
         <div className="worker-booking-card-head"><span className="worker-booking-card-icon"><Icon name="calendar" size={21}/></span><div><h2>احجزي هذه العاملة</h2><p>اختاري خدمة مسموحة وارسلي الفترة المطلوبة.</p></div></div>
-        <div className="worker-booking-quote"><span>السعر التقديري</span><strong>تحدده الشركة</strong><small>يظهر المبلغ بعد اعتماد سعر الخدمة ومراجعة الطلب.</small></div>
+        <div className="worker-booking-quote"><span>أسعار تجربة غير معتمدة</span>{selectedService?.rates && Object.keys(selectedService.rates).length ? <div className="worker-profile-quote-rates">{modes.map((mode) => <span key={mode}>{unitLabel(mode)} <strong>{selectedService.rates?.[mode] ? `${formatDemoAmount(Number(selectedService.rates[mode]))} ر.س` : "غير محدد"}</strong></span>)}</div> : <strong>لم يضف سعر تجريبي بعد</strong>}<small>للتجربة فقط. السعر الفعلي تحدده الشركة بعد اعتماد سياساتها.</small></div>
         {worker.rental_services.length ? <label className="field worker-profile-service-select"><span>الخدمة</span><select value={serviceId} onChange={(event) => setServiceId(event.target.value)} aria-label="اختيار الخدمة"><option value="">اختاري خدمة</option>{worker.rental_services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label> : <p className="worker-profile-no-service">لا توجد خدمة تأجير منشورة مرتبطة بهذا الملف.</p>}
         <div className="worker-profile-booking-modes"><span>المدد المسموحة</span>{modes.length ? modes.map((unit) => <span key={unit}>{unitLabel(unit)}</span>) : <small>لم تحدد الشركة مدة لهذا الملف بعد.</small>}</div>
-        <Link className="button button-primary button-wide" aria-disabled={!selectedService || !modes.length} href={selectedService && modes.length ? bookingHref : "#worker-periods"} onClick={(event) => { if (!selectedService || !modes.length) event.preventDefault(); }}>اختاري الفترة <Icon name="arrow" size={16}/></Link>
+        <Link className="button button-primary button-wide" href={bookingHref}>اختاري الفترة <Icon name="arrow" size={16}/></Link>
         <Link className="worker-profile-contact" href="/contact"><Icon name="message" size={16}/>تواصلي مع الشركة</Link>
       </aside>
     </section>
@@ -115,7 +122,7 @@ export function PublicWorkerProfilePage({ workerId }: { workerId: string }) {
     <section className="worker-profile-tab-panel" role="tabpanel" aria-live="polite">
       {tab === "profile" ? <div className="worker-profile-detail-grid"><article className="worker-profile-detail-card worker-profile-summary"><header><Icon name="file" size={21}/><h2>نبذة مهنية</h2></header><p>{worker.biography || "لم تضف الشركة نبذة مهنية لهذا الملف."}</p><div className="worker-profile-detail-divider"/><h3>اللغات</h3><div className="worker-profile-chip-list">{worker.languages.length ? worker.languages.map((language) => <span key={language}>{language}</span>) : <small>لا توجد لغات منشورة.</small>}</div></article><article className="worker-profile-detail-card"><header><Icon name="sparkle" size={21}/><h2>المهارات الرئيسية</h2></header><div className="worker-profile-skill-list">{worker.skills.length ? worker.skills.map((skill) => <div key={skill}><Icon name="check" size={16}/>{skill}</div>) : <p>لم تضف الشركة مهارات منشورة لهذا الملف.</p>}</div></article><article className="worker-profile-advisory-card"><Icon name="info" size={20}/><div><strong>{period ? "نتيجة مرتبطة بفترة" : "التوفر غير مقيم"}</strong><p>{period ? `الاستعلام الذي فتح هذا الملف يخص ${formatDate(period.starts_at)} إلى ${formatDate(period.ends_at)}. يظل التحقق تشغيليًا واستشاريًا.` : "ملف العاملة لا يثبت التوفر أو الجاهزية. ترسل الفترة للشركة للمراجعة قبل أي التزام."}</p></div></article></div> : null}
       {tab === "services" ? <div id="worker-periods" className="worker-profile-detail-card worker-profile-services-panel"><header><Icon name="services" size={21}/><h2>الخدمات والفترات المسموحة</h2></header><p>تعرض هذه القائمة ما ربطته الشركة بالملف. ظهور الخيار لا يعني تأكيد التوفر للفترة المختارة.</p><div className="worker-profile-service-list">{worker.rental_services.map((service) => <article key={service.id}><div><span className="worker-service-mark"><Icon name="home" size={19}/></span><div><h3>{service.name}</h3><p>{service.summary || "خدمة منشورة من الشركة."}</p></div></div><div className="worker-profile-service-modes">{modes.length ? modes.map((unit) => <span key={unit}><Icon name="check" size={13}/>{unitLabel(unit)}</span>) : <small>لم تحدد الشركة مددًا لهذا الملف.</small>}</div></article>)}{!worker.rental_services.length ? <p className="worker-profile-no-service">لا توجد خدمات تأجير مرتبطة بهذا الملف.</p> : null}</div></div> : null}
-      {tab === "pricing" ? <div className="worker-profile-detail-card worker-profile-policy-panel"><span className="worker-policy-icon"><Icon name="wallet" size={24}/></span><div><span className="eyebrow">السعر والمدة</span><h2>تراجع الشركة السعر قبل اعتماد الطلب</h2><p>لا يوجد سعر منشور معتمد لهذا الملف حاليًا. سترين السعر عندما تضيف الشركة تسعير الخدمة وتؤكد تفاصيل الطلب.</p><div className="worker-profile-chip-list">{modes.map((unit) => <span key={unit}>{unitLabel(unit)}</span>)}</div></div></div> : null}
+      {tab === "pricing" ? <div className="worker-profile-detail-card worker-profile-pricing-panel"><header><Icon name="wallet" size={21}/><h2>أسعار التجربة</h2></header><p>هذه أرقام اختبار قابلة للتعديل من إدارة ملف العاملة، وليست أسعارًا تجارية معتمدة أو مبالغ مستحقة.</p>{selectedService ? <div className="worker-profile-rate-grid">{modes.map((mode) => <article key={mode}><span>{unitLabel(mode)}</span><strong>{selectedService.rates?.[mode] ? `${formatDemoAmount(Number(selectedService.rates[mode]))} ر.س` : "غير محدد"}</strong><small>{selectedService.name}</small></article>)}</div> : <p>اختاري خدمة من بطاقة الحجز لعرض أسعارها التجريبية.</p>}</div> : null}
       {tab === "documents" ? <div className="worker-profile-detail-card worker-profile-policy-panel"><span className="worker-policy-icon"><Icon name="shield" size={24}/></span><div><span className="eyebrow">الخصوصية والاعتماد</span><h2>بيانات الملف المنشورة فقط</h2><p>تُعرض المعلومات التي نشرتها الشركة ضمن الملف العام. لا تُعرض وثائق الهوية أو الإقامة أو المرفقات الخاصة في هذه الصفحة.</p><p className="worker-profile-policy-note">لا يظهر في هذا الملف تصنيف تحقق أو اعتماد غير موجود في بيانات الشركة.</p></div></div> : null}
     </section>
 

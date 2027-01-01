@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui";
 import { PlatformApiError, platformApi } from "@/lib/platform-api";
 import type { CustomerProfile, PlatformUser, RecruitmentRequest, RentalRequest } from "@/lib/platform-api";
+import styles from "./CustomerAccountDashboard.module.css";
 
 type Account = CustomerProfile | PlatformUser;
 type RequestItem = { kind: "recruitment"; value: RecruitmentRequest } | { kind: "rental"; value: RentalRequest };
@@ -147,10 +148,22 @@ export function CustomerAccountDashboard({ account, onLogout }: { account: Accou
       </section>
 
       <aside className="customer-account-aside-v2">
+        <section className={styles.identityCard} aria-label="الحساب الحالي">
+          <span className={styles.avatar} aria-hidden="true">{profile.full_name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("") || "ع"}</span>
+          <div><span className="eyebrow">حساب العميل</span><strong>{profile.full_name}</strong><small>{profile.email}</small></div>
+        </section>
+        <nav className={styles.navigation} aria-label="تنقل حساب العميل">
+          <span className={styles.navigationLabel}>مساحة العميل</span>
+          <Link href="/account" aria-current="page" className={styles.navigationItem}><Icon name="grid" size={17}/><span>نظرة عامة</span></Link>
+          <a href="#requests" className={styles.navigationItem}><Icon name="file" size={17}/><span>طلباتي</span><b>{requests.length.toLocaleString("ar-SA-u-nu-latn")}</b></a>
+          <Link href="/workers" className={styles.navigationItem}><Icon name="users" size={17}/><span>العاملات</span></Link>
+          <Link href="/services" className={styles.navigationItem}><Icon name="services" size={17}/><span>الخدمات</span></Link>
+          <button type="button" className={styles.navigationItem} onClick={() => { setEditName(profile.full_name); setEditPhone(profile.phone); setEditOpen(true); }}><Icon name="user" size={17}/><span>بيانات الحساب</span></button>
+        </nav>
         <section className="account-next-step-card"><div className="account-next-step-icon"><Icon name="calendar" size={21}/></div><span className="eyebrow">خطوتك التالية</span><h2>{latestPending ? "طلبك لدى الفريق" : "اختاري خدمة مناسبة"}</h2><p>{latestPending ? "راجعي حالة الطلب وآخر ما نشرته الشركة في سجل المتابعة." : "استعرضي الخدمات المنشورة ثم أرسلي طلبًا لمراجعته."}</p><Link href={latestPending ? requestHref(latestPending) : "/services"} className="button button-primary button-wide">{latestPending ? "متابعة آخر طلب" : "استعراض الخدمات"} <Icon name="arrow"/></Link></section>
         <section className="account-help-card"><div className="account-help-icon"><Icon name="user" size={19}/></div><div><span className="eyebrow">بيانات الحساب</span><h3>{profile.full_name}</h3><p>{profile.email}{profile.phone ? ` · ${profile.phone}` : ""}</p><button type="button" className="text-button" onClick={() => { setEditName(profile.full_name); setEditPhone(profile.phone); setEditOpen(true); }}>تعديل بياناتي</button></div></section>
         <section className="account-truth-card"><Icon name="shield" size={18}/><div><strong>حالات واضحة</strong><p>إرسال الطلب لا ينشئ عقدًا أو دفعة أو تخصيصًا مؤكدًا.</p></div></section>
-        <button type="button" className="account-return-site" onClick={onLogout}><Icon name="logout" size={16}/> تسجيل الخروج</button>
+        <button type="button" className={`${styles.navigationItem} ${styles.logout}`} onClick={onLogout}><Icon name="logout" size={16}/><span>تسجيل الخروج</span></button>
       </aside>
     </div>
 

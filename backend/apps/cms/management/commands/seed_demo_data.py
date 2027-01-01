@@ -264,18 +264,21 @@ class Command(BaseCommand):
             ("selamawit-hailu", "Selamawit Hailu", "Ethiopia", "مساعدة منزلية", 3, ("إعداد وجبات بسيطة", "تنظيف المنزل", "تنظيم المنزل")),
         ]
         workers = []
+        legacy_biography = "ملف عرض اصطناعي لا يمثل شخصًا حقيقيًا. يلزم التحقق التشغيلي من الهوية والجاهزية والتوفر قبل أي قرار."
+        base_rates = {"hourly": 40, "daily": 180, "weekly": 980, "monthly": 3200, "yearly": 36000}
+        rate_steps = {"hourly": 2, "daily": 20, "weekly": 70, "monthly": 125, "yearly": 1000}
         period_options = (
-            ("hourly", "daily"),
-            ("daily", "monthly"),
+            ("hourly", "daily", "weekly"),
+            ("daily", "weekly", "monthly"),
             ("monthly", "yearly"),
             ("hourly", "daily"),
             ("monthly",),
-            ("daily", "monthly"),
+            ("daily", "weekly", "monthly"),
             ("monthly", "yearly"),
-            ("hourly", "daily"),
+            ("hourly", "weekly"),
             ("daily", "monthly", "yearly"),
             ("monthly",),
-            ("hourly", "daily"),
+            ("hourly", "daily", "weekly"),
             ("daily", "monthly", "yearly"),
         )
         for index, (reference, name, nationality, occupation, years, skill_names) in enumerate(profiles, start=1):
@@ -287,26 +290,48 @@ class Command(BaseCommand):
                     "occupation": occupation,
                     "languages": ["English"],
                     "experience_years": years,
-                    "biography": "ملف عرض اصطناعي لا يمثل شخصًا حقيقيًا. يلزم التحقق التشغيلي من الهوية والجاهزية والتوفر قبل أي قرار.",
+                    "biography": self._demo_biography(occupation, years, skill_names),
                     "portrait_url": f"/demo-assets/workers/worker-{index:02d}.jpg",
                     "rental_period_units": list(period_options[index - 1]),
                     "is_published": True,
                 },
             )
+            changed_fields = []
             if not created and not worker.occupation:
                 worker.occupation = occupation
-                worker.save(update_fields=("occupation", "updated_at"))
+                changed_fields.append("occupation")
+            if worker.biography == legacy_biography:
+                worker.biography = self._demo_biography(occupation, years, skill_names)
+                changed_fields.append("biography")
             permitted_units = {value for value, _label in WorkerProfile.RentalPeriodUnit.choices}
             safe_units = [unit for unit in worker.rental_period_units if isinstance(unit, str) and unit in permitted_units]
-            if safe_units != worker.rental_period_units or not safe_units:
-                worker.rental_period_units = safe_units or list(period_options[index - 1])
-                worker.save(update_fields=("rental_period_units", "updated_at"))
+            if not safe_units:
+                safe_units = list(period_options[index - 1])
+            if safe_units != worker.rental_period_units:
+                worker.rental_period_units = safe_units
+                changed_fields.append("rental_period_units")
+            if not worker.rental_rates:
+                offset = index % 5
+                worker.rental_rates = {
+                    str(rental.id): {
+                        unit: f"{base_rates[unit] + (rate_steps[unit] * offset)}.00"
+                        for unit in safe_units
+                    }
+                }
+                changed_fields.append("rental_rates")
+            if changed_fields:
+                worker.save(update_fields=(*changed_fields, "updated_at"))
             if worker.services.count() == 0:
                 worker.services.add(recruitment, rental)
             if worker.skills.count() == 0:
                 worker.skills.add(*(skills[name] for name in skill_names))
             workers.append(worker)
         return workers
+
+    @staticmethod
+    def _demo_biography(occupation, years, skill_names):
+        skills = "، ".join(skill_names[:3])
+        return f"ملف تعريفي تجريبي بخبرة {years} سنوات في {occupation}، ومهارات تشمل {skills}."
 
     def _ensure_advertisements(self):
         specs = [

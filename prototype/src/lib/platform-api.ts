@@ -37,6 +37,7 @@ export interface ManagedService extends PublicService {
 export const RENTAL_PERIOD_OPTIONS = [
   { value: "hourly", label: "تأجير بالساعة", shortLabel: "بالساعة" },
   { value: "daily", label: "تأجير يومي", shortLabel: "يومي" },
+  { value: "weekly", label: "تأجير أسبوعي", shortLabel: "أسبوعي" },
   { value: "monthly", label: "تأجير شهري", shortLabel: "شهري" },
   { value: "yearly", label: "فترة طويلة", shortLabel: "طويل الأمد" },
 ] as const;
@@ -48,6 +49,7 @@ export interface PublicRentalService {
   slug: string;
   name: string;
   summary: string;
+  rates?: Partial<Record<RentalPeriodUnit, string>>;
 }
 
 export interface PublicWorker {
@@ -82,6 +84,7 @@ export interface WorkerManagementProfile {
   portrait_url: string;
   services: string[];
   rental_period_units: RentalPeriodUnit[];
+  rental_rates: Record<string, Partial<Record<RentalPeriodUnit, string>>>;
   skill_names: string[];
   is_published: boolean;
 }
@@ -556,9 +559,9 @@ export const platformApi = {
   updateStaffService: (id: string, input: Partial<{ slug: string; name: string; summary: string; description: string; kind: PublicService["kind"]; image_url: string; is_published: boolean; display_order: number }>) =>
     request<ManagedService>(`/catalog/staff/services/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   staffWorkers: () => request<WorkerManagementProfile[]>("/workforce/staff/workers"),
-  createStaffWorker: (input: { public_reference: string; public_name: string; nationality: string; occupation: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; rental_period_units: RentalPeriodUnit[]; skill_names: string[]; is_published: boolean }) =>
+  createStaffWorker: (input: { public_reference: string; public_name: string; nationality: string; occupation: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; rental_period_units: RentalPeriodUnit[]; rental_rates: Record<string, Partial<Record<RentalPeriodUnit, string>>>; skill_names: string[]; is_published: boolean }) =>
     request<WorkerManagementProfile>("/workforce/staff/workers", { method: "POST", body: JSON.stringify(input) }),
-  updateStaffWorker: (id: string, input: Partial<{ public_reference: string; public_name: string; nationality: string; occupation: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; rental_period_units: RentalPeriodUnit[]; skill_names: string[]; is_published: boolean }>) =>
+  updateStaffWorker: (id: string, input: Partial<{ public_reference: string; public_name: string; nationality: string; occupation: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; rental_period_units: RentalPeriodUnit[]; rental_rates: Record<string, Partial<Record<RentalPeriodUnit, string>>>; skill_names: string[]; is_published: boolean }>) =>
     request<WorkerManagementProfile>(`/workforce/staff/workers/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   workerDirectory: (query: { page?: number; page_size?: number; q?: string } & WorkerSearchFilters = {}) => {
     const params = new URLSearchParams();
@@ -571,16 +574,18 @@ export const platformApi = {
   },
   workerDirectoryProfile: (workerId: string) =>
     request<PublicWorker>(`/workforce/directory/${encodeURIComponent(workerId)}`),
-  workers: (query: { service_id: string; starts_at: string; ends_at: string; page?: number; q?: string } & WorkerSearchFilters) => {
+  workers: (query: { service_id: string; starts_at: string; ends_at: string; period_unit?: RentalPeriodUnit; page?: number; page_size?: number; q?: string } & WorkerSearchFilters) => {
     const params = new URLSearchParams({ service_id: query.service_id, starts_at: query.starts_at, ends_at: query.ends_at });
+    if (query.period_unit) params.set("period_unit", query.period_unit);
     if (query.page && query.page > 1) params.set("page", String(query.page));
+    if (query.page_size) params.set("page_size", String(query.page_size));
     if (query.q?.trim()) params.set("q", query.q.trim());
     for (const key of ["nationality", "occupation", "skill", "min_experience", "max_experience"] as const) {
       if (query[key]?.trim()) params.set(key, query[key]!.trim());
     }
     return request<WorkerSearchPage>(`/workforce/workers?${params.toString()}`);
   },
-  workerProfile: (workerId: string, query: { service_id: string; starts_at: string; ends_at: string }) => {
+  workerProfile: (workerId: string, query: { service_id: string; starts_at: string; ends_at: string; period_unit?: RentalPeriodUnit }) => {
     const params = new URLSearchParams(query);
     return request<PublicWorker & { service_id: string; period: { starts_at: string; ends_at: string }; advisory_only: true }>(`/workforce/workers/${encodeURIComponent(workerId)}?${params.toString()}`);
   },
@@ -673,10 +678,10 @@ export const platformApi = {
       headers: { "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify(input),
     }),
-  createStaffRentalRequest: (customerId: number, input: { service_id: string; requested_worker_id?: string; starts_at: string; ends_at: string; customer_note: string }) =>
+  createStaffRentalRequest: (customerId: number, input: { service_id: string; requested_worker_id?: string; requested_period_unit?: RentalPeriodUnit; starts_at: string; ends_at: string; customer_note: string; payment_method_preference?: RentalRequest["payment_method_preference"] }, idempotencyKey = crypto.randomUUID()) =>
     request<RentalRequest>(`/rentals/staff/customers/${customerId}/requests`, {
       method: "POST",
-      headers: { "Idempotency-Key": crypto.randomUUID() },
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(input),
     }),
   updateRecruitmentRequest: (id: string, input: { status_after?: RecruitmentRequest["status"]; message?: string; customer_visible: boolean }) =>

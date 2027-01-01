@@ -20,6 +20,7 @@ class WorkerProfile(models.Model):
     class RentalPeriodUnit(models.TextChoices):
         HOURLY = "hourly", "Hourly"
         DAILY = "daily", "Daily"
+        WEEKLY = "weekly", "Weekly"
         MONTHLY = "monthly", "Monthly"
         YEARLY = "yearly", "Yearly"
 
@@ -35,6 +36,9 @@ class WorkerProfile(models.Model):
     skills = models.ManyToManyField(WorkerSkill, blank=True, related_name="workers")
     services = models.ManyToManyField(ServiceOffering, blank=True, related_name="workers")
     rental_period_units = models.JSONField(default=list, blank=True)
+    # Per-worker, per-service display rates. These are configurable demo quotes,
+    # not payment or contract facts.
+    rental_rates = models.JSONField(default=dict, blank=True)
     is_published = models.BooleanField(default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
