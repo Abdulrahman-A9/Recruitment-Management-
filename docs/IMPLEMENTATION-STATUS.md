@@ -250,3 +250,6 @@ The deployment log for the latest main build identified `Module not found: Can't
 | `npm run build` with backend mode enabled and the Render API origin | PASS locally after a clean install. |
 
 The Vercel deployment for the corrected commit must be checked independently after this update. The earlier failed deployment remains failed; only the new commit's Vercel result can establish whether the public web build is fixed.
+## Vercel post-fix verification (2027-01-01)
+
+The GitHub Vercel status for corrected commit `8511bf5ba2af9162edd5580db35b634f7bc31994` is `success` (`Deployment has completed`). The deployed public root and `/workers` route both returned HTTP 200. This confirms the missing-component build failure is resolved for the corrected commit.
