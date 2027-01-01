@@ -237,3 +237,16 @@ These smoke checks use published synthetic development profiles. They do not est
 - Vercel's GitHub check for the commit reports `failure`; its deployment did not publish this commit. The public Vercel root and `/workers` URLs return HTTP 200, but those responses alone do not prove they serve the new commit. No Vercel deployment logs were available to this session, so the remote build failure cause remains unverified.
 
 The GitHub source publication and Render backend deployment are complete. Do not describe the new frontend as deployed until Vercel reports a successful deployment for the current `main` commit.
+## Vercel missing-module fix (2027-01-01)
+
+The deployment log for the latest main build identified `Module not found: Can't resolve '@/components/PublicWorkerCard'`. The local source contained `prototype/src/components/PublicWorkerCard.tsx`, and both `CustomerJourney.tsx` and `PlatformApp.tsx` import it; repository-tree comparison confirmed the component had been omitted from GitHub `main`. This update adds the missing component and records the result.
+
+| Check | Result |
+|---|---|
+| `npm ci` using the committed lockfile | PASS, exit code 0. npm emits peer-range warnings because ESLint 10 is newer than the peer ranges declared by several plugins bundled in `eslint-config-next`; these warnings did not stop installation. |
+| `npm run lint` | PASS. |
+| `npm run typecheck` | PASS. |
+| `npm run test:invariants` | PASS. |
+| `npm run build` with backend mode enabled and the Render API origin | PASS locally after a clean install. |
+
+The Vercel deployment for the corrected commit must be checked independently after this update. The earlier failed deployment remains failed; only the new commit's Vercel result can establish whether the public web build is fixed.
