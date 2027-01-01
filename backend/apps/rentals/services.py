@@ -5,11 +5,12 @@ from apps.rentals.models import RentalRequest, RentalRequestUpdate
 
 
 @transaction.atomic
-def create_rental_request(*, customer, service, requested_worker, starts_at, ends_at, actor, idempotency_key, customer_note, payment_method_preference=""):
+def create_rental_request(*, customer, service, requested_worker, starts_at, ends_at, actor, idempotency_key, customer_note, payment_method_preference="", requested_period_unit=""):
     payload = {
         "customer_id": str(customer.pk),
         "service_id": str(service.pk),
         "requested_worker_id": str(requested_worker.pk) if requested_worker else None,
+        "requested_period_unit": requested_period_unit,
         "starts_at": starts_at.isoformat(),
         "ends_at": ends_at.isoformat(),
         "customer_note": customer_note,
@@ -27,6 +28,7 @@ def create_rental_request(*, customer, service, requested_worker, starts_at, end
                 customer=customer,
                 service=service,
                 requested_worker=requested_worker,
+                requested_period_unit=requested_period_unit,
                 starts_at=starts_at,
                 ends_at=ends_at,
                 created_by=actor,

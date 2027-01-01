@@ -445,3 +445,11 @@ Until a blocking decision is resolved, use a documented conservative design assu
 The `systems` context owns one singleton platform-maintenance control and an append-oriented change history. It does not own customer, worker, request, contract, payment, integration, assignment, custody or operational-readiness facts. The control stores the mode, optional expected-return timestamp, monotonically increasing revision, last editor and timestamp. The history records each changed mode/estimate with the previous and new values and actor; identical no-op updates do not create a transition.
 
 System access is distinct from business-module permissions. `systems.view_maintenancecontrol` grants overview access; `systems.change_maintenancecontrol` grants mode-change access and requires view permission. The owner has both. These permissions do not confer staff or superuser status; delegated access is accepted only for an active staff account. When full maintenance is active, delegated staff cannot use the recovery API even if they retain the change permission; only the owner can reopen the platform. Expected return time is informational and never a lifecycle transition.
+
+
+## Approved worker rental-period configuration and customer request slice (2027-01-01)
+
+Workforce owns the public worker profile, its service links, and a worker-level allowlist of rental period units. The current allowlist is hourly, daily, monthly and yearly; an allowed unit is a request choice, not a rule for calculating elapsed/calendar duration or price. A customer can only request a published rental service linked to the worker and a unit in that worker's allowlist. The backend repeats this validation; UI visibility is not an authorization or integrity boundary.
+
+Rentals owns the requested worker preference, selected service, requested period unit, start/end interval and payment-method preference as parts of a nonbinding RentalRequest. It does not create an allocation, availability decision, approved price, payment, contract, delivery or return. Workforce's staff review view projects the dates customers requested and must label them as unconfirmed. Actual allocations and operating schedules remain separate future domain records under the invariant and phase gates.
+

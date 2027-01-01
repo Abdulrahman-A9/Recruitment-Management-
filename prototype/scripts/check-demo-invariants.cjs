@@ -441,6 +441,10 @@ const stylesheet = fs.readFileSync(path.resolve(__dirname, "../src/app/globals.c
 const platformAppSource = fs.readFileSync(path.resolve(__dirname, "../src/components/PlatformApp.tsx"), "utf8");
 const customerAuthenticationSource = fs.readFileSync(path.resolve(__dirname, "../src/components/CustomerAuthentication.tsx"), "utf8");
 const customerJourneySource = fs.readFileSync(path.resolve(__dirname, "../src/components/CustomerJourney.tsx"), "utf8");
+const workerBookingSource = fs.readFileSync(path.resolve(__dirname, "../src/components/WorkerRentalBookingPage.tsx"), "utf8");
+const workerProfileSource = fs.readFileSync(path.resolve(__dirname, "../src/components/PublicWorkerProfilePage.tsx"), "utf8");
+const workerCardSource = fs.readFileSync(path.resolve(__dirname, "../src/components/PublicWorkerCard.tsx"), "utf8");
+const workforceOperationsSource = fs.readFileSync(path.resolve(__dirname, "../src/components/WorkforceOperationsPage.tsx"), "utf8");
 const periodValidationSource = fs.readFileSync(path.resolve(__dirname, "../src/lib/period-validation.ts"), "utf8");
 const dashboardShellSource = fs.readFileSync(path.resolve(__dirname, "../src/components/DashboardShell.tsx"), "utf8");
 const staffSupportSource = fs.readFileSync(path.resolve(__dirname, "../src/components/StaffSupportPage.tsx"), "utf8");
@@ -482,6 +486,16 @@ assert.match(customerJourneySource, /router\.push\(`\/account\/requests\/rental\
 assert.match(customerJourneySource, /createRecruitmentRequest\(\{[^}]+\}, idempotencyKey\.current\)/, "recruitment request retries reuse a stable payload identity");
 assert.match(customerJourneySource, /لا يوجد مزود دفع مرتبط ولا يتم تحصيل مبلغ الآن/, "electronic checkout is not represented as a completed payment");
 assert.match(platformApiSource, /workerProfile: \(workerId: string, query:/, "the API client reads a period-scoped worker profile");
+assert.match(workerProfileSource, /worker\.rental_services\.map/, "the public worker profile only offers linked rental services");
+assert.match(workerProfileSource, /rental_period_units/, "the public worker profile displays configured service periods");
+assert.match(workerCardSource, /disabled=\{!hasRentalModes\}/, "a worker without an enabled rental period cannot be selected");
+assert.match(workerBookingSource, /requested_period_unit: periodUnit as RentalPeriodUnit/, "the selected worker period is stored with the rental request");
+assert.match(workerBookingSource, /accountPhone\(customer\)/, "the booking request reuses contact data from the signed-in customer account");
+assert.match(workerBookingSource, /worker-booking-modal-price/, "the request shows its price state before submission");
+assert.match(workerBookingSource, /تحدده الشركة بعد مراجعة الطلب/, "unapproved prices are not invented in the customer review");
+assert.match(workforceOperationsSource, /rental_period_units: RentalPeriodUnit\[\]/, "staff can configure worker-specific rental period choices");
+assert.match(workforceOperationsSource, /catalog\.view_serviceoffering/, "worker service assignments respect catalog visibility permissions");
+assert.match(workforceOperationsSource, /لا تمثل حجوزات مؤكدة أو إشغالًا فعليًا/, "staff schedule separates customer request windows from confirmed allocations");
 assert.match(platformApiSource, /createRecruitmentRequest: \(input:[\s\S]*idempotencyKey = crypto\.randomUUID\(\)/, "recruitment submission accepts a caller-stable idempotency key");
 assert.match(staffSupportSource, /statusCounts\.open/, "ticket KPIs use server counts rather than only the visible page");
 assert.match(staffSupportSource, /staff-ticket-pagination/, "ticket inbox provides server-backed pagination");

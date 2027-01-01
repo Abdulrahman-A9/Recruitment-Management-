@@ -264,6 +264,20 @@ class Command(BaseCommand):
             ("selamawit-hailu", "Selamawit Hailu", "Ethiopia", "مساعدة منزلية", 3, ("إعداد وجبات بسيطة", "تنظيف المنزل", "تنظيم المنزل")),
         ]
         workers = []
+        period_options = (
+            ("hourly", "daily"),
+            ("daily", "monthly"),
+            ("monthly", "yearly"),
+            ("hourly", "daily"),
+            ("monthly",),
+            ("daily", "monthly"),
+            ("monthly", "yearly"),
+            ("hourly", "daily"),
+            ("daily", "monthly", "yearly"),
+            ("monthly",),
+            ("hourly", "daily"),
+            ("daily", "monthly", "yearly"),
+        )
         for index, (reference, name, nationality, occupation, years, skill_names) in enumerate(profiles, start=1):
             worker, created = WorkerProfile.objects.get_or_create(
                 public_reference=f"demo-{reference}",
@@ -275,12 +289,18 @@ class Command(BaseCommand):
                     "experience_years": years,
                     "biography": "ملف عرض اصطناعي لا يمثل شخصًا حقيقيًا. يلزم التحقق التشغيلي من الهوية والجاهزية والتوفر قبل أي قرار.",
                     "portrait_url": f"/demo-assets/workers/worker-{index:02d}.jpg",
+                    "rental_period_units": list(period_options[index - 1]),
                     "is_published": True,
                 },
             )
             if not created and not worker.occupation:
                 worker.occupation = occupation
                 worker.save(update_fields=("occupation", "updated_at"))
+            permitted_units = {value for value, _label in WorkerProfile.RentalPeriodUnit.choices}
+            safe_units = [unit for unit in worker.rental_period_units if isinstance(unit, str) and unit in permitted_units]
+            if safe_units != worker.rental_period_units or not safe_units:
+                worker.rental_period_units = safe_units or list(period_options[index - 1])
+                worker.save(update_fields=("rental_period_units", "updated_at"))
             if worker.services.count() == 0:
                 worker.services.add(recruitment, rental)
             if worker.skills.count() == 0:

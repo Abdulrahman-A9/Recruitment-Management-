@@ -366,3 +366,20 @@ Before marking this document approved:
 | AC-38 | The owner, employee, customer or anonymous user reads or changes payment sandbox credentials; encryption is unavailable; requests retry or race; values are replaced or cleared. | Only the active owner is authorized. A dedicated server key is required; encrypted values are not returned or logged; database storage does not contain supplied plaintext; the API is no-store; save/replace/clear create secret-free audit events. Concurrent owner updates leave one internally consistent encrypted configuration and audit every accepted operation. The fixed mode has no provider I/O, webhook, charge or live setting. SQLite is not evidence for PostgreSQL locking. | FR-76, NFR-01–04, OPEN-04/07/08 |
 
 These accepted additions clarify the delivery-code policy and add an owner-only sandbox credential store. They do not resolve payment-provider authorization, prices, official procedures, real-data policies or OPEN-04/07/08; no provider or business transaction is performed.
+
+
+## Approved customer worker-period and workforce review slice (2027-01-01)
+
+| ID | Requirement |
+|---|---|
+| FR-77 | An authorized workforce employee can maintain each worker's linked service offerings and configured rental-period allowlist. Public worker profiles expose only published linked rental services and valid configured units. The customer booking view must show only those units; no configured unit means a worker cannot be selected for a rental request. |
+| FR-78 | A signed-in customer can submit a worker-specific rental request with its linked published rental service, one configured period unit, and a future start/end interval. The system uses the customer's saved contact profile and does not ask for duplicate contact entry. Staff can inspect customer-requested intervals but must label them as unconfirmed requests, never as assignments, reservations, or operational availability. |
+| FR-79 | Customer review presents company pricing as pending until an approved price exists and offers cash-at-office or electronic only as payment-method preferences. Submitting the request creates no price, payment, charge, booking commitment, contract, allocation or handover fact. |
+
+| AC ID | Scenario | Acceptance |
+|---|---|---|
+| AC-39 | Configure different rental-period allowlists for synthetic worker profiles; browse profiles, choose services and send worker-specific requests. | Public API and UI expose only valid configured units and published linked rental services. A worker with no configured unit cannot be selected. Missing, invalid, unconfigured or mismatched units and unlinked services are rejected server-side. A valid request stores the selected worker, service, period unit and interval as a nonbinding request. |
+| AC-40 | Complete the worker detail-to-request review flow at desktop and mobile sizes as a signed-in customer; inspect it as authorized workforce staff. | Profile details show only published information, linked services and configured periods. The request page shows account-saved contact data without duplicate entry, validates a future increasing interval, and provides a review dialog with price pending and cash/electronic preference choices. Successful submission opens the customer's saved request. Staff can review the requested interval and period unit, clearly marked unconfirmed. No price, payment, assignment, availability, handover or return is inferred. |
+
+OPEN-02 remains open for company-approved service duration rules, calendar semantics, price units and rates, extensions, cancellation, and readiness. This slice does not resolve those decisions.
+

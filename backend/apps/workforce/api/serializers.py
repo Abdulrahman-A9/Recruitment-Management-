@@ -46,6 +46,8 @@ class WorkerDirectoryQuerySerializer(serializers.Serializer):
 
 class PublicWorkerSerializer(serializers.ModelSerializer):
     skills = serializers.SerializerMethodField()
+    rental_services = serializers.SerializerMethodField()
+    rental_period_units = serializers.SerializerMethodField()
     availability = serializers.SerializerMethodField()
 
     class Meta:
@@ -61,6 +63,8 @@ class PublicWorkerSerializer(serializers.ModelSerializer):
             "biography",
             "portrait_url",
             "skills",
+            "rental_services",
+            "rental_period_units",
             "availability",
         )
         read_only_fields = fields
@@ -68,6 +72,21 @@ class PublicWorkerSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_skills(self, obj):
         return list(obj.skills.filter(is_public=True).values_list("name", flat=True))
+
+    @extend_schema_field(serializers.ListField(child=serializers.DictField()))
+    def get_rental_services(self, obj):
+        return [
+            {"id": str(service.id), "slug": service.slug, "name": service.name, "summary": service.summary}
+            for service in obj.services.all()
+            if service.kind == "rental" and service.is_published
+        ]
+
+    @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(choices=WorkerProfile.RentalPeriodUnit.choices)))
+    def get_rental_period_units(self, obj):
+        allowed = {value for value, _label in WorkerProfile.RentalPeriodUnit.choices}
+        if not isinstance(obj.rental_period_units, list):
+            return []
+        return [unit for unit in obj.rental_period_units if isinstance(unit, str) and unit in allowed]
 
     @extend_schema_field(serializers.DictField())
     def get_availability(self, _obj):

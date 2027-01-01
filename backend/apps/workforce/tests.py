@@ -40,6 +40,7 @@ class WorkerProfileManagementApiTests(TestCase):
             "biography": "Synthetic public biography",
             "portrait_url": "",
             "services": [str(self.service.id)],
+            "rental_period_units": ["hourly", "daily", "monthly"],
             "skill_names": ["Synthetic skill"],
             "is_published": True,
         }
@@ -49,6 +50,7 @@ class WorkerProfileManagementApiTests(TestCase):
         created = self.client.post("/api/v1/workforce/staff/workers", data=json.dumps(payload), content_type="application/json")
         self.assertEqual(created.status_code, 201)
         self.assertEqual(created.json()["skill_names"], ["Synthetic skill"])
+        self.assertEqual(created.json()["rental_period_units"], ["hourly", "daily", "monthly"])
         self.grant("change_workerprofile")
         worker_id = created.json()["id"]
         hidden = self.client.patch(
@@ -62,6 +64,20 @@ class WorkerProfileManagementApiTests(TestCase):
         self.assertEqual(worker.skills.count(), 1)
         self.assertFalse(hasattr(worker, "assignment"))
         self.assertEqual(worker.occupation, "Home support")
+        self.assertEqual(worker.rental_period_units, ["hourly", "daily", "monthly"])
+
+    def test_worker_period_unit_values_are_allowlisted(self):
+        self.grant("add_workerprofile")
+        payload = {
+            "public_reference": "synthetic-worker-invalid-period",
+            "public_name": "Synthetic Worker",
+            "nationality": "Synthetic nationality",
+            "services": [str(self.service.id)],
+            "rental_period_units": ["hourly", "unapproved"],
+        }
+        response = self.client.post("/api/v1/workforce/staff/workers", data=json.dumps(payload), content_type="application/json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(WorkerProfile.objects.count(), 0)
 
 
 class PublicWorkerSearchTests(TestCase):
@@ -88,6 +104,7 @@ class PublicWorkerSearchTests(TestCase):
             nationality=nationality,
             occupation=occupation,
             experience_years=experience,
+            rental_period_units=["hourly", "daily", "monthly"],
             is_published=published,
         )
         worker.services.add(service or self.service)
@@ -156,6 +173,8 @@ class PublicWorkerSearchTests(TestCase):
         self.assertEqual(data["service_id"], str(self.service.id))
         self.assertEqual(data["advisory_only"], True)
         self.assertEqual(data["results"][0]["availability"]["status"], "requires_operational_review")
+        self.assertEqual(data["results"][0]["rental_period_units"], ["hourly", "daily", "monthly"])
+        self.assertEqual(data["results"][0]["rental_services"][0]["id"], str(self.service.id))
         self.assertEqual(data["filter_options"]["nationalities"], ["Synthetic Country A", "Synthetic Country B"])
         self.assertEqual(data["filter_options"]["occupations"], ["Home support"])
         self.assertNotIn("Synthetic Country C", data["filter_options"]["nationalities"])
@@ -192,6 +211,25 @@ class PublicWorkerSearchTests(TestCase):
         self.assertEqual(data["service_id"], str(self.service.id))
         self.assertNotIn("passport", data)
         self.assertNotIn("assignment", data)
+
+    def test_public_profile_filters_invalid_legacy_period_values(self):
+        worker = self.create_worker(
+            reference="legacy-period-values",
+            nationality="Synthetic Country",
+            occupation="Home support",
+            experience=3,
+        )
+        worker.rental_period_units = ["daily", "unapproved", 4]
+        worker.save(update_fields=["rental_period_units"])
+
+        response = self.client.get(
+            f"/api/v1/workforce/workers/{worker.pk}",
+            {"service_id": str(self.service.id), "starts_at": self.starts_at, "ends_at": self.ends_at},
+            HTTP_HOST="testserver",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["rental_period_units"], ["daily"])
 
 
 class PublicWorkerDirectoryTests(TestCase):

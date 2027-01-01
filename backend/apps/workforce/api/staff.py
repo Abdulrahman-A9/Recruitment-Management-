@@ -12,6 +12,10 @@ from apps.workforce.models import WorkerProfile, WorkerSkill
 class WorkerManagementSerializer(serializers.ModelSerializer):
     services = serializers.PrimaryKeyRelatedField(queryset=ServiceOffering.objects.all(), many=True, required=False)
     skill_names = serializers.ListField(child=serializers.CharField(max_length=80, trim_whitespace=True), required=False)
+    rental_period_units = serializers.ListField(
+        child=serializers.ChoiceField(choices=WorkerProfile.RentalPeriodUnit.choices),
+        required=False,
+    )
 
     class Meta:
         model = WorkerProfile
@@ -26,6 +30,7 @@ class WorkerManagementSerializer(serializers.ModelSerializer):
             "biography",
             "portrait_url",
             "services",
+            "rental_period_units",
             "skill_names",
             "is_published",
         )

@@ -15,6 +15,7 @@ export function PublicWorkerCard({
   onChoose?: () => void;
   selected?: boolean;
 }) {
+  const hasRentalModes = worker.rental_period_units.length > 0;
   const detailsHref = query
     ? `/workers/${encodeURIComponent(worker.id)}?${new URLSearchParams({ service: query.service_id, starts_at: query.starts_at, ends_at: query.ends_at })}`
     : `/workers/${encodeURIComponent(worker.id)}`;
@@ -33,7 +34,7 @@ export function PublicWorkerCard({
       <p className="customer-journey-boundary">{query ? "النتيجة مرتبطة بالفترة ولا تؤكد التوفر أو التخصيص." : "استعراض الملف لا يحدد التوفر؛ يلزم اختيار خدمة وفترة للمراجعة."}</p>
       <div className="customer-worker-actions">
         <Link className="button button-outline button-compact" href={detailsHref}>تفاصيل العاملة</Link>
-        {onChoose ? <button className="button button-primary button-compact" type="button" onClick={onChoose}>{selected ? "تم الاختيار المبدئي" : "اختيار مبدئي"}</button> : null}
+        {onChoose ? <button className="button button-primary button-compact" type="button" disabled={!hasRentalModes} title={!hasRentalModes ? "لم تحدد الشركة مدة خدمة لهذا الملف" : undefined} onClick={onChoose}>{selected ? "تم الاختيار المبدئي" : hasRentalModes ? "اختيار مبدئي" : "لا توجد مدة محددة"}</button> : null}
       </div>
     </div>
   </article>;

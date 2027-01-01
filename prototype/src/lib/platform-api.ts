@@ -34,6 +34,22 @@ export interface ManagedService extends PublicService {
   display_order: number;
 }
 
+export const RENTAL_PERIOD_OPTIONS = [
+  { value: "hourly", label: "تأجير بالساعة", shortLabel: "بالساعة" },
+  { value: "daily", label: "تأجير يومي", shortLabel: "يومي" },
+  { value: "monthly", label: "تأجير شهري", shortLabel: "شهري" },
+  { value: "yearly", label: "فترة طويلة", shortLabel: "طويل الأمد" },
+] as const;
+
+export type RentalPeriodUnit = (typeof RENTAL_PERIOD_OPTIONS)[number]["value"];
+
+export interface PublicRentalService {
+  id: string;
+  slug: string;
+  name: string;
+  summary: string;
+}
+
 export interface PublicWorker {
   id: string;
   public_reference: string;
@@ -45,6 +61,8 @@ export interface PublicWorker {
   biography: string;
   portrait_url: string;
   skills: string[];
+  rental_services: PublicRentalService[];
+  rental_period_units: RentalPeriodUnit[];
   availability: {
     status: "requires_operational_review" | "not_assessed";
     advisory_only: true;
@@ -63,6 +81,7 @@ export interface WorkerManagementProfile {
   biography: string;
   portrait_url: string;
   services: string[];
+  rental_period_units: RentalPeriodUnit[];
   skill_names: string[];
   is_published: boolean;
 }
@@ -122,6 +141,7 @@ export interface RentalRequest {
   service_name: string;
   requested_worker_id: string | null;
   requested_worker_name: string | null;
+  requested_period_unit: RentalPeriodUnit | "";
   starts_at: string;
   ends_at: string;
   customer_note: string;
@@ -534,9 +554,9 @@ export const platformApi = {
   updateStaffService: (id: string, input: Partial<{ slug: string; name: string; summary: string; description: string; kind: PublicService["kind"]; image_url: string; is_published: boolean; display_order: number }>) =>
     request<ManagedService>(`/catalog/staff/services/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   staffWorkers: () => request<WorkerManagementProfile[]>("/workforce/staff/workers"),
-  createStaffWorker: (input: { public_reference: string; public_name: string; nationality: string; occupation: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; skill_names: string[]; is_published: boolean }) =>
+  createStaffWorker: (input: { public_reference: string; public_name: string; nationality: string; occupation: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; rental_period_units: RentalPeriodUnit[]; skill_names: string[]; is_published: boolean }) =>
     request<WorkerManagementProfile>("/workforce/staff/workers", { method: "POST", body: JSON.stringify(input) }),
-  updateStaffWorker: (id: string, input: Partial<{ public_reference: string; public_name: string; nationality: string; occupation: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; skill_names: string[]; is_published: boolean }>) =>
+  updateStaffWorker: (id: string, input: Partial<{ public_reference: string; public_name: string; nationality: string; occupation: string; languages: string[]; experience_years: number; biography: string; portrait_url: string; services: string[]; rental_period_units: RentalPeriodUnit[]; skill_names: string[]; is_published: boolean }>) =>
     request<WorkerManagementProfile>(`/workforce/staff/workers/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   workerDirectory: (query: { page?: number; page_size?: number; q?: string } & WorkerSearchFilters = {}) => {
     const params = new URLSearchParams();
@@ -572,7 +592,7 @@ export const platformApi = {
     }),
   rentalRequests: () => request<RentalRequest[]>("/rentals/requests"),
   rentalRequest: (id: string) => request<RentalRequest>(`/rentals/requests/${encodeURIComponent(id)}`),
-  createRentalRequest: (input: { service_id: string; requested_worker_id?: string; starts_at: string; ends_at: string; customer_note: string; payment_method_preference?: "cash_at_office" | "electronic" }, idempotencyKey = crypto.randomUUID()) =>
+  createRentalRequest: (input: { service_id: string; requested_worker_id?: string; requested_period_unit?: RentalPeriodUnit; starts_at: string; ends_at: string; customer_note: string; payment_method_preference?: "cash_at_office" | "electronic" }, idempotencyKey = crypto.randomUUID()) =>
     request<RentalRequest>("/rentals/requests", {
       method: "POST",
       headers: { "Idempotency-Key": idempotencyKey },

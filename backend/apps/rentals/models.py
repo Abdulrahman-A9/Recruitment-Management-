@@ -18,10 +18,17 @@ class RentalRequest(models.Model):
         CASH_AT_OFFICE = "cash_at_office", "Cash at office"
         ELECTRONIC = "electronic", "Electronic"
 
+    class PeriodUnit(models.TextChoices):
+        HOURLY = "hourly", "Hourly"
+        DAILY = "daily", "Daily"
+        MONTHLY = "monthly", "Monthly"
+        YEARLY = "yearly", "Yearly"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     customer = models.ForeignKey(CustomerProfile, on_delete=models.PROTECT, related_name="rental_requests")
     service = models.ForeignKey(ServiceOffering, on_delete=models.PROTECT, related_name="rental_requests")
     requested_worker = models.ForeignKey(WorkerProfile, null=True, blank=True, on_delete=models.PROTECT, related_name="rental_preferences")
+    requested_period_unit = models.CharField(max_length=16, choices=PeriodUnit.choices, blank=True, default="")
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
     customer_note = models.CharField(max_length=1200, blank=True)

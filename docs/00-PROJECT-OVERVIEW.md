@@ -434,3 +434,9 @@ The owner portal now includes a Systems page for the limited health signals the 
 The approved delivery receipt uses a separate six-digit customer-presented code bound to the customer and handover attempt. It expires after 10 minutes, permits at most 5 failed attempts, requires a 60-second wait before reissue and permits at most 3 reissues. A matching employee submission records receipt only; it does not prove physical return, operational readiness, contract or payment. The code policy is approved for future implementation; it does not mean the handover lifecycle is implemented.
 
 The owner-only payment sandbox setup may store bounded synthetic credential values encrypted using a dedicated server-only key. No provider, network or webhook call, charge, live mode or payment fact is allowed. The integration follow-up register remains a separate manual-only record and does not store provider credentials. Provider access, official procedures, production key management and real-data handling remain gated by OPEN-04/07/08.
+
+
+## Approved worker profile and requested-period slice (2027-01-01)
+
+An authorized employee can associate a worker profile with published rental services and configure the period units allowed for that worker. Public profiles show only published linked rental services and the worker's configured hourly, daily, monthly or yearly period options; detailed calendar arithmetic remains under OPEN-02. A signed-in customer can submit a worker-specific rental request using saved account contact data, a selected service, period unit, start/end interval, and a cash-at-office or electronic preference. The request remains nonbinding. No unapproved price, payment, allocation, availability, handover or return fact is created. Workforce staff see customer-requested intervals as requests awaiting review, not as confirmed bookings or worker schedules.
+

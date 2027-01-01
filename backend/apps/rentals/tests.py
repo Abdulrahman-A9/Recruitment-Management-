@@ -30,6 +30,7 @@ class RentalRequestApiTests(TestCase):
             public_name="Synthetic Worker",
             nationality="Synthetic nationality",
             experience_years=3,
+            rental_period_units=["daily", "monthly"],
             is_published=True,
         )
         self.worker.services.add(self.service)
@@ -39,6 +40,7 @@ class RentalRequestApiTests(TestCase):
         self.payload = {
             "service_id": str(self.service.id),
             "requested_worker_id": str(self.worker.id),
+            "requested_period_unit": "daily",
             "starts_at": "2030-01-12T09:00:00+03:00",
             "ends_at": "2030-01-14T09:00:00+03:00",
             "customer_note": "Synthetic request note",
@@ -63,6 +65,7 @@ class RentalRequestApiTests(TestCase):
         self.assertEqual(first.json()["id"], retry.json()["id"])
         self.assertEqual(first.json()["status"], RentalRequest.Status.SUBMITTED)
         self.assertEqual(first.json()["requested_worker_id"], str(self.worker.id))
+        self.assertEqual(first.json()["requested_period_unit"], "daily")
         self.assertEqual(first.json()["payment_method_preference"], "cash_at_office")
         self.assertNotIn("payment", first.json())
         self.assertEqual(RentalRequest.objects.count(), 1)
@@ -94,6 +97,17 @@ class RentalRequestApiTests(TestCase):
         self.assertEqual(same_retry.status_code, 200)
         self.assertEqual(changed_retry.status_code, 409)
         self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(RentalRequest.objects.count(), 1)
+
+    def test_selected_worker_must_offer_the_requested_period_unit(self):
+        missing = self.post_json("/api/v1/rentals/requests", {**self.payload, "requested_period_unit": ""}, uuid.uuid4())
+        unsupported = self.post_json("/api/v1/rentals/requests", {**self.payload, "requested_period_unit": "hourly"}, uuid.uuid4())
+        supported = self.post_json("/api/v1/rentals/requests", {**self.payload, "requested_period_unit": "monthly"}, uuid.uuid4())
+        self.assertEqual(missing.status_code, 400)
+        self.assertEqual(unsupported.status_code, 400)
+        self.assertEqual(unsupported.json()["code"], "rental_period_unit_not_offered")
+        self.assertEqual(supported.status_code, 201)
+        self.assertEqual(supported.json()["requested_period_unit"], "monthly")
         self.assertEqual(RentalRequest.objects.count(), 1)
 
     def test_invalid_interval_and_missing_offset_are_rejected(self):

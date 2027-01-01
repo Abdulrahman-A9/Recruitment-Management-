@@ -30,6 +30,8 @@ python manage.py runserver
 - `GET /api/v1/workforce/workers/{worker_id}?service_id=…&starts_at=…&ends_at=…` — a public profile only within the requested published rental service and future period, still marked advisory.
 - `/api/v1/catalog/staff/services*` and `/api/v1/workforce/staff/workers*` — permission-gated public content/profile maintenance.
 - `/api/v1/recruitment/*` and `/api/v1/rentals/*` — customer and staff request creation, listing, and customer-visible/internal progress updates.
+- Staff may select the rental period units (`hourly`, `daily`, `monthly`, `yearly`) allowed for each public worker profile. Customers only see configured units; a request naming a worker must submit one of that worker's configured units and a matching published rental service.
+- Rental requests persist `requested_period_unit` as a requested preference. The unit does not define calendar arithmetic, price, a confirmed allocation or availability. Pricing and detailed duration semantics remain subject to OPEN-02.
 - Rental requests may save a customer's `cash_at_office` or `electronic` payment-method preference. It is not a payment attempt or payment status; no amount is collected by the current request flow.
 - Staff request lists accept server-side `status`, `page`, and `q` filters (`q`: service name, exact request UUID, or numeric customer ID); customer detail reads remain scoped to the authenticated customer's own request.
 - `/api/v1/support/staff/*` — active-employee ticket list/create/detail/reply/status actions and colleague names. Ticket detail is limited to the requester, current assignee and owner; only the owner can reassign. Private attachment downloads re-check participant scope; removal clears stored contents and records an event.

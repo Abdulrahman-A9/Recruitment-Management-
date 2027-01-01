@@ -321,3 +321,11 @@ This document records the approved current web-only scope and release sequence p
 Phase 08 includes the owner/delegated active-staff Systems page, direct backend maintenance enforcement, system view/change permissions, audit history, customer registration/sign-in presentation and the customer-only/full maintenance surfaces. Non-staff accounts cannot use delegated systems permissions. Full-mode recovery remains owner-only. The Systems page reports only API/database readiness observations and must not fabricate uptime, provider health or deployment telemetry. It adds no business facts or CRUD path.
 
 Phase 08 acceptance includes AC-35 and AC-36. Phase 10 must additionally verify direct API mode enforcement, delegated permission separation, full-mode owner recovery, expired ETA behavior, fail-closed unavailable or invalid authoritative state, CSRF, stale revisions and responsive login/registration/maintenance UI. PostgreSQL-specific locking remains required evidence; a SQLite pass is insufficient. Run repeatable, synthetic performance comparisons in both build modes under OPEN-09-approved targets; no numerical speedup promise or production load test is authorized by this amendment. Do not mark either phase complete until every gate, architecture/security review, documentation sync and evidence requirement passes.
+
+
+## Approved customer profile and workforce review slice (2027-01-01)
+
+The public worker detail and worker-specific request page now use the worker's published service links and configured hourly, daily, monthly or yearly period allowlist. The customer review reuses authenticated account contact data, records the selected period unit on the rental request, presents cash/electronic as a preference, and keeps pricing pending. The workforce page edits profile/service/period configuration and displays request intervals as unconfirmed operational review items.
+
+This is incremental evidence for the customer web and workforce-management phases, not completion of either phase or Phase 01. AC-39 and AC-40 govern this slice. OPEN-02 still controls pricing, calendar arithmetic and final service policies. No pricing, payment, confirmed reservation, allocation, worker availability, handover or return fact is implemented. Schema migrations require a separate reviewed development-database application; production remains out of scope.
+

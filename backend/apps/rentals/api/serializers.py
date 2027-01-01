@@ -9,6 +9,7 @@ from apps.rentals.models import RentalRequest
 class RentalRequestCreateSerializer(serializers.Serializer):
     service_id = serializers.UUIDField()
     requested_worker_id = serializers.UUIDField(required=False, allow_null=True)
+    requested_period_unit = serializers.ChoiceField(choices=RentalRequest.PeriodUnit.choices, required=False, allow_blank=True, default="")
     starts_at = StrictOffsetDateTimeField()
     ends_at = StrictOffsetDateTimeField()
     customer_note = serializers.CharField(max_length=1200, required=False, allow_blank=True, trim_whitespace=True)
@@ -63,6 +64,7 @@ class RentalRequestSerializer(serializers.ModelSerializer):
             "service_name",
             "requested_worker_id",
             "requested_worker_name",
+            "requested_period_unit",
             "starts_at",
             "ends_at",
             "customer_note",

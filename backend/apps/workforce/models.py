@@ -17,6 +17,12 @@ class WorkerSkill(models.Model):
 
 
 class WorkerProfile(models.Model):
+    class RentalPeriodUnit(models.TextChoices):
+        HOURLY = "hourly", "Hourly"
+        DAILY = "daily", "Daily"
+        MONTHLY = "monthly", "Monthly"
+        YEARLY = "yearly", "Yearly"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     public_reference = models.SlugField(max_length=40, unique=True)
     public_name = models.CharField(max_length=120)
@@ -28,6 +34,7 @@ class WorkerProfile(models.Model):
     portrait_url = models.URLField(max_length=600, blank=True)
     skills = models.ManyToManyField(WorkerSkill, blank=True, related_name="workers")
     services = models.ManyToManyField(ServiceOffering, blank=True, related_name="workers")
+    rental_period_units = models.JSONField(default=list, blank=True)
     is_published = models.BooleanField(default=False, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

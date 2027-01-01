@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui";
 import { PlatformApiError, platformApi } from "@/lib/platform-api";
-import type { ApiPage, CustomerProfile, PlatformUser, PublicService, PublicWorker, WorkerDirectoryPage, WorkerSearchPage } from "@/lib/platform-api";
+import { RENTAL_PERIOD_OPTIONS } from "@/lib/platform-api";
+import type { ApiPage, CustomerProfile, PlatformUser, PublicService, PublicWorker, RentalPeriodUnit, WorkerDirectoryPage, WorkerSearchPage } from "@/lib/platform-api";
 import { PublicWorkerCard } from "@/components/PublicWorkerCard";
 import { isFutureInterval } from "@/lib/period-validation";
 
@@ -249,6 +250,7 @@ export function CustomerBookingJourney({ account, accountLoaded }: { account: Jo
   const [endsAt, setEndsAt] = useState("");
   const [workerId, setWorkerId] = useState("");
   const [selectedWorker, setSelectedWorker] = useState<PublicWorker | null>(null);
+  const [rentalPeriodUnit, setRentalPeriodUnit] = useState<RentalPeriodUnit | "">("");
   const [workers, setWorkers] = useState<ApiPage<PublicWorker> | null>(null);
   const [workerSearch, setWorkerSearch] = useState("");
   const [workerPage, setWorkerPage] = useState(1);
@@ -280,7 +282,7 @@ export function CustomerBookingJourney({ account, accountLoaded }: { account: Jo
         setWorkerId(requestedWorker);
         if (requestedWorker && requestedService && requestedStart && requestedEnd) {
           const profile = await platformApi.workerProfile(requestedWorker, periodQuery(requestedService, requestedStart, requestedEnd));
-          if (active) { setSelectedWorker(profile); setStep(3); }
+          if (active) { setSelectedWorker(profile); setRentalPeriodUnit(profile.rental_period_units[0] || ""); setStep(3); }
         } else {
           const requestedStep = Number(params.get("step"));
           if (requestedService && requestedStep === 3 && active) setStep(3);
@@ -331,6 +333,7 @@ export function CustomerBookingJourney({ account, accountLoaded }: { account: Jo
       if (!customer) throw new Error("سجلي الدخول بحساب عميل لإرسال الطلب.");
       if (rental) {
         if (!scopedPeriod) throw new Error("حددي بداية الفترة ونهايتها.");
+        if (workerId && !rentalPeriodUnit) throw new Error("اختاري مدة من المدد المسموحة في ملف العاملة.");
         if (!paymentMethod) throw new Error("اختاري طريقة السداد المفضلة قبل إرسال الطلب.");
         idempotencyKey.current ||= crypto.randomUUID();
         const saved = await platformApi.createRentalRequest({
@@ -338,6 +341,7 @@ export function CustomerBookingJourney({ account, accountLoaded }: { account: Jo
           starts_at: scopedPeriod.starts_at,
           ends_at: scopedPeriod.ends_at,
           requested_worker_id: workerId || undefined,
+          requested_period_unit: workerId ? rentalPeriodUnit || undefined : undefined,
           customer_note: note,
           payment_method_preference: paymentMethod,
         }, idempotencyKey.current);
@@ -371,8 +375,8 @@ export function CustomerBookingJourney({ account, accountLoaded }: { account: Jo
         {step === 1 ? <>
           <header><span className="eyebrow">الخطوة الأولى</span><h2>اختاري الخدمة والفترة</h2><p>التاريخ والفترة طلب مبدئي. تعتمد الشركة التفاصيل بعد التحقق من الخدمة والتعارضات.</p></header>
           <div className="customer-journey-fields">
-            <label className="field"><span>الخدمة المنشورة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); setWorkerId(""); setSelectedWorker(null); setWorkers(null); idempotencyKey.current = null; }} required><option value="">اختاري خدمة</option>{services.map((item) => <option key={item.id} value={item.id}>{item.name} — {item.kind === "rental" ? "تأجير" : "استقدام"}</option>)}</select></label>
-            {rental ? <><label className="field"><span>بداية الفترة المطلوبة</span><input type="datetime-local" value={startsAt} onChange={(event) => { setStartsAt(event.target.value); setWorkerId(""); setSelectedWorker(null); setWorkers(null); idempotencyKey.current = null; }} required/></label><label className="field"><span>نهاية الفترة المطلوبة</span><input type="datetime-local" value={endsAt} onChange={(event) => { setEndsAt(event.target.value); setWorkerId(""); setSelectedWorker(null); setWorkers(null); idempotencyKey.current = null; }} required/></label></> : null}
+            <label className="field"><span>الخدمة المنشورة</span><select value={serviceId} onChange={(event) => { setServiceId(event.target.value); setWorkerId(""); setSelectedWorker(null); setRentalPeriodUnit(""); setWorkers(null); setPaymentMethod(""); idempotencyKey.current = null; }} required><option value="">اختاري خدمة</option>{services.map((item) => <option key={item.id} value={item.id}>{item.name} — {item.kind === "rental" ? "تأجير" : "استقدام"}</option>)}</select></label>
+            {rental ? <><label className="field"><span>بداية الفترة المطلوبة</span><input type="datetime-local" value={startsAt} onChange={(event) => { setStartsAt(event.target.value); setWorkerId(""); setSelectedWorker(null); setRentalPeriodUnit(""); setWorkers(null); idempotencyKey.current = null; }} required/></label><label className="field"><span>نهاية الفترة المطلوبة</span><input type="datetime-local" value={endsAt} onChange={(event) => { setEndsAt(event.target.value); setWorkerId(""); setSelectedWorker(null); setRentalPeriodUnit(""); setWorkers(null); idempotencyKey.current = null; }} required/></label></> : null}
             {progressRecruitment ? <label className="field"><span>الجنسية المفضلة (اختياري)</span><input maxLength={80} value={nationality} onChange={(event) => setNationality(event.target.value)}/></label> : null}
           </div>
           {progressRecruitment ? <p className="customer-journey-alert"><Icon name="info" size={18}/> طلب الاستقدام مسار مراجعة منفصل. لا يتضمن اختيار عاملة تأجير أو موعد تسليم أو دفعًا مؤكدًا.</p> : null}
@@ -384,8 +388,8 @@ export function CustomerBookingJourney({ account, accountLoaded }: { account: Jo
           <div className="customer-selected-period"><strong>{service?.name}</strong><span>{formatDate(scopedPeriod.starts_at)} — {formatDate(scopedPeriod.ends_at)}</span></div>
           <form className="customer-worker-filter" onSubmit={(event) => { event.preventDefault(); void searchWorkers(1, workerSearch); }}><label className="field"><span>بحث بالاسم أو الجنسية أو المهارة</span><input value={workerSearch} onChange={(event) => setWorkerSearch(event.target.value)} maxLength={120}/></label><button className="button button-outline" disabled={searchLoading}>بحث</button></form>
           {error ? <p className="form-error" role="alert">{error}</p> : null}
-          {searchLoading ? <p role="status">جار تحميل النتائج…</p> : workers?.results.length ? <><div className="customer-worker-grid">{workers.results.map((worker) => <PublicWorkerCard key={worker.id} worker={worker} query={scopedPeriod} selected={workerId === worker.id} onChoose={() => { setWorkerId(worker.id); setSelectedWorker(worker); idempotencyKey.current = null; }}/>)}</div><div className="customer-journey-pagination"><button className="button button-outline button-compact" type="button" disabled={!workers.previous || searchLoading} onClick={() => void searchWorkers(Math.max(1, workerPage - 1), workerSearch)}>السابق</button><span>{workers.count.toLocaleString("ar-SA-u-nu-latn")} ملف · صفحة {workerPage.toLocaleString("ar-SA-u-nu-latn")}</span><button className="button button-outline button-compact" type="button" disabled={!workers.next || searchLoading} onClick={() => void searchWorkers(workerPage + 1, workerSearch)}>التالي</button></div></> : <div className="live-empty-state"><div><h3>لا توجد ملفات مطابقة للفترة</h3><p>يمكنك متابعة الطلب بلا تفضيل عاملة، وستراجعه الشركة.</p></div></div>}
-          <div className="customer-journey-actions"><button className="button button-outline" type="button" onClick={() => { setStep(1); idempotencyKey.current = null; }}>تعديل الخدمة والفترة</button><button className="button button-primary" type="button" onClick={() => setStep(3)}>{workerId ? "متابعة بالاختيار المبدئي" : "متابعة دون اختيار عاملة"}<Icon name="arrow" size={16}/></button></div>
+          {searchLoading ? <p role="status">جار تحميل النتائج…</p> : workers?.results.length ? <><div className="customer-worker-grid">{workers.results.map((worker) => <PublicWorkerCard key={worker.id} worker={worker} query={scopedPeriod} selected={workerId === worker.id} onChoose={() => { setWorkerId(worker.id); setSelectedWorker(worker); setRentalPeriodUnit(worker.rental_period_units[0] || ""); idempotencyKey.current = null; }}/>)}</div><div className="customer-journey-pagination"><button className="button button-outline button-compact" type="button" disabled={!workers.previous || searchLoading} onClick={() => void searchWorkers(Math.max(1, workerPage - 1), workerSearch)}>السابق</button><span>{workers.count.toLocaleString("ar-SA-u-nu-latn")} ملف · صفحة {workerPage.toLocaleString("ar-SA-u-nu-latn")}</span><button className="button button-outline button-compact" type="button" disabled={!workers.next || searchLoading} onClick={() => void searchWorkers(workerPage + 1, workerSearch)}>التالي</button></div>{selectedWorker ? <fieldset className="customer-booking-period-choices"><legend>مدة التأجير المسموحة لهذه العاملة</legend><p>تظهر فقط المدد التي ضبطتها الشركة في ملفها.</p><div>{selectedWorker.rental_period_units.map((unit) => { const option = RENTAL_PERIOD_OPTIONS.find((item) => item.value === unit)!; return <label key={unit} className={rentalPeriodUnit === unit ? "is-selected" : ""}><input type="radio" name="customer-worker-period" checked={rentalPeriodUnit === unit} onChange={() => setRentalPeriodUnit(unit)}/>{option.label}</label>; })}</div>{!selectedWorker.rental_period_units.length ? <small>لم تحدد الشركة مدة مسموحة لهذه العاملة.</small> : null}</fieldset> : null}</> : <div className="live-empty-state"><div><h3>لا توجد ملفات مطابقة للفترة</h3><p>يمكنك متابعة الطلب بلا تفضيل عاملة، وستراجعه الشركة.</p></div></div>}
+          <div className="customer-journey-actions"><button className="button button-outline" type="button" onClick={() => { setStep(1); idempotencyKey.current = null; }}>تعديل الخدمة والفترة</button><button className="button button-primary" type="button" disabled={Boolean(workerId && !rentalPeriodUnit)} onClick={() => setStep(3)}>{workerId ? "متابعة بالاختيار المبدئي" : "متابعة دون اختيار عاملة"}<Icon name="arrow" size={16}/></button></div>
         </> : null}
 
         {step === 3 ? <>
@@ -400,12 +404,12 @@ export function CustomerBookingJourney({ account, accountLoaded }: { account: Jo
         {step === 4 ? <>
           <header><span className="eyebrow">{progressRecruitment ? "الخطوة الثالثة" : "الخطوة الرابعة"}</span><h2>{progressRecruitment ? "مراجعة طلب الاستقدام" : "مراجعة الطلب وطريقة السداد"}</h2><p>تأكدي من التفاصيل قبل إرسال الطلب إلى الشركة.</p></header>
           {!customer ? <div className="customer-auth-gate"><p>سجلي الدخول بحساب عميل لحفظ الطلب.</p><div><Link className="button button-primary" href={`/register?next=${encodeURIComponent(nextAuthPath)}`}>إنشاء حساب</Link><Link className="button button-outline" href={`/login?next=${encodeURIComponent(nextAuthPath)}`}>تسجيل الدخول</Link></div></div> : <>
-            <dl className="customer-request-review"><div><dt>الخدمة</dt><dd>{service?.name}</dd></div>{rental && scopedPeriod ? <><div><dt>الفترة المطلوبة</dt><dd>{formatDate(scopedPeriod.starts_at)} — {formatDate(scopedPeriod.ends_at)}</dd></div><div><dt>العاملة المفضلة</dt><dd>{selectedWorker?.public_name || "لم يتم تحديد تفضيل"}{selectedWorker ? " — يخضع الاختيار للمراجعة" : ""}</dd></div></> : <div><dt>الجنسية المفضلة</dt><dd>{nationality || "لم تحدد"}</dd></div>}<div><dt>ملاحظاتك</dt><dd>{note || "لا توجد ملاحظات إضافية"}</dd></div></dl>
+            <dl className="customer-request-review"><div><dt>الخدمة</dt><dd>{service?.name}</dd></div>{rental && scopedPeriod ? <><div><dt>الفترة المطلوبة</dt><dd>{formatDate(scopedPeriod.starts_at)} — {formatDate(scopedPeriod.ends_at)}</dd></div><div><dt>العاملة المفضلة</dt><dd>{selectedWorker?.public_name || "لم يتم تحديد تفضيل"}{selectedWorker ? " — يخضع الاختيار للمراجعة" : ""}</dd></div>{selectedWorker ? <div><dt>نوع المدة المفضلة</dt><dd>{RENTAL_PERIOD_OPTIONS.find((item) => item.value === rentalPeriodUnit)?.label || "لم تحدد"}</dd></div> : null}</> : <div><dt>الجنسية المفضلة</dt><dd>{nationality || "لم تحدد"}</dd></div>}<div><dt>ملاحظاتك</dt><dd>{note || "لا توجد ملاحظات إضافية"}</dd></div></dl>
             {rental ? <><section className="customer-payment-choice"><div className="customer-payment-heading"><span className="eyebrow">طريقة السداد المفضلة</span><h3>اختاري الطريقة التي تفضلينها</h3></div><label className={paymentMethod === "cash_at_office" ? "is-selected" : ""}><input type="radio" name="payment-preference" value="cash_at_office" checked={paymentMethod === "cash_at_office"} onChange={() => { setPaymentMethod("cash_at_office"); idempotencyKey.current = null; }}/><span><strong>نقدًا في مكتب الشركة</strong><small>يُناقش المبلغ مع الشركة؛ لا يُسجل دفع نقدي في هذا الطلب.</small></span></label><label className={paymentMethod === "electronic" ? "is-selected" : ""}><input type="radio" name="payment-preference" value="electronic" checked={paymentMethod === "electronic"} onChange={() => { setPaymentMethod("electronic"); idempotencyKey.current = null; }}/><span><strong>الدفع الإلكتروني</strong><small>تفضيل محفوظ فقط. لا يوجد مزود دفع مرتبط ولا يتم تحصيل مبلغ الآن.</small></span></label></section><dl className="customer-request-review customer-payment-summary"><div><dt>التكلفة</dt><dd>تؤكدها الشركة بعد مراجعة الخدمة والفترة</dd></div><div><dt>المبلغ المحصل الآن</dt><dd>لا يوجد</dd></div><div><dt>طريقة السداد المختارة</dt><dd>{paymentLabel}</dd></div></dl></> : <div className="customer-journey-alert"><Icon name="info" size={18}/><p>يرسل طلب الاستقدام للمراجعة. لا ينشأ عقد أو التزام مالي في هذه الخطوة.</p></div>}
             <div className="customer-journey-alert"><Icon name="info" size={18}/><p>إرسال الطلب يحفظ طلب مراجعة فقط؛ لا يؤكد توفر العاملة أو تخصيصها أو موعدها أو إتمام الدفع. تابعي تحديثات الشركة من تفاصيل الطلب.</p></div>
             {error ? <p className="form-error" role="alert">{error}</p> : null}
           </>}
-          {customer ? <div className="customer-journey-actions"><button className="button button-outline" type="button" disabled={busy} onClick={() => { idempotencyKey.current = null; setStep(3); }}>تعديل البيانات</button><button className="button button-primary" type="button" disabled={busy} onClick={() => void submit()}>{busy ? "جار حفظ الطلب…" : "إرسال الطلب ومتابعته"}<Icon name="arrow" size={16}/></button></div> : null}
+          {customer ? <div className="customer-journey-actions"><button className="button button-outline" type="button" disabled={busy} onClick={() => { idempotencyKey.current = null; setStep(3); }}>تعديل البيانات</button><button className="button button-primary" type="button" disabled={busy || Boolean(rental && workerId && !rentalPeriodUnit)} onClick={() => void submit()}>{busy ? "جار حفظ الطلب…" : "إرسال الطلب ومتابعته"}<Icon name="arrow" size={16}/></button></div> : null}
         </> : null}
         {error && step !== 4 ? <p className="form-error" role="alert">{error}</p> : null}
       </section>

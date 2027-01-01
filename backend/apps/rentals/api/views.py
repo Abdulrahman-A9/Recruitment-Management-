@@ -42,6 +42,11 @@ def _new_request(request, customer, *, staff_created=False):
     worker_id = values.get("requested_worker_id")
     if worker_id:
         requested_worker = get_object_or_404(WorkerProfile.objects.filter(is_published=True, services=service), pk=worker_id)
+        period_unit = values.get("requested_period_unit", "")
+        if not period_unit:
+            return Response({"code": "rental_period_unit_required", "detail": "Choose a rental period offered by this worker."}, status=400)
+        if period_unit not in requested_worker.rental_period_units:
+            return Response({"code": "rental_period_unit_not_offered", "detail": "This worker does not offer the selected rental period."}, status=400)
     try:
         item, created = create_rental_request(
             customer=customer,
@@ -49,6 +54,7 @@ def _new_request(request, customer, *, staff_created=False):
             requested_worker=requested_worker,
             starts_at=values["starts_at"],
             ends_at=values["ends_at"],
+            requested_period_unit=values.get("requested_period_unit", ""),
             actor=request.user,
             idempotency_key=key,
             customer_note=values.get("customer_note", ""),

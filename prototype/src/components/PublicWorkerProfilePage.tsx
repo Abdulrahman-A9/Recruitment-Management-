@@ -2,12 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/ui";
-import { PlatformApiError, platformApi } from "@/lib/platform-api";
-import type { PublicWorker } from "@/lib/platform-api";
+import { PlatformApiError, RENTAL_PERIOD_OPTIONS, platformApi } from "@/lib/platform-api";
+import type { PublicWorker, RentalPeriodUnit } from "@/lib/platform-api";
 
 type PeriodContext = { service_id: string; starts_at: string; ends_at: string };
+type ProfileTab = "profile" | "services" | "pricing" | "documents";
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
@@ -18,9 +19,15 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "تعذر تحميل ملف العاملة الآن.";
 }
 
+function unitLabel(unit: RentalPeriodUnit) {
+  return RENTAL_PERIOD_OPTIONS.find((option) => option.value === unit)?.shortLabel ?? unit;
+}
+
 export function PublicWorkerProfilePage({ workerId }: { workerId: string }) {
   const [worker, setWorker] = useState<PublicWorker | null>(null);
   const [period, setPeriod] = useState<PeriodContext | null>(null);
+  const [tab, setTab] = useState<ProfileTab>("profile");
+  const [serviceId, setServiceId] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -28,21 +35,21 @@ export function PublicWorkerProfilePage({ workerId }: { workerId: string }) {
     let active = true;
     const load = async () => {
       const params = new URLSearchParams(window.location.search);
-      const serviceId = params.get("service") || "";
+      const service = params.get("service") || "";
       const startsAt = params.get("starts_at") || "";
       const endsAt = params.get("ends_at") || "";
-      const anyContext = Boolean(serviceId || startsAt || endsAt);
       try {
-        if (anyContext && (!serviceId || !startsAt || !endsAt)) {
-          throw new Error("لاكتشاف التوفر المرتبط بفترة، أدخلي الخدمة والبداية والنهاية معًا.");
-        }
-        if (anyContext) {
-          const context = { service_id: serviceId, starts_at: startsAt, ends_at: endsAt };
-          const result = await platformApi.workerProfile(workerId, context);
-          if (active) { setPeriod(context); setWorker(result); }
+        let result: PublicWorker;
+        if (service && startsAt && endsAt) {
+          const context = { service_id: service, starts_at: startsAt, ends_at: endsAt };
+          result = await platformApi.workerProfile(workerId, context);
+          if (active) setPeriod(context);
         } else {
-          const result = await platformApi.workerDirectoryProfile(workerId);
-          if (active) setWorker(result);
+          result = await platformApi.workerDirectoryProfile(workerId);
+        }
+        if (active) {
+          setWorker(result);
+          setServiceId(service && result.rental_services.some((item) => item.id === service) ? service : result.rental_services[0]?.id || "");
         }
       } catch (reason) {
         if (active) setError(errorMessage(reason));
@@ -54,26 +61,64 @@ export function PublicWorkerProfilePage({ workerId }: { workerId: string }) {
     return () => { active = false; };
   }, [workerId]);
 
-  if (loading) return <main className="page-container page-content" role="status">جارٍ تحميل ملف العاملة…</main>;
-  if (!worker || error) return <main className="page-container page-content"><header className="customer-journey-heading"><span className="eyebrow">ملفات العاملات</span><h1>تعذر عرض الملف</h1><p>{error || "الملف غير متاح حاليًا."}</p></header><Link className="button button-primary" href="/workers">العودة إلى العاملات</Link></main>;
-
-  const directoryOnly = !period;
+  const selectedService = useMemo(() => worker?.rental_services.find((item) => item.id === serviceId) ?? null, [worker, serviceId]);
+  const modes = worker?.rental_period_units ?? [];
+  const bookingHref = useMemo(() => {
+    const params = new URLSearchParams({ worker: workerId });
+    if (serviceId) params.set("service", serviceId);
+    if (period?.starts_at) params.set("starts_at", period.starts_at);
+    if (period?.ends_at) params.set("ends_at", period.ends_at);
+    return `/book?${params.toString()}`;
+  }, [workerId, serviceId, period]);
   const resultsHref = period
     ? `/workers?${new URLSearchParams({ service: period.service_id, starts_at: period.starts_at, ends_at: period.ends_at }).toString()}`
     : "/workers";
-  const bookingHref = period
-    ? `/book?${new URLSearchParams({ service: period.service_id, starts_at: period.starts_at, ends_at: period.ends_at, worker: worker.id, step: "3" }).toString()}`
-    : "/services";
 
-  return <main className="page-container page-content customer-worker-profile-page">
-    <nav className="live-service-breadcrumb" aria-label="مسار التنقل"><Link href="/">الرئيسية</Link><Icon name="chevron" size={13}/><Link href={resultsHref}>العاملات</Link><Icon name="chevron" size={13}/><span>{worker.public_name}</span></nav>
-    <section className="customer-worker-profile-card">
-      <div className="customer-worker-profile-photo">{worker.portrait_url ? <Image src={worker.portrait_url} alt={`ملف ${worker.public_name}`} fill priority sizes="(max-width: 760px) 100vw, 460px" unoptimized/> : <span>{worker.public_name.slice(0, 1)}</span>}</div>
-      <div className="customer-worker-profile-info"><span className="eyebrow">{worker.nationality}</span><h1>{worker.public_name}</h1><p className="customer-worker-profile-lead">{worker.experience_years.toLocaleString("ar-SA-u-nu-latn")} سنوات خبرة</p><p>{worker.biography || "تفاصيل الملف المهني المنشورة من الشركة."}</p>
-        <dl className="customer-worker-facts"><div><dt>اللغات</dt><dd>{worker.languages.join("، ") || "غير مذكورة"}</dd></div><div><dt>المهارات</dt><dd>{worker.skills.length ? worker.skills.join("، ") : "لا توجد مهارات منشورة"}</dd></div>{period ? <div><dt>الفترة المطلوبة</dt><dd>{formatDate(period.starts_at)} — {formatDate(period.ends_at)}</dd></div> : null}</dl>
-        <div className="customer-journey-alert"><Icon name="info" size={18}/><p>{directoryOnly ? "استعراض الملف لا يحدد التوفر. يلزم اختيار خدمة وفترة لإجراء استعلام مرتبط، كما تراجع الشركة الجاهزية والتعارضات قبل أي تخصيص." : "نتيجة الملف مرتبطة بالخدمة والفترة المحددتين، لكنها لا تؤكد التوفر أو الجاهزية أو التخصيص. تعتمد الشركة الطلب بعد المراجعة التشغيلية."}</p></div>
-        <div className="customer-worker-profile-actions">{period ? <Link className="button button-primary" href={bookingHref}>اختيارها ومتابعة الطلب <Icon name="arrow" size={16}/></Link> : <Link className="button button-primary" href={bookingHref}>اختيار خدمة ومتابعة الطلب <Icon name="arrow" size={16}/></Link>}<Link className="button button-outline" href={resultsHref}>العودة إلى العاملات</Link></div>
+  if (loading) return <main className="page-container page-content customer-worker-profile-page" role="status">جارٍ تحميل ملف العاملة…</main>;
+  if (!worker || error) return <main className="page-container page-content customer-worker-profile-page"><header className="customer-journey-heading"><span className="eyebrow">ملفات العاملات</span><h1>تعذر عرض الملف</h1><p>{error || "الملف غير متاح حاليًا."}</p></header><Link className="button button-primary" href="/workers">العودة إلى قائمة العاملات</Link></main>;
+
+  return <main className="page-container page-content worker-profile-experience">
+    <nav className="worker-profile-breadcrumb" aria-label="مسار التنقل"><Link href="/">الرئيسية</Link><Icon name="chevron" size={13}/><Link href={resultsHref}>العاملات</Link><Icon name="chevron" size={13}/><span>{worker.public_name}</span></nav>
+
+    <section className="worker-profile-hero" aria-labelledby="worker-profile-name">
+      <div className="worker-profile-main">
+        <div className="worker-profile-copy">
+          <div className="worker-profile-title-row"><div><span className="eyebrow">ملف عام منشور من الشركة</span><h1 id="worker-profile-name">{worker.public_name}</h1><p className="worker-profile-occupation">{worker.occupation || "عاملة منزلية"} · {worker.nationality}</p></div><span className="worker-review-state"><i/>التوفر يحتاج مراجعة</span></div>
+          <p className="worker-profile-intro">{worker.biography || "استعرضي بيانات الخبرة والمهارات المنشورة، ثم ارسلي طلبًا لمراجعته مع الشركة."}</p>
+          <div className="worker-profile-fact-strip">
+            <div><Icon name="users" size={20}/><span>الخبرة</span><strong>{worker.experience_years.toLocaleString("ar-SA-u-nu-latn")} {worker.experience_years === 1 ? "سنة" : "سنوات"}</strong></div>
+            <div><Icon name="message" size={20}/><span>اللغات</span><strong>{worker.languages.length ? worker.languages.join("، ") : "غير مذكورة"}</strong></div>
+            <div><Icon name="services" size={20}/><span>الخدمات المنشورة</span><strong>{worker.rental_services.length.toLocaleString("ar-SA-u-nu-latn")}</strong></div>
+          </div>
+          {worker.skills.length ? <div className="worker-profile-skills"><strong>أبرز المهارات</strong><div>{worker.skills.map((skill) => <span key={skill}><Icon name="check" size={14}/>{skill}</span>)}</div></div> : null}
+        </div>
+        <div className="worker-profile-photo-frame">
+          {worker.portrait_url ? <Image src={worker.portrait_url} alt={`الصورة المنشورة لملف ${worker.public_name}`} fill priority sizes="(max-width: 900px) 100vw, 350px" unoptimized/> : <span className="worker-profile-photo-fallback">{worker.public_name.slice(0, 1)}</span>}
+          <span className="worker-profile-photo-count">01 <i>/</i> 01</span>
+        </div>
       </div>
+
+      <aside className="worker-profile-booking-card">
+        <div className="worker-booking-card-head"><span className="worker-booking-card-icon"><Icon name="calendar" size={21}/></span><div><h2>احجزي هذه العاملة</h2><p>اختاري خدمة مسموحة وارسلي الفترة المطلوبة.</p></div></div>
+        <div className="worker-booking-quote"><span>السعر التقديري</span><strong>تحدده الشركة</strong><small>يظهر المبلغ بعد اعتماد سعر الخدمة ومراجعة الطلب.</small></div>
+        {worker.rental_services.length ? <label className="field worker-profile-service-select"><span>الخدمة</span><select value={serviceId} onChange={(event) => setServiceId(event.target.value)} aria-label="اختيار الخدمة"><option value="">اختاري خدمة</option>{worker.rental_services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label> : <p className="worker-profile-no-service">لا توجد خدمة تأجير منشورة مرتبطة بهذا الملف.</p>}
+        <div className="worker-profile-booking-modes"><span>المدد المسموحة</span>{modes.length ? modes.map((unit) => <span key={unit}>{unitLabel(unit)}</span>) : <small>لم تحدد الشركة مدة لهذا الملف بعد.</small>}</div>
+        <Link className="button button-primary button-wide" aria-disabled={!selectedService || !modes.length} href={selectedService && modes.length ? bookingHref : "#worker-periods"} onClick={(event) => { if (!selectedService || !modes.length) event.preventDefault(); }}>اختاري الفترة <Icon name="arrow" size={16}/></Link>
+        <Link className="worker-profile-contact" href="/contact"><Icon name="message" size={16}/>تواصلي مع الشركة</Link>
+      </aside>
     </section>
+
+    <nav className="worker-profile-tabs" aria-label="أقسام ملف العاملة" role="tablist">
+      {[{ id: "profile", label: "تفاصيل الملف الشخصي", icon: "users" }, { id: "services", label: "الخدمات والمدد", icon: "services" }, { id: "pricing", label: "السعر ومدة الخدمة", icon: "wallet" }, { id: "documents", label: "الوثائق والاعتماد", icon: "file" }].map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? "is-active" : ""} onClick={() => setTab(item.id as ProfileTab)}><Icon name={item.icon} size={18}/><span>{item.label}</span></button>)}
+    </nav>
+
+    <section className="worker-profile-tab-panel" role="tabpanel" aria-live="polite">
+      {tab === "profile" ? <div className="worker-profile-detail-grid"><article className="worker-profile-detail-card worker-profile-summary"><header><Icon name="file" size={21}/><h2>نبذة مهنية</h2></header><p>{worker.biography || "لم تضف الشركة نبذة مهنية لهذا الملف."}</p><div className="worker-profile-detail-divider"/><h3>اللغات</h3><div className="worker-profile-chip-list">{worker.languages.length ? worker.languages.map((language) => <span key={language}>{language}</span>) : <small>لا توجد لغات منشورة.</small>}</div></article><article className="worker-profile-detail-card"><header><Icon name="sparkle" size={21}/><h2>المهارات الرئيسية</h2></header><div className="worker-profile-skill-list">{worker.skills.length ? worker.skills.map((skill) => <div key={skill}><Icon name="check" size={16}/>{skill}</div>) : <p>لم تضف الشركة مهارات منشورة لهذا الملف.</p>}</div></article><article className="worker-profile-advisory-card"><Icon name="info" size={20}/><div><strong>{period ? "نتيجة مرتبطة بفترة" : "التوفر غير مقيم"}</strong><p>{period ? `الاستعلام الذي فتح هذا الملف يخص ${formatDate(period.starts_at)} إلى ${formatDate(period.ends_at)}. يظل التحقق تشغيليًا واستشاريًا.` : "ملف العاملة لا يثبت التوفر أو الجاهزية. ترسل الفترة للشركة للمراجعة قبل أي التزام."}</p></div></article></div> : null}
+      {tab === "services" ? <div id="worker-periods" className="worker-profile-detail-card worker-profile-services-panel"><header><Icon name="services" size={21}/><h2>الخدمات والفترات المسموحة</h2></header><p>تعرض هذه القائمة ما ربطته الشركة بالملف. ظهور الخيار لا يعني تأكيد التوفر للفترة المختارة.</p><div className="worker-profile-service-list">{worker.rental_services.map((service) => <article key={service.id}><div><span className="worker-service-mark"><Icon name="home" size={19}/></span><div><h3>{service.name}</h3><p>{service.summary || "خدمة منشورة من الشركة."}</p></div></div><div className="worker-profile-service-modes">{modes.length ? modes.map((unit) => <span key={unit}><Icon name="check" size={13}/>{unitLabel(unit)}</span>) : <small>لم تحدد الشركة مددًا لهذا الملف.</small>}</div></article>)}{!worker.rental_services.length ? <p className="worker-profile-no-service">لا توجد خدمات تأجير مرتبطة بهذا الملف.</p> : null}</div></div> : null}
+      {tab === "pricing" ? <div className="worker-profile-detail-card worker-profile-policy-panel"><span className="worker-policy-icon"><Icon name="wallet" size={24}/></span><div><span className="eyebrow">السعر والمدة</span><h2>تراجع الشركة السعر قبل اعتماد الطلب</h2><p>لا يوجد سعر منشور معتمد لهذا الملف حاليًا. سترين السعر عندما تضيف الشركة تسعير الخدمة وتؤكد تفاصيل الطلب.</p><div className="worker-profile-chip-list">{modes.map((unit) => <span key={unit}>{unitLabel(unit)}</span>)}</div></div></div> : null}
+      {tab === "documents" ? <div className="worker-profile-detail-card worker-profile-policy-panel"><span className="worker-policy-icon"><Icon name="shield" size={24}/></span><div><span className="eyebrow">الخصوصية والاعتماد</span><h2>بيانات الملف المنشورة فقط</h2><p>تُعرض المعلومات التي نشرتها الشركة ضمن الملف العام. لا تُعرض وثائق الهوية أو الإقامة أو المرفقات الخاصة في هذه الصفحة.</p><p className="worker-profile-policy-note">لا يظهر في هذا الملف تصنيف تحقق أو اعتماد غير موجود في بيانات الشركة.</p></div></div> : null}
+    </section>
+
+    <aside className="worker-profile-bottom-note"><Icon name="shield" size={18}/><p>إرسال طلب لا ينشئ حجزًا مؤكدًا أو عقدًا أو دفعة. تراجع الشركة الخدمة والفترة والتوفر والجاهزية قبل اتخاذ أي إجراء تشغيلي.</p></aside>
   </main>;
 }

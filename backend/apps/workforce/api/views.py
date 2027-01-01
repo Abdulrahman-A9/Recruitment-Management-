@@ -41,7 +41,7 @@ class WorkerAvailabilityView(ListAPIView):
         if service.kind != ServiceOffering.Kind.RENTAL:
             return Response({"code": "service_not_rentable", "detail": "Worker rental profiles require a rental service."}, status=status.HTTP_400_BAD_REQUEST)
         self.query_period = {"starts_at": values["starts_at"], "ends_at": values["ends_at"]}
-        queryset = WorkerProfile.objects.filter(is_published=True, services=service).prefetch_related("skills").distinct()
+        queryset = WorkerProfile.objects.filter(is_published=True, services=service).prefetch_related("skills", "services").distinct()
         filter_options = {
             "nationalities": list(queryset.order_by().values_list("nationality", flat=True).distinct().order_by("nationality")),
             "occupations": list(queryset.exclude(occupation="").order_by().values_list("occupation", flat=True).distinct().order_by("occupation")),
@@ -93,7 +93,7 @@ class WorkerDirectoryView(ListAPIView):
             is_published=True,
             services__kind=ServiceOffering.Kind.RENTAL,
             services__is_published=True,
-        ).prefetch_related("skills").distinct()
+        ).prefetch_related("skills", "services").distinct()
         filter_options = {
             "nationalities": list(queryset.order_by().values_list("nationality", flat=True).distinct().order_by("nationality")),
             "occupations": list(queryset.exclude(occupation="").order_by().values_list("occupation", flat=True).distinct().order_by("occupation")),
@@ -148,7 +148,7 @@ class WorkerAvailabilityDetailView(APIView):
             kind=ServiceOffering.Kind.RENTAL,
         )
         worker = get_object_or_404(
-            WorkerProfile.objects.filter(is_published=True, services=service).prefetch_related("skills"),
+            WorkerProfile.objects.filter(is_published=True, services=service).prefetch_related("skills", "services"),
             pk=worker_id,
         )
         result = PublicWorkerSerializer(worker).data
@@ -171,7 +171,7 @@ class WorkerDirectoryDetailView(APIView):
                 is_published=True,
                 services__kind=ServiceOffering.Kind.RENTAL,
                 services__is_published=True,
-            ).prefetch_related("skills"),
+            ).prefetch_related("skills", "services"),
             pk=worker_id,
         )
         return Response(PublicWorkerDirectorySerializer(worker).data)

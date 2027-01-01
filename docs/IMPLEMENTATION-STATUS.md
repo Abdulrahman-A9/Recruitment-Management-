@@ -253,3 +253,20 @@ The Vercel deployment for the corrected commit must be checked independently aft
 ## Vercel post-fix verification (2027-01-01)
 
 The GitHub Vercel status for corrected commit `8511bf5ba2af9162edd5580db35b634f7bc31994` is `success` (`Deployment has completed`). The deployed public root and `/workers` route both returned HTTP 200. This confirms the missing-component build failure is resolved for the corrected commit.
+
+## Worker profile, scoped rental request and workforce operations (2027-01-01)
+
+The customer worker journey now uses the published worker file as the source of eligible rental services and period units. The public profile links to a worker-specific request step; that step only presents the units configured for the worker, accepts a future start/end interval, reuses the signed-in customer account details, and opens a review dialog with the worker, service, interval, pending price and payment preference. Submitting creates a nonbinding rental request. Cash or electronic is stored only as a preference; the UI and API do not create a price, payment, contract, confirmed reservation, assignment or availability fact.
+
+The staff workforce page now includes worker file management, publication and service/period controls, operational summary cards, request-linked records and a date-based request view. The date view represents customer requests awaiting company review only. Staff without service-catalog permission do not fetch catalog data, and staff without rental-request permission do not fetch request data. Existing protected worker and assignment facts remain outside this interface.
+
+Worker-specific hourly, daily, monthly and yearly period allowlists and request-period units are represented by source migrations `workforce.0003_workerprofile_rental_period_units` and `rentals.0004_rentalrequest_requested_period_unit`. These migrations were not applied to Neon or another shared database as part of this change.
+
+| Check | Result |
+|---|---|
+| Frontend `npm.cmd run typecheck`, `npm.cmd run lint`, and `npm.cmd run test:invariants` | PASS. |
+| Next.js production build with backend mode enabled and the configured local API origin | PASS. |
+| Focused Django `apps.workforce` and `apps.rentals` test suites on isolated in-memory SQLite | PASS — 18 tests. This does not establish PostgreSQL lock or concurrency behavior. |
+| Playwright browser flow using intercepted synthetic API responses | PASS — public worker profile, only the worker's hourly/monthly choices, future interval selection, review dialog, electronic preference, request payload without duplicate contact data, customer request tracking, owner workforce view, and restricted staff view. Checked at desktop and 390 px mobile widths; no uncaught client errors or document-width overflow. This is UI evidence, not live-account or live-service verification. |
+
+Open pricing and rental policy decisions remain open. Price text therefore says the company sets the price after reviewing the request, and payment choices remain nonbinding preferences. The new migrations are source only; do not claim the shared database or deployed backend supports the new fields until the migrations are separately reviewed, applied to an approved development database and smoke-tested. Do not claim PostgreSQL concurrency acceptance from SQLite.

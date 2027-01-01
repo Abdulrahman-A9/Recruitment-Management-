@@ -673,3 +673,13 @@ The backend enforces customer-only and full maintenance for direct API requests.
 ### Implemented company information and policy pages
 
 The owner-only CMS information API is `GET/PATCH /api/v1/cms/owner/information`. It stores the editable public `about`, `contact`, `faq`, `terms` and `privacy` sections under one company singleton, with publication flags, bounded fields and unique FAQ questions. The corresponding public reads are `GET /api/v1/cms/information/{section}` and return only the requested section when published; drafts and `updated_by` are never included. The web client renders these sections as text, not HTML. Company-entered legal terms and privacy statements are not generated or approved by the software; publication remains the owner's action. These pages do not resolve the production data-handling, retention, deletion, hosting or legal-review decisions under OPEN-07/09.
+
+
+### Implemented worker-specific period selection and rental-request field (2027-01-01)
+
+The new workforce field is WorkerProfile.rental_period_units, a JSON list validated by the staff API against hourly, daily, monthly and yearly. The public worker serializers return only allowlisted string values and expose rental_services only for linked published rental offerings. Staff create and partial-update responses include the configured list. The UI prevents selection when the list is empty.
+
+RentalRequest.requested_period_unit records the selected request preference. Customer POST requests that name a worker must include a unit in that worker's allowlist, and the selected service must be a published rental service linked to the worker. Staff-created records may omit the unit when there is no worker preference. The request serializer includes the unit in the response and the idempotency fingerprint. Existing interval validation, customer object authorization, request status and payment-preference semantics remain in force. No availability guarantee, pricing calculation, charge or allocation write is added.
+
+The additive migrations are workforce.0003_workerprofile_rental_period_units and rentals.0004_rentalrequest_requested_period_unit. They are source changes only until separately reviewed and applied to an authorized development database; no production migration is claimed or authorized by this amendment.
+

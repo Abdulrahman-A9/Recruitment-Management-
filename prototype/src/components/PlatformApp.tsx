@@ -38,7 +38,6 @@ import type {
   StaffCustomer,
   WebsiteBranding,
   OwnerBranding,
-  WorkerManagementProfile,
 } from "@/lib/platform-api";
 
 const CustomerAuthentication = dynamic(
@@ -68,6 +67,14 @@ const WorkerProfilePage = dynamic(
 const CustomerBookingJourney = dynamic(
   () => import("@/components/CustomerJourney").then((module) => module.CustomerBookingJourney),
   { ssr: false, loading: () => <main className="page-container page-content" role="status">جارٍ تحميل مسار الطلب…</main> },
+);
+const WorkerRentalBooking = dynamic(
+  () => import("@/components/WorkerRentalBookingPage").then((module) => module.WorkerRentalBookingPage),
+  { ssr: false, loading: () => <main className="page-container page-content" role="status">جارٍ تحميل خيارات طلب العاملة…</main> },
+);
+const WorkforceOperations = dynamic(
+  () => import("@/components/WorkforceOperationsPage").then((module) => module.WorkforceOperationsPage),
+  { ssr: false, loading: () => <main className="dashboard-route-loading" role="status"><span className="loading-indicator"/>جارٍ تحميل إدارة القوى العاملة…</main> },
 );
 const StaffSupportPage = dynamic(
   () => import("@/components/StaffSupportPage").then((module) => module.StaffSupportPage),
@@ -299,7 +306,9 @@ function WorkersPage() {
 }
 
 function BookingPage({ account, accountLoaded }: { account: Account | null; accountLoaded: boolean }) {
-  return <CustomerBookingJourney account={account} accountLoaded={accountLoaded}/>;
+  const searchParams = useSearchParams();
+  const workerId = searchParams.get("worker") || "";
+  return workerId ? <WorkerRentalBooking workerId={workerId} account={account} accountLoaded={accountLoaded}/> : <CustomerBookingJourney account={account} accountLoaded={accountLoaded}/>;
 }
 
 function CustomerAccount({ account, onLogout }: { account: CustomerProfile | PlatformUser; onLogout: () => void }) {
@@ -465,36 +474,7 @@ function ServiceManagementPage({ account }: { account: PlatformUser }) {
 }
 
 function WorkforceManagementPage({ account }: { account: PlatformUser }) {
-  const [workers, setWorkers] = useState<WorkerManagementProfile[]>([]);
-  const [services, setServices] = useState<ManagedService[]>([]);
-  const [editing, setEditing] = useState("");
-  const [formOpen, setFormOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "published" | "draft">("all");
-  const [form, setForm] = useState({ public_reference: "", public_name: "", nationality: "", occupation: "", languages: "", experience_years: 0, biography: "", portrait_url: "", services: [] as string[], skill_names: "", is_published: false });
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const canAdd = account.role === "owner" || account.permissions.includes("workforce.add_workerprofile");
-  const canChange = account.role === "owner" || account.permissions.includes("workforce.change_workerprofile");
-  const refresh = async () => { const [workerItems, serviceItems] = await Promise.all([platformApi.staffWorkers(), platformApi.staffServices()]); setWorkers(workerItems); setServices(serviceItems); };
-  useEffect(() => { let active = true; Promise.all([platformApi.staffWorkers(), platformApi.staffServices()]).then(([workerItems, serviceItems]) => { if (active) { setWorkers(workerItems); setServices(serviceItems); } }).catch((reason) => { if (active) setError(errorMessage(reason)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, []);
-  const openCreate = () => { setEditing(""); setForm({ public_reference: "", public_name: "", nationality: "", occupation: "", languages: "", experience_years: 0, biography: "", portrait_url: "", services: [], skill_names: "", is_published: false }); setFormOpen(true); };
-  const edit = (worker: WorkerManagementProfile) => { setEditing(worker.id); setForm({ public_reference: worker.public_reference, public_name: worker.public_name, nationality: worker.nationality, occupation: worker.occupation, languages: worker.languages.join(", "), experience_years: worker.experience_years, biography: worker.biography, portrait_url: worker.portrait_url, services: worker.services, skill_names: worker.skill_names.join(", "), is_published: worker.is_published }); setFormOpen(true); };
-  const payload = () => ({ ...form, languages: form.languages.split(",").map((value) => value.trim()).filter(Boolean), skill_names: form.skill_names.split(",").map((value) => value.trim()).filter(Boolean) });
-  const save = async (event: React.FormEvent) => { event.preventDefault(); if (editing ? !canChange : !canAdd) return; setBusy(true); setError(""); setMessage(""); try { if (editing) await platformApi.updateStaffWorker(editing, payload()); else await platformApi.createStaffWorker(payload()); setFormOpen(false); setEditing(""); await refresh(); setMessage(editing ? "تم حفظ تعديلات الملف." : "تمت إضافة الملف."); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } };
-  const visible = workers.filter((worker) => (filter === "all" || (filter === "published") === worker.is_published) && `${worker.public_name} ${worker.public_reference} ${worker.nationality} ${worker.occupation} ${worker.skill_names.join(" ")}`.toLocaleLowerCase("ar").includes(search.trim().toLocaleLowerCase("ar")));
-  const published = workers.filter((worker) => worker.is_published).length;
-  return <main className="page-container page-content admin-resource-page"><header className="admin-resource-heading"><PageHeading title="ملفات العاملات" text="إدارة الملف التعريفي العام. بيانات الملف لا تثبت التوفر أو الجاهزية التشغيلية أو تخصيص العاملة."/>{canAdd ? <button className="button button-primary" type="button" onClick={openCreate}><Icon name="plus"/>إضافة ملف</button> : null}</header>
-    <section className="admin-resource-metrics" aria-label="ملخص ملفات العاملات"><article><span>إجمالي الملفات</span><strong>{workers.length}</strong><small>ملفات محفوظة</small></article><article><span>منشور</span><strong>{published}</strong><small>مرئي في الكتالوج</small></article><article><span>مسودة</span><strong>{workers.length - published}</strong><small>غير منشور</small></article><article><span>خبرة مسجلة</span><strong>{workers.length ? (workers.reduce((total, item) => total + item.experience_years, 0) / workers.length).toFixed(1) : "0"}</strong><small>متوسط السنوات في الملفات</small></article></section>
-    <section className="admin-resource-surface"><header className="admin-resource-toolbar"><div><h2>سجل الملفات</h2><p>استخدمي البحث والحالة للعثور على الملف المطلوب.</p></div><div className="admin-resource-controls"><label className="admin-resource-search"><Icon name="search"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="الاسم أو الجنسية أو المهارة" aria-label="البحث في ملفات العاملات"/></label><select aria-label="تصفية الملفات" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}><option value="all">كل الحالات</option><option value="published">منشور</option><option value="draft">مسودة</option></select></div></header>
-      {error ? <p className="form-error" role="alert">{error}</p> : null}{message ? <p className="admin-inline-success" role="status">{message}</p> : null}
-      {loading ? <div className="admin-resource-empty" role="status">جارٍ تحميل الملفات…</div> : visible.length ? <div className="admin-resource-card-grid">{visible.map((worker) => <article className="admin-resource-card admin-worker-card" key={worker.id}><div className="admin-worker-avatar" aria-hidden="true">{worker.public_name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</div><div className="admin-resource-card-content"><div className="admin-card-overline"><span>{worker.public_reference}</span><span className={`admin-state-pill ${worker.is_published ? "is-active" : "is-draft"}`}>{worker.is_published ? "منشور" : "مسودة"}</span></div><h3>{worker.public_name}</h3><p>{worker.nationality}{worker.occupation ? ` · ${worker.occupation}` : ""} · {worker.experience_years} سنوات خبرة</p><div className="admin-worker-skills">{worker.skill_names.slice(0, 4).map((skill) => <span key={skill}>{skill}</span>)}{!worker.skill_names.length ? <span>لم تُسجل مهارات</span> : null}</div><div className="admin-resource-card-actions">{canChange ? <><button className="button button-outline button-compact" type="button" onClick={() => edit(worker)}>تعديل الملف</button><button className="button button-outline button-compact" type="button" disabled={busy} onClick={async () => { setBusy(true); setError(""); try { await platformApi.updateStaffWorker(worker.id, { is_published: !worker.is_published }); await refresh(); setMessage(worker.is_published ? "تم إلغاء نشر الملف." : "تم نشر الملف."); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}>{worker.is_published ? "إلغاء النشر" : "نشر الملف"}</button></> : <span className="platform-muted">عرض فقط</span>}</div></div></article>)}</div> : <div className="admin-resource-empty"><span className="admin-empty-mark"><Icon name="users" size={24}/></span><h3>{workers.length ? "لا توجد نتائج مطابقة" : "لا توجد ملفات محفوظة"}</h3><p>{workers.length ? "عدّلي البحث أو اختاري حالة أخرى." : "أضيفي ملفًا بعد اعتماد بياناته العامة."}</p>{!workers.length && canAdd ? <button className="button button-primary" type="button" onClick={openCreate}><Icon name="plus"/>إضافة ملف</button> : null}</div>}
-    </section>
-    <p className="platform-muted">لا تعرض هذه الصفحة قرارات التوظيف أو الجاهزية أو التوفر التشغيلي؛ تلك facts تحتاج وحدات تشغيلية معتمدة.</p>
-    <FormModal open={formOpen} title={editing ? "تعديل ملف العاملة" : "إضافة ملف عاملة"} description="أدخلي البيانات العامة المعتمدة فقط. لا تضيفي بيانات هوية أو مستندات حساسة هنا." onClose={() => setFormOpen(false)}><form className="platform-form admin-modal-form" onSubmit={save}><div className="platform-form-grid"><label className="field"><span>مرجع عام</span><input value={form.public_reference} maxLength={80} onChange={(event) => setForm({ ...form, public_reference: event.target.value })} required/></label><label className="field"><span>الاسم المعروض</span><input value={form.public_name} maxLength={120} onChange={(event) => setForm({ ...form, public_name: event.target.value })} required/></label><label className="field"><span>الجنسية</span><input value={form.nationality} maxLength={80} onChange={(event) => setForm({ ...form, nationality: event.target.value })} required/></label><label className="field"><span>المهنة العامة</span><input value={form.occupation} maxLength={80} placeholder="حسب التصنيف المعتمد" onChange={(event) => setForm({ ...form, occupation: event.target.value })}/></label><label className="field"><span>سنوات الخبرة</span><input type="number" min="0" max="60" value={form.experience_years} onChange={(event) => setForm({ ...form, experience_years: Number(event.target.value) })}/></label></div><label className="field"><span>اللغات، افصلي بينها بفاصلة</span><input value={form.languages} onChange={(event) => setForm({ ...form, languages: event.target.value })}/></label><label className="field"><span>المهارات، افصلي بينها بفاصلة</span><input value={form.skill_names} onChange={(event) => setForm({ ...form, skill_names: event.target.value })}/></label><label className="field"><span>نبذة عامة</span><textarea maxLength={800} value={form.biography} onChange={(event) => setForm({ ...form, biography: event.target.value })}/></label><label className="field"><span>رابط صورة عامة، اختياري</span><input type="url" value={form.portrait_url} onChange={(event) => setForm({ ...form, portrait_url: event.target.value })}/></label><fieldset className="platform-permission-list"><legend>الخدمات المرتبطة بالملف</legend>{services.length ? services.map((service) => <label key={service.id}><input type="checkbox" checked={form.services.includes(service.id)} onChange={(event) => setForm({ ...form, services: event.target.checked ? [...form.services, service.id] : form.services.filter((id) => id !== service.id) })}/>{service.name}</label>) : <p className="platform-muted">أضيفي خدمة قبل ربط الملف بها.</p>}</fieldset><label className="platform-check"><input type="checkbox" checked={form.is_published} onChange={(event) => setForm({ ...form, is_published: event.target.checked })}/> نشر الملف العام</label>{error ? <p className="form-error" role="alert">{error}</p> : null}<div className="button-row"><button className="button button-primary" disabled={busy || (editing ? !canChange : !canAdd)}>{busy ? "جارٍ الحفظ…" : editing ? "حفظ التعديلات" : "إضافة الملف"}</button><button type="button" className="button button-outline" disabled={busy} onClick={() => setFormOpen(false)}>إلغاء</button></div></form></FormModal>
-  </main>;
+  return <WorkforceOperations account={account}/>;
 }
 
 function CustomerManagementPage({ account, base }: { account: PlatformUser; base: string }) {
